@@ -6,6 +6,14 @@ spring:
     name: api-gateway
 
   cloud:
+    inetutils:
+      ignored-interfaces:
+        - 'VMnet.*'
+        - 'VMware.*'
+        - 'vEthernet.*'
+      preferred-networks:
+        - '100\.'
+        - '192\.168\.1\.'
     gateway:
       # ===================================================================
       # Centralized Global CORS (Permits Frontend on any laptop/IP)
@@ -92,9 +100,8 @@ eureka:
     register-with-eureka: true
     fetch-registry: true
   instance:
-    # CRITICAL: Broadcasts real Tailscale IP so other PCs (Malek) can reach it
+    # Dynamically broadcasts real IP (Tailscale or local Wi-Fi) ignoring virtual VMware cards
     prefer-ip-address: true
-    ip-address: 100.78.116.80
     instance-id: ${spring.application.name}:${server.port}
     # Faster heartbeat & eviction for dynamic lab/Wi-Fi environments
     lease-renewal-interval-in-seconds: 10
