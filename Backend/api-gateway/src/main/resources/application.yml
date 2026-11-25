@@ -61,7 +61,12 @@ spring:
         - id: paiement-service-routes
           uri: lb://PAIEMENT-SERVICE
           predicates:
-            - Path=/api/paiements/**, /api/factures/**
+            - Path=/api/paiements/**, /api/factures/**, /paiements/**, /factures/**
+
+        - id: facturation-service-routes
+          uri: lb://FACTURATION-SERVICE
+          predicates:
+            - Path=/api/factures/**, /api/paiements/**, /factures/**, /paiements/**
 
         # 5. Utilisateur & Auth Service
         - id: utilisateur-service-routes
