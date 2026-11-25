@@ -43,7 +43,7 @@ spring:
         - id: vehicule-service-routes
           uri: lb://VEHICULE-SERVICE
           predicates:
-            - Path=/api/vehicules/**, /api/categories/**, /uploads/**, /backoffice/**
+            - Path=/api/vehicules/**, /api/categories/**, /uploads/**, /backoffice/**, /backoffice
 
         # 2. Reservation Service
         - id: reservation-service-routes

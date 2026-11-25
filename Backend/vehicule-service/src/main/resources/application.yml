@@ -40,7 +40,7 @@ eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka/
-    enabled: false          # Set to true when Eureka server is running
+    enabled: true           # Enabled: registers with Eureka server
     register-with-eureka: true
     fetch-registry: true
     healthcheck:
