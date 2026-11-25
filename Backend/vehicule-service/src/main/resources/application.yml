@@ -47,6 +47,8 @@ eureka:
       enabled: true         # Propagates Actuator health (/health) to Eureka!
   instance:
     prefer-ip-address: true
+    ip-address: 100.78.116.80
+    instance-id: ${spring.application.name}:${server.port}
 
 # --- Swagger ---
 springdoc:

@@ -92,8 +92,10 @@ eureka:
     register-with-eureka: true
     fetch-registry: true
   instance:
-    # CRITICAL: Broadcasts real network IP (e.g. 192.168.1.25) so other PCs can reach it
+    # CRITICAL: Broadcasts real Tailscale IP so other PCs (Malek) can reach it
     prefer-ip-address: true
+    ip-address: 100.78.116.80
+    instance-id: ${spring.application.name}:${server.port}
     # Faster heartbeat & eviction for dynamic lab/Wi-Fi environments
     lease-renewal-interval-in-seconds: 10
     lease-expiration-duration-in-seconds: 30
