@@ -80,7 +80,12 @@ spring:
         - id: utilisateur-service-routes
           uri: lb://UTILISATEUR-SERVICE
           predicates:
-            - Path=/api/utilisateurs/**, /api/auth/**
+            - Path=/api/utilisateurs/**, /api/users/**, /api/profils/**, /api/auth/**
+
+        - id: user-service-routes
+          uri: lb://USER-SERVICE
+          predicates:
+            - Path=/api/users/**, /api/profils/**, /api/utilisateurs/**, /api/auth/**
 
         # 6. Maintenance Service
         - id: maintenance-service-routes

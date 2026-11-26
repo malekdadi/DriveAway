@@ -73,8 +73,10 @@ public class LoggingGlobalFilter implements GlobalFilter, Ordered {
             return "RESERVATION-SERVICE";
         } else if (path.startsWith("/api/agences")) {
             return "AGENCE-SERVICE";
-        } else if (path.startsWith("/api/utilisateurs") || path.startsWith("/api/auth")) {
+        } else if (path.startsWith("/api/utilisateurs") || path.startsWith("/api/users") || path.startsWith("/api/profils") || path.startsWith("/api/auth")) {
             return "UTILISATEUR-SERVICE";
+        } else if (path.startsWith("/api/maintenance")) {
+            return "MAINTENANCE-SERVICE";
         }
         return "API-GATEWAY";
     }
