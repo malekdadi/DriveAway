@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{baseUrl}}/api/factures/{{factureId}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      pm.test("Numéro de la facture de test", () => pm.expect(pm.response.json().numero).to.eql(pm.collectionVariables.get("factureNumero")));
+    language: text/javascript
+order: 3000

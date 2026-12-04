@@ -17,6 +17,7 @@
   <modules>
     <module>eureka-server</module>
     <module>facturation-service</module>
+    <module>paiement-consumer-test</module>
     <module>api-gateway</module>
   </modules>
   <dependencyManagement>

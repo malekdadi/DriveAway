@@ -17,7 +17,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
+import tn.driveaway.billing.producer.PaiementProducer;
 
 @Service
 public class BillingService {
@@ -59,10 +62,12 @@ public class BillingService {
         """;
     private final JdbcTemplate jdbc;
     private final KonnectClient konnect;
+    private final PaiementProducer paiementProducer;
 
-    BillingService(JdbcTemplate jdbc, KonnectClient konnect) {
+    BillingService(JdbcTemplate jdbc, KonnectClient konnect, PaiementProducer paiementProducer) {
         this.jdbc = jdbc;
         this.konnect = konnect;
+        this.paiementProducer = paiementProducer;
     }
 
     List<Vehicle> vehicles() {
@@ -203,7 +208,7 @@ public class BillingService {
         if (!pending.isEmpty()) {
             Payment previous = pending.get(0);
             KonnectClient.Details details = konnect.details(previous.reference());
-            settle(previous, details);
+            settle(previous, details, invoice.numero());
             if (!details.completed() && !details.expired()) {
                 return new Checkout(konnect.checkoutUrl(details.link()));
             }
@@ -236,14 +241,15 @@ public class BillingService {
         }
         recordPayment(id, amount, "ESPECES", reference, "CONFIRME");
         reduceBalance(id, amount);
+        notifyAfterCommit(invoice.numero());
         return get(id);
     }
 
     @Transactional
     public Invoice refresh(long id) {
-        lock(id);
+        Invoice invoice = lock(id);
         for (Payment payment : pending(id)) {
-            settle(payment, konnect.details(payment.reference()));
+            settle(payment, konnect.details(payment.reference()), invoice.numero());
         }
         return get(id);
     }
@@ -256,9 +262,9 @@ public class BillingService {
             """, this::payment, reference);
         if (matching.isEmpty()) return;
         long id = matching.get(0).factureId();
-        lock(id);
+        Invoice invoice = lock(id);
         for (Payment payment : pending(id)) {
-            if (payment.reference().equals(reference)) settle(payment, konnect.details(reference));
+            if (payment.reference().equals(reference)) settle(payment, konnect.details(reference), invoice.numero());
         }
     }
 
@@ -280,7 +286,7 @@ public class BillingService {
             """, Long.class);
     }
 
-    private void settle(Payment payment, KonnectClient.Details details) {
+    private void settle(Payment payment, KonnectClient.Details details, String numero) {
         if (details.completed()) {
             if (!"TND".equals(details.token()) || details.amount() != KonnectClient.millimes(payment.montant())
                     || details.reached() != details.amount() || !details.successfulTransaction()) {
@@ -289,10 +295,20 @@ public class BillingService {
             jdbc.update("UPDATE paiement SET statut='CONFIRME',date_paiement=? WHERE id=?", now(), payment.id());
             jdbc.update("UPDATE caution SET statut='BLOQUEE',date_depot=? WHERE paiement_id=?", now(), payment.id());
             reduceBalance(payment.factureId(), payment.montant());
+            notifyAfterCommit(numero);
         } else if (details.expired()) {
             jdbc.update("UPDATE paiement SET statut='EXPIRE' WHERE id=?", payment.id());
             jdbc.update("UPDATE caution SET statut='EXPIREE' WHERE paiement_id=?", payment.id());
         }
+    }
+
+    private void notifyAfterCommit(String numero) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                paiementProducer.envoyerNotification("Nouveau paiement effectué pour la facture N° " + numero);
+            }
+        });
     }
 
     private void editable(Invoice invoice) {

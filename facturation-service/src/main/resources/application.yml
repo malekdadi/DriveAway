@@ -4,6 +4,16 @@ server:
 spring:
   application:
     name: facturation-service
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+    connection-timeout: 3s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 
 eureka:
   client:
@@ -30,6 +40,8 @@ management:
     health:
       show-details: always
   health:
+    rabbit:
+      enabled: false
     mail:
       enabled: false
   info:

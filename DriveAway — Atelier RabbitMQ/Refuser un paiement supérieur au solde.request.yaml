@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/factures/{{factureId}}/paiements/especes"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "montant": 999,
+      "reference": "{{$guid}}"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test("HTTP 409", () => pm.response.to.have.status(409));
+    language: text/javascript
+order: 4000

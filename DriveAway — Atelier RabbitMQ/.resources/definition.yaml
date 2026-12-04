@@ -1,0 +1,7 @@
+$kind: collection
+description: Exécuter les requêtes dans l’ordre. Recréer une facture avant chaque scénario. Couper uniquement le consommateur pour le scénario asynchrone.
+variables:
+  baseUrl: http://127.0.0.1:8083
+  factureId: ""
+  factureNumero: ""
+  referencePaiement: ""

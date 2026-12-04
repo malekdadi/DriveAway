@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/api/factures"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "atelier-rabbitmq@example.invalid",
+      "vehicule": "clio",
+      "jours": 1
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 201", () => pm.response.to.have.status(201));
+      if (pm.response.code === 201) {
+          const facture = pm.response.json();
+          pm.collectionVariables.set("factureId", facture.id);
+          pm.collectionVariables.set("factureNumero", facture.numero);
+          pm.collectionVariables.set("referencePaiement", pm.variables.replaceIn("{{$guid}}"));
+      }
+    language: text/javascript
+order: 1000
