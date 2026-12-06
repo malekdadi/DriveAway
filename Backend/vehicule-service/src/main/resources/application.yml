@@ -1,0 +1,77 @@
+server:
+  port: 8087
+
+spring:
+  application:
+    name: vehicule-service
+
+  # --- H2 Database Configuration ---
+  datasource:
+    url: jdbc:h2:mem:vehiculedb
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  # --- Multipart File Upload Limits ---
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 10MB
+      max-request-size: 25MB
+
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    defer-datasource-initialization: true
+
+  sql:
+    init:
+      mode: always
+
+# --- Eureka Registration ---
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    enabled: false          # Set to true when Eureka server is running
+    register-with-eureka: true
+    fetch-registry: true
+    healthcheck:
+      enabled: true         # Propagates Actuator health (/health) to Eureka!
+  instance:
+    prefer-ip-address: true
+
+# --- Swagger ---
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
+# --- Actuator & Observability (Health, Info, Metrics) ---
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics
+  endpoint:
+    health:
+      show-details: always
+  info:
+    env:
+      enabled: true
+
+# --- App Info published to /actuator/info (Eureka dashboard link) ---
+info:
+  app:
+    name: vehicule-service
+    version: 1.0.0
+    description: Microservice de gestion des véhicules et catégories
+    team: DriveAway - Achref Reguiai
