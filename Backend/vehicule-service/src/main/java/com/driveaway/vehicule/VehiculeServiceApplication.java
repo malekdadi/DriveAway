@@ -12,3 +12,4 @@ public class VehiculeServiceApplication {
         SpringApplication.run(VehiculeServiceApplication.class, args);
     }
 }
+

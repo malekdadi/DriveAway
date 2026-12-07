@@ -7,6 +7,7 @@ import com.driveaway.vehicule.exception.ResourceNotFoundException;
 import com.driveaway.vehicule.mapper.VehiculeMapper;
 import com.driveaway.vehicule.model.Categorie;
 import com.driveaway.vehicule.model.Vehicule;
+import com.driveaway.vehicule.producer.VehiculeProducer;
 import com.driveaway.vehicule.repository.CategorieRepository;
 import com.driveaway.vehicule.repository.VehiculeRepository;
 import org.springframework.data.domain.Page;
@@ -24,10 +25,14 @@ public class VehiculeService {
 
     private final VehiculeRepository vehiculeRepository;
     private final CategorieRepository categorieRepository;
+    private final VehiculeProducer vehiculeProducer;
 
-    public VehiculeService(VehiculeRepository vehiculeRepository, CategorieRepository categorieRepository) {
+    public VehiculeService(VehiculeRepository vehiculeRepository,
+                           CategorieRepository categorieRepository,
+                           VehiculeProducer vehiculeProducer) {
         this.vehiculeRepository = vehiculeRepository;
         this.categorieRepository = categorieRepository;
+        this.vehiculeProducer = vehiculeProducer;
     }
 
     // ==================== CRUD ====================
@@ -57,7 +62,11 @@ public class VehiculeService {
         Categorie categorie = getRequiredCategorie(request.idCategorie());
         Vehicule vehicule = new Vehicule();
         VehiculeMapper.updateEntity(vehicule, request, categorie);
-        return VehiculeMapper.toResponse(vehiculeRepository.save(vehicule));
+        Vehicule saved = vehiculeRepository.save(vehicule);
+        vehiculeProducer.envoyerNotification(
+                "Nouveau véhicule disponible : " + saved.getMarque() + " " + saved.getModele()
+                        + " (" + saved.getImmatriculation() + ")");
+        return VehiculeMapper.toResponse(saved);
     }
 
     public VehiculeResponse update(Long id, VehiculeRequest request) {

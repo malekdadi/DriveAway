@@ -1,9 +1,19 @@
 server:
   port: 8087
+  forward-headers-strategy: framework
 
 spring:
   application:
     name: vehicule-service
+
+  cloud:
+    inetutils:
+      ignored-interfaces:
+        - 'VMnet.*'
+        - 'VMware.*'
+        - 'vEthernet.*'
+      preferred-networks:
+        - '100\.'
 
   # --- H2 Database Configuration ---
   datasource:
@@ -35,18 +45,30 @@ spring:
     init:
       mode: always
 
+  # --- RabbitMQ (Asynchronous Messaging - Atelier RabbitMQ) ---
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASS:guest}
+    connection-timeout: 3s
+    listener:
+      simple:
+        missing-queues-fatal: false
+
 # --- Eureka Registration ---
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
-    enabled: false          # Set to true when Eureka server is running
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+    enabled: true           # Enabled: registers with Eureka server
     register-with-eureka: true
     fetch-registry: true
     healthcheck:
       enabled: true         # Propagates Actuator health (/health) to Eureka!
   instance:
     prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
 
 # --- Swagger ---
 springdoc:
@@ -55,15 +77,18 @@ springdoc:
   api-docs:
     path: /v3/api-docs
 
-# --- Actuator & Observability (Health, Info, Metrics) ---
+# --- Actuator & Observability (Health, Info, Metrics, Loggers) ---
 management:
   endpoints:
     web:
       exposure:
-        include: health, info, metrics
+        include: health, info, metrics, loggers
   endpoint:
     health:
       show-details: always
+  health:
+    rabbit:
+      enabled: false
   info:
     env:
       enabled: true

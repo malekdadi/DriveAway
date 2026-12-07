@@ -1,110 +1,69 @@
 # 🚗 DriveAway — Vehicule & Categorie Service
 
 **Author**: Achref Reguiai  
-**Branch**: `gestion_vehicule_categorie`  
+**Branch**: `gestion_vehicule_categorie` & `api-gateway`  
 **Port**: `8087`  
-**Module**: AWD (Applications Web Distribuées) — ESPRIT 2026–2027  
+**Stack**: Java 21 · Spring Boot `3.2.5` · Spring Cloud `2023.0.1` · Spring Data JPA (H2) · Thymeleaf · RabbitMQ (Spring AMQP) · Actuator · SpringDoc OpenAPI `2.5.0`
 
 ---
 
 ## 📌 Overview
 
-The **Vehicule Service** is a core microservice of the **DriveAway** car rental platform. It manages the vehicle catalog and vehicle categories, provides fleet search and availability tracking for customers, and exposes administrative operations via an integrated **Dark-Themed Backoffice** and a documented **REST API**.
+The **Vehicule Service** is a core microservice of the **DriveAway** car rental platform. It manages the vehicle catalog and categories, exposes clean DTO REST APIs for the frontend and other microservices (`reservation-service`, `maintenance-service`), serves a **Dark-Themed Thymeleaf Backoffice** (`/backoffice`), integrates **Eureka Discovery + Spring Boot Actuator** observability, and participates in **asynchronous RabbitMQ messaging**.
 
 ---
 
 ## 🛠️ Tech Stack & Architecture
 
-* **Language & Framework**: Java 21 · Spring Boot 3.2.5
+* **Language & Framework**: Java 21 · Spring Boot `3.2.5` · Spring Cloud `2023.0.1`
 * **Data Persistence**: Spring Data JPA · H2 In-Memory Database (`jdbc:h2:mem:vehiculedb`)
+* **Service Discovery**: Netflix Eureka Client (`@EnableDiscoveryClient`, `${EUREKA_SERVER_URL:http://localhost:8761/eureka/}`, `eureka.client.healthcheck.enabled=true`)
+* **Observability (Actuator)**: `/actuator/health` (with custom **`VehiculeFleetHealthIndicator`**), `/actuator/info`, `/actuator/metrics`, `/actuator/loggers`
+* **Asynchronous Messaging (RabbitMQ / Spring AMQP)**:
+  * `RabbitMQConfig` declares durable queues: `vehicule.queue`, `vehicule.immobilise`, `location.terminee`
+  * `VehiculeProducer` publishes notifications on vehicle creation (safe non-blocking fallback if RabbitMQ is offline)
+  * `VehiculeConsumer` (`@RabbitListener`) consumes messages from all 3 queues
 * **API Documentation**: SpringDoc OpenAPI 3 / Swagger UI (`/swagger-ui.html`)
-* **Admin UI (Backoffice)**: Spring Boot Starter Thymeleaf · Bootstrap 5.3 · Bootstrap Icons
-* **Service Discovery**: Netflix Eureka Client (ready, disabled for local standalone development)
-* **Design Patterns**:
-  * 3-Tier Layered Architecture (`Controller` &rarr; `Service` &rarr; `Repository` &rarr; `Database`)
-  * Data Transfer Object (DTO) Pattern with immutable Java `record`s
-  * Constructor-based Dependency Injection (IoC Container Singleton Scope)
-  * RFC 7807 Standardized Problem Details (`GlobalExceptionHandler`)
+* **Admin UI (Backoffice)**: Thymeleaf · Bootstrap 5.3 · Forward-header aware (`server.forward-headers-strategy: framework` so redirects stay on the API Gateway `:8080`)
+* **Design Patterns**: Layered Architecture, immutable Java `record` DTOs, RFC 7807 `ProblemDetail` error handling (`GlobalExceptionHandler`)
 
 ---
 
-## 🎯 Core Business Features ("Métiers Basiques")
+## 🎯 Core Business Features
 
 | # | Business Feature | Method / Endpoint | Description |
 |---|---|---|---|
-| **1** | **Duplicate Plate Prevention** | `VehiculeService.create/update` | Rejects any vehicle registration if its license plate already exists (throws HTTP 409 `ConflictException`). |
-| **2** | **Duplicate Category Prevention** | `CategorieService.create/update` | Rejects category creation/update if the name already exists (case-insensitive check). |
-| **3** | **Delete Protection for Categories** | `CategorieService.delete` | Blocks deleting a category as long as it still contains attached vehicles (protects relational integrity). |
-| **4** | **Available Cars Discovery** | `GET /api/vehicules/disponibles` | Returns only vehicles with status `DISPONIBLE`, used by the booking engine. |
-| **5** | **Search by Brand** | `GET /api/vehicules/search?marque=...` | Case-insensitive search allowing customers to look up cars by manufacturer name. |
-| **6** | **Filter by Status** | `GET /api/vehicules/statut/{statut}` | Filters vehicles by `DISPONIBLE`, `LOUE`, `EN_MAINTENANCE`, or `HORS_SERVICE`. |
-| **7** | **Filter by Category** | `GET /api/vehicules/categorie/{id}` | Retrieves all cars belonging to a specific category segment (SUV, Sedan, etc.). |
-| **8** | **Lookup by Exact Plate** | `GET /api/vehicules/immatriculation/{plate}` | Fast exact lookup used during rental returns and police/insurance checks. |
-| **9** | **Vehicle Status Update** | `PATCH /api/vehicules/{id}/statut` | Allows `reservation-service` and `maintenance-service` to transition car states (e.g. `LOUE`). |
-| **10** | **Odometer Reading Update** | `PATCH /api/vehicules/{id}/kilometrage` | Updates mileage in kilometers upon vehicle return. |
-| **11** | **Fleet Status Statistics** | `GET /api/vehicules/stats/count-by-statut` | Aggregates and groups vehicle counts by operational status for dashboard widgets. |
-| **12** | **Vehicles-per-Category Counter** | `CategorieResponse.nombreVehicules` | Dynamically counts the active vehicles assigned to each category. |
-| **13** | **Secure Image Upload (< 2.5 MB)** | `FileStorageService.saveFile` | Uploads car & category images into `/uploads/`, strictly enforcing a `< 2.5 MB` limit and image MIME-type validation. |
-| **14** | **Dynamic Pagination & Sorting** | `GET /api/vehicules/page?page=0&size=6` | Page-by-page display (6 items per page) both via Spring Data `Pageable` in the REST API and live in the Backoffice UI. |
-
----
-
-## 🎨 Backoffice Administration Panel
-
-Accessible at **`http://localhost:8087/backoffice`**:
-* **Dark Theme UI**: Clean, professional design with deep navy backgrounds and indigo accents.
-* **Card-Based Views**: Interactive cards with vehicle details, category badges, and multiple images.
-* **Live Dynamic Filtering**: Search by name/plate, filter by status or category, and adjust min/max mileage without page reloads.
-* **Connected Dynamic Pagination**: Pagination automatically recalculates pages based on active filters and sorting criteria.
-* **Auto-Slide Hover Carousel**: Vehicle cards showcase multiple images that cycle smoothly on mouse hover.
-* **Client-Side Form Validation**: Real-time error alerts for empty inputs, invalid formats, and files exceeding 2.5 MB.
-
----
-
-## 📡 REST API Reference Summary
-
-### Categories (`/api/categories`)
-* `GET /api/categories` — List all categories
-* `GET /api/categories/page?page=0&size=6` — Paginated categories
-* `GET /api/categories/{id}` — Get category by ID
-* `GET /api/categories/{id}/vehicules` — Get all vehicles in a category
-* `POST /api/categories` — Create a new category
-* `PUT /api/categories/{id}` — Update an existing category
-* `DELETE /api/categories/{id}` — Delete a category (refused if vehicles exist)
-* `GET /api/categories/statut/{statut}` — Filter by active/inactive status
-* `GET /api/categories/search?nom=...` — Search categories by name
-
-### Vehicles (`/api/vehicules`)
-* `GET /api/vehicules` — List all vehicles
-* `GET /api/vehicules/page?page=0&size=6&sortBy=...&direction=...` — Paginated and sorted vehicles
-* `GET /api/vehicules/{id}` — Get vehicle by ID
-* `GET /api/vehicules/disponibles` — List all currently available vehicles
-* `GET /api/vehicules/statut/{statut}` — Filter vehicles by status
-* `GET /api/vehicules/categorie/{id}` — Filter vehicles by category ID
-* `GET /api/vehicules/search?marque=...` — Search vehicles by brand name
-* `GET /api/vehicules/immatriculation/{immatriculation}` — Lookup vehicle by license plate
-* `POST /api/vehicules` — Register a new vehicle
-* `PUT /api/vehicules/{id}` — Update an existing vehicle
-* `DELETE /api/vehicules/{id}` — Delete a vehicle
-* `PATCH /api/vehicules/{id}/statut?statut=...` — Update vehicle status (inter-service)
-* `PATCH /api/vehicules/{id}/kilometrage?kilometrage=...` — Update vehicle mileage (inter-service)
-* `GET /api/vehicules/stats/count-by-statut` — Vehicle counts grouped by status
-* `GET /api/vehicules/stats/count-by-categorie/{id}` — Count of vehicles in a category
+| **1** | **Duplicate Plate Prevention** | `VehiculeService.create/update` | Rejects duplicate license plates (HTTP `409 Conflict`). |
+| **2** | **Duplicate Category Prevention** | `CategorieService.create/update` | Rejects duplicate category names (case-insensitive, HTTP `409`). |
+| **3** | **Delete Protection for Categories** | `CategorieService.delete` | Blocks deleting categories that still contain vehicles. |
+| **4** | **Available Cars Discovery** | `GET /api/vehicules/disponibles` | Returns only vehicles with status `DISPONIBLE`. |
+| **5** | **Search & Filters** | `/search`, `/statut/{statut}`, `/categorie/{id}` | Brand search, status filter, category filter. |
+| **6** | **Lookup by Exact Plate** | `GET /api/vehicules/immatriculation/{plate}` | Exact lookup by license plate. |
+| **7** | **Inter-Service Status & Odometer** | `PATCH /api/vehicules/{id}/statut`, `/kilometrage` | Transitions vehicle state and updates mileage for other microservices. |
+| **8** | **Fleet Status Statistics** | `GET /api/vehicules/stats/count-by-statut` | Counts vehicles grouped by status. |
+| **9** | **Image Upload & Carousel** | `FileStorageService.saveFile` | Stores uploaded car/category images under `/uploads/`. |
+| **10** | **Pagination & Sorting** | `GET /api/vehicules/page?page=0&size=6` | Server-side `Pageable` API + Backoffice pagination. |
+| **11** | **RabbitMQ Event Notification** | `VehiculeProducer` / `VehiculeConsumer` | Publishes new vehicle events to `vehicule.queue` and listens to `vehicule.immobilise` / `location.terminee`. |
+| **12** | **Custom HealthIndicator** | `GET /actuator/health` (`vehiculeFleet`) | Exposes live fleet metrics and upload storage readiness to Eureka. |
 
 ---
 
 ## 🚀 How to Run & Test
 
-### 1. Start the Microservice
-* In **IntelliJ IDEA**: Open the project, locate `VehiculeServiceApplication.java` and click **Run**.
-* Via **Maven**:
-  ```bash
-  cd Backend/vehicule-service
-  mvn spring-boot:run
-  ```
+### 1. Standard Start
+```powershell
+cd Backend/vehicule-service
+.\mvnw.cmd spring-boot:run
+```
 
-### 2. Access the Application
-* **Backoffice Admin**: [http://localhost:8087/backoffice](http://localhost:8087/backoffice)
-* **Swagger API Documentation**: [http://localhost:8087/swagger-ui.html](http://localhost:8087/swagger-ui.html)
-* **H2 Database Console**: [http://localhost:8087/h2-console](http://localhost:8087/h2-console)  
-  *(JDBC URL: `jdbc:h2:mem:vehiculedb`, Username: `sa`, Password: empty)*
+### 2. Multi-Instance Load Balancing Test (Second Instance on `:8097`)
+```powershell
+cd Backend/vehicule-service
+.\mvnw.cmd spring-boot:run -Dspring-boot.run.arguments="--server.port=8097"
+```
+
+### 3. Access Endpoints
+* **Backoffice UI (Direct / via Gateway)**: `http://localhost:8087/backoffice` · `http://localhost:8080/backoffice`
+* **Swagger UI**: `http://localhost:8087/swagger-ui.html`
+* **Actuator Health / Info / Loggers**: `http://localhost:8087/actuator/health` · `/actuator/info` · `/actuator/loggers`
+* **H2 Console**: `http://localhost:8087/h2-console` (`jdbc:h2:mem:vehiculedb`, user `sa`, empty password)
