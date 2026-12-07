@@ -1,105 +1,68 @@
-# 🚪 DriveAway - Central API Gateway & Observability Hub
+# 🚪 DriveAway — Central API Gateway & Observability Hub
 
-Welcome to the **API Gateway** microservice for the **DriveAway** distributed platform.
-
-The API Gateway is the **Single Point of Entry** (Reverse Proxy) for the entire application. All client traffic (Angular Frontend, Mobile, Backoffice, external consumers) communicates **only with port 8080**, never directly with internal microservices.
+**Author**: Achref Reguiai  
+**Port**: `8080`  
+**Stack**: Java 17 · Spring Boot `3.2.5` · Spring Cloud `2023.0.1` · Spring WebFlux (Netty) · Spring Cloud LoadBalancer · Resilience4j · SpringDoc OpenAPI `2.5.0`
 
 ---
 
-## 🌟 Key Features
+## 📌 Role in the Architecture
 
-1. **Centralized Single Point of Entry (Port 8080)**:
-   * The Angular frontend connects exclusively to `http://localhost:8080` (or `http://<GATEWAY_IP>:8080`).
-   * No client ever needs to know individual microservice ports or internal laptop IPs.
+The **API Gateway** is the **Single Point of Entry** (non-blocking reactive Reverse Proxy) for external clients (Angular frontend, Backoffice browser requests, Postman, mobile clients). Clients call **only port `8080`** and never talk directly to internal microservice ports.
 
-2. **Zero Hardcoded IPs (100% Dynamic Discovery via Eureka)**:
-   * Microservices dynamically register with Eureka on startup.
-   * The Gateway resolves destinations at runtime using the `lb://<SERVICE-NAME>` protocol.
-   * If any student restarts their PC or switches Wi-Fi networks, the Gateway automatically tracks their new IP address with **zero configuration changes**.
+---
 
-3. **Global CORS Pre-configured**:
-   * Pre-configured to allow cross-origin requests from Angular running on `localhost:4200` or on another computer on the local network.
+## 🌟 Key Features Implemented
 
-4. **Real-time Traffic Monitoring (`LoggingGlobalFilter`)**:
-   * Every incoming request and its latency, client IP, route target, and HTTP response code are logged in real time directly on the Gateway console.
-
-5. **Observability & Route Introspection**:
-   * Inspect all active route definitions dynamically via Spring Boot Actuator.
+1. **100% Dynamic Eureka Routing (`@EnableDiscoveryClient` + `lb://`)**:
+   - Resolves targets dynamically from Eureka using `lb://SERVICE-NAME` with zero hardcoded microservice IPs.
+   - Enables `discovery.locator.enabled: true` (`lower-case-service-id: true`) so any registered service is also reachable at `/{service-name}/**`.
+   - Overridable registry URL via `${EUREKA_SERVER_URL:http://localhost:8761/eureka/}` (works locally, over Tailscale, and in Docker).
+2. **Per-Service Load Balancing (`RandomLoadBalancer` + `RoundRobinLoadBalancer`)**:
+   - Uses a custom logged **`RandomLoadBalancer`** specifically for `VEHICULE-SERVICE` (`VehiculeLoadBalancerConfig` + `LoadBalancerConfig`, `cache.ttl: 10s`).
+   - All other microservices use the default **`RoundRobinLoadBalancer`**.
+3. **Resilience4j Circuit Breaker & Fallback (`FallbackController`)**:
+   - Protects `/api/vehicules/**` and `/api/categories/**` with `CircuitBreaker` (`vehiculeCB`, 5s TimeLimiter) returning a clean JSON degraded response at `/fallback/vehicules` when downstream instances are down.
+4. **Redirect & CORS Safety (`RewriteLocationResponseHeader` + `DedupeResponseHeader`)**:
+   - Rewrites Backoffice `302` redirects cleanly to the Gateway host/port and deduplicates CORS headers from downstream controllers.
+5. **Real-Time Traffic Control Center & `LoggingGlobalFilter`**:
+   - Non-blocking reactive `GlobalFilter` recording method, path, client IP, resolved target `host:port`, HTTP status, and latency into an in-memory ring buffer displayed live at **`http://localhost:8080/`**.
+6. **Unified Swagger UI Portal & Actuator**:
+   - Aggregates OpenAPI specs at **`http://localhost:8080/swagger-ui.html`**.
+   - Exposes `/actuator/health`, `/actuator/info`, `/actuator/metrics`, and `/actuator/gateway/routes`.
 
 ---
 
 ## 🗺️ Route Mapping Table
 
-All routes are dynamically load-balanced across active instances:
-
-| Route ID | Incoming Gateway Path | Destination (Eureka) | Description |
+| Route ID | Incoming Gateway Path | Destination (Eureka) | Extra Filters |
 | :--- | :--- | :--- | :--- |
-| `vehicule-service-routes` | `/api/vehicules/**`, `/api/categories/**`, `/uploads/**` | `lb://VEHICULE-SERVICE` | Vehicles catalog, categories, image uploads |
-| `reservation-service-routes` | `/api/reservations/**` | `lb://RESERVATION-SERVICE` | Booking and rental reservations |
-| `agence-service-routes` | `/api/agences/**` | `lb://AGENCE-SERVICE` | Agency locations and fleets |
-| `paiement-service-routes` | `/api/paiements/**`, `/api/factures/**` | `lb://PAIEMENT-SERVICE` | Billing, payments, invoices |
-| `utilisateur-service-routes` | `/api/utilisateurs/**`, `/api/auth/**` | `lb://UTILISATEUR-SERVICE` | User profiles, authentication |
-| `maintenance-service-routes` | `/api/maintenance/**` | `lb://MAINTENANCE-SERVICE` | Vehicle repairs, inspections |
-
-*Note: The Gateway also enables Spring Cloud's **Discovery Locator Fallback**, meaning any new microservice registered in Eureka can also be called dynamically via `http://localhost:8080/{service-name}/**`.*
-
----
-
-## 🛠️ How to Run
-
-### 1. Prerequisites
-* **Java 17+**
-* **Eureka Server** running on port `8761` (default)
-
-### 2. Standard Launch (Localhost)
-```bash
-./mvnw clean spring-boot:run
-```
-Or on Windows:
-```cmd
-mvnw.cmd clean spring-boot:run
-```
-
-### 3. Dynamic Multi-PC / Wi-Fi Network Launch
-When testing across different laptops connected to the same Wi-Fi, simply pass the IP address of the laptop hosting Eureka:
-
-```bash
-# Option A: Command Line Argument
-mvnw.cmd spring-boot:run -Dspring-boot.run.arguments="--eureka.client.service-url.defaultZone=http://192.168.1.50:8761/eureka/"
-
-# Option B: Environment Variable
-set EUREKA_SERVER_URL=http://192.168.1.50:8761/eureka/
-mvnw.cmd spring-boot:run
-```
+| `vehicule-service-routes` | `/api/vehicules/**`, `/api/categories/**` | `lb://VEHICULE-SERVICE` | `CircuitBreaker` (`vehiculeCB`) + `RandomLoadBalancer` |
+| `vehicule-service-ui-routes` | `/uploads/**`, `/backoffice/**`, `/backoffice` | `lb://VEHICULE-SERVICE` | `RewriteLocationResponseHeader` |
+| `reservation-service-routes` | `/api/reservations/**` | `lb://RESERVATION-SERVICE` | Global `DedupeResponseHeader` |
+| `agence-service-routes` | `/api/agences/**` | `lb://AGENCE-SERVICE` | Global `DedupeResponseHeader` |
+| `facturation-service-routes` | `/api/factures/**`, `/api/paiements/**`, `/api/cautions/**`, `/api/konnect/**`, `/factures/**`, `/paiements/**` | `lb://FACTURATION-SERVICE` | Global `DedupeResponseHeader` |
+| `utilisateur-service-routes` | `/api/utilisateurs/**`, `/api/users/**`, `/api/profils/**`, `/api/auth/**` | `lb://UTILISATEUR-SERVICE` | Global `DedupeResponseHeader` |
+| `user-service-routes` | `/api/users/**`, `/api/profils/**`, `/api/utilisateurs/**`, `/api/auth/**` | `lb://USER-SERVICE` | Global `DedupeResponseHeader` |
+| `maintenance-service-routes` | `/api/maintenance/**` | `lb://MAINTENANCE-SERVICE` | Global `DedupeResponseHeader` |
 
 ---
 
-## 🔍 Monitoring & Health Endpoints
+## 🚀 How to Run & Monitor
 
-Once the Gateway is running on port `8080`, you can inspect it in your browser or Postman:
-
-| Endpoint | Purpose | URL |
-| :--- | :--- | :--- |
-| **Live Routes Inspector** | Shows every registered route, filter, and URI | `http://localhost:8080/actuator/gateway/routes` |
-| **Gateway Health** | Check UP/DOWN status and Eureka connection | `http://localhost:8080/actuator/health` |
-| **Gateway Metrics** | JVM, Netty connections, request counters | `http://localhost:8080/actuator/metrics` |
-
----
-
-## 👥 How Teammates Connect Their Microservices
-
-Each teammate simply adds `spring-cloud-starter-netflix-eureka-client` to their project and configures their `application.yml`:
-
-```yaml
-spring:
-  application:
-    name: <SERVICE-NAME> # e.g. reservation-service, agence-service...
-
-eureka:
-  client:
-    service-url:
-      defaultZone: http://<EUREKA-IP>:8761/eureka/
-  instance:
-    prefer-ip-address: true
+```powershell
+cd Backend/api-gateway
+.\mvnw.cmd spring-boot:run
 ```
-As soon as their service boots up, the API Gateway immediately discovers it and begins routing frontend calls to their machine!
+
+For remote Eureka / Docker:
+```powershell
+$env:EUREKA_SERVER_URL = "http://<EUREKA_HOST>:8761/eureka/"
+.\mvnw.cmd spring-boot:run
+```
+
+### Key URLs
+- **Gateway Live Dashboard**: `http://localhost:8080/`
+- **Unified Swagger Portal**: `http://localhost:8080/swagger-ui.html`
+- **Active Gateway Routes**: `http://localhost:8080/actuator/gateway/routes`
+- **Gateway Health & Info**: `http://localhost:8080/actuator/health` · `http://localhost:8080/actuator/info`

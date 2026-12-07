@@ -30,7 +30,7 @@ public class BackofficeController {
 
     // ==================== Dashboard ====================
 
-    @GetMapping
+    @GetMapping({"", "/"})
     public String dashboard(Model model) {
         Map<String, Long> stats = vehiculeService.countByStatut();
         List<VehiculeResponse> all = vehiculeService.findAll();

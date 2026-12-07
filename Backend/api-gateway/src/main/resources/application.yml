@@ -6,6 +6,10 @@ spring:
     name: api-gateway
 
   cloud:
+    loadbalancer:
+      # Faster refresh (10s instead of 35s default) for multi-instance demos
+      cache:
+        ttl: 10s
     inetutils:
       ignored-interfaces:
         - 'VMnet.*'
@@ -13,8 +17,11 @@ spring:
         - 'vEthernet.*'
       preferred-networks:
         - '100\.'
-        - '192\.168\.1\.'
     gateway:
+      # Prevent duplicate CORS headers when downstream services also set @CrossOrigin
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin, RETAIN_FIRST
+
       # ===================================================================
       # Centralized Global CORS (Permits Frontend on any laptop/IP)
       # ===================================================================
@@ -47,11 +54,23 @@ spring:
       # Explicit Route Mapping (Clean REST URLs for Angular Frontend)
       # ===================================================================
       routes:
-        # 1. Vehicule & Categorie Service (Achref)
+        # 1. Vehicule & Categorie Service (Achref) - API with Circuit Breaker + UI Backoffice
         - id: vehicule-service-routes
           uri: lb://VEHICULE-SERVICE
           predicates:
-            - Path=/api/vehicules/**, /api/categories/**, /uploads/**, /backoffice/**, /backoffice
+            - Path=/api/vehicules/**, /api/categories/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: vehiculeCB
+                fallbackUri: forward:/fallback/vehicules
+
+        - id: vehicule-service-ui-routes
+          uri: lb://VEHICULE-SERVICE
+          predicates:
+            - Path=/uploads/**, /backoffice/**, /backoffice
+          filters:
+            - RewriteLocationResponseHeader=AS_IN_REQUEST, Location, ,
 
         # 2. Reservation Service
         - id: reservation-service-routes
@@ -65,16 +84,11 @@ spring:
           predicates:
             - Path=/api/agences/**
 
-        # 4. Paiement & Facturation Service
-        - id: paiement-service-routes
-          uri: lb://PAIEMENT-SERVICE
-          predicates:
-            - Path=/api/paiements/**, /api/factures/**, /paiements/**, /factures/**
-
+        # 4. Facturation & Paiement Service (Malek - registers as facturation-service)
         - id: facturation-service-routes
           uri: lb://FACTURATION-SERVICE
           predicates:
-            - Path=/api/factures/**, /api/paiements/**, /factures/**, /paiements/**
+            - Path=/api/factures/**, /api/paiements/**, /api/cautions/**, /api/konnect/**, /factures/**, /paiements/**
 
         # 5. Utilisateur & Auth Service
         - id: utilisateur-service-routes
@@ -125,11 +139,60 @@ management:
       show-details: always
     gateway:
       enabled: true
+  info:
+    env:
+      enabled: true
 
-# Logging level for live monitoring of gateway traffic
+info:
+  app:
+    name: api-gateway
+    version: 1.0.0
+    description: DriveAway - Central Spring Cloud API Gateway
+    team: DriveAway - Achref Reguiai
+
+# ===================================================================
+# Resilience4j Circuit Breaker & TimeLimiter (Atelier 6 Bonus)
+# ===================================================================
+resilience4j:
+  circuitbreaker:
+    instances:
+      vehiculeCB:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 5s
+
+# ===================================================================
+# Unified Swagger UI Portal (Atelier 6 Partie 4)
+# Accessible at: http://localhost:8080/swagger-ui.html
+# ===================================================================
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    urls:
+      - name: vehicule-service (Achref)
+        url: /vehicule-service/v3/api-docs
+      - name: agence-service (Mahmoud)
+        url: /agence-service/v3/api-docs
+      - name: maintenance-service (Farah)
+        url: /maintenance-service/v3/api-docs
+      - name: facturation-service (Malek)
+        url: /facturation-service/v3/api-docs
+      - name: reservation-service (Nouha)
+        url: /reservation-service/v3/api-docs
+      - name: utilisateur-service (Wissal)
+        url: /utilisateur-service/v3/api-docs
+
+# Logging level for live monitoring of gateway traffic & LoadBalancer routing (Atelier 6)
 logging:
   level:
     root: INFO
-    org.springframework.cloud.gateway: INFO
+    org.springframework.cloud.gateway: DEBUG
+    org.springframework.cloud.loadbalancer: DEBUG
+    reactor.netty.http.client: DEBUG
     com.driveaway.gateway: DEBUG
     reactor.netty: INFO

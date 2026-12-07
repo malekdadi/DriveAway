@@ -1,0 +1,200 @@
+{
+  "info": {
+    "name": "DriveAway - Atelier API Gateway & Microservices",
+    "_postman_id": "d8e9c1b2-4f5a-4d3e-9a1b-driveaway2026",
+    "description": "Collection Postman passant par l'API Gateway (port 8080) pour tester tous les microservices DriveAway (Atelier 6 Partie 4 & RabbitMQ).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "gatewayUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Vehicule Service (Achref)",
+      "item": [
+        {
+          "name": "GET Tous les véhicules (via Gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/vehicules"
+          }
+        },
+        {
+          "name": "GET Véhicules disponibles (via Gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/vehicules/disponibles"
+          }
+        },
+        {
+          "name": "GET Toutes les catégories (via Gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/categories"
+          }
+        },
+        {
+          "name": "POST Créer un véhicule (Déclenche RabbitMQ vehicule.queue)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"immatriculation\": \"TU-9988-RM\",\n  \"marque\": \"Peugeot\",\n  \"modele\": \"208\",\n  \"annee\": 2024,\n  \"kilometrage\": 12000,\n  \"statut\": \"DISPONIBLE\",\n  \"idCategorie\": 1\n}"
+            },
+            "url": "{{gatewayUrl}}/api/vehicules"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Facturation & Paiement Service (Malek)",
+      "item": [
+        {
+          "name": "GET Liste des factures (via Gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/factures"
+          }
+        },
+        {
+          "name": "GET Statistiques facturation (via Gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/factures/stats"
+          }
+        },
+        {
+          "name": "POST Créer une facture (via Gateway)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"test-gateway@driveaway.tn\",\n  \"vehicule\": \"clio\",\n  \"jours\": 2\n}"
+            },
+            "url": "{{gatewayUrl}}/api/factures"
+          }
+        },
+        {
+          "name": "POST Paiement espèces facture 1 (Déclenche RabbitMQ paiementQueue)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"montant\": 10,\n  \"reference\": \"REF-GW-001\"\n}"
+            },
+            "url": "{{gatewayUrl}}/api/factures/1/paiements/especes"
+          }
+        },
+        {
+          "name": "GET Disponibilité Konnect (via Gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/paiements/disponibilite"
+          }
+        },
+        {
+          "name": "GET Liste des cautions (via Gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/cautions"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Autres Microservices (via Gateway)",
+      "item": [
+        {
+          "name": "GET Agences (Mahmoud)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/agences"
+          }
+        },
+        {
+          "name": "GET Réservations (Nouha)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/reservations"
+          }
+        },
+        {
+          "name": "GET Utilisateurs (Wissal)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/users"
+          }
+        },
+        {
+          "name": "GET Maintenance Interventions (Farah)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/maintenance/interventions"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Observabilité API Gateway",
+      "item": [
+        {
+          "name": "GET Gateway Actuator Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "GET Gateway Routes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/actuator/gateway/routes"
+          }
+        },
+        {
+          "name": "GET Gateway Live Status API",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/gateway/status"
+          }
+        }
+      ]
+    }
+  ]
+}

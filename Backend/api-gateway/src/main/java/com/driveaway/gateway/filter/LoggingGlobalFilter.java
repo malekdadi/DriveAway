@@ -47,9 +47,16 @@ public class LoggingGlobalFilter implements GlobalFilter, Ordered {
             long duration = System.currentTimeMillis() - startTime;
             int statusCode = (response.getStatusCode() != null) ? response.getStatusCode().value() : 0;
 
-            // Resolve routed microservice
+            // Resolve routed microservice (include host:port so multi-instance LoadBalancing is visible)
             URI targetUri = exchange.getAttribute(ServerWebExchangeUtils.GATEWAY_REQUEST_URL_ATTR);
-            String targetService = (targetUri != null) ? targetUri.getHost() : resolveServiceFromPath(path);
+            String targetService;
+            if (targetUri != null && targetUri.getHost() != null) {
+                targetService = (targetUri.getPort() > 0)
+                        ? targetUri.getHost() + ":" + targetUri.getPort()
+                        : targetUri.getHost();
+            } else {
+                targetService = resolveServiceFromPath(path);
+            }
 
             log.info("🔙 [GATEWAY] <--- COMPLETED: {} {} | Status: {} | Target: {} | Duration: {}ms",
                     method, path, statusCode, targetService, duration);
@@ -67,7 +74,7 @@ public class LoggingGlobalFilter implements GlobalFilter, Ordered {
     private String resolveServiceFromPath(String path) {
         if (path.startsWith("/api/vehicules") || path.startsWith("/api/categories") || path.startsWith("/backoffice")) {
             return "VEHICULE-SERVICE";
-        } else if (path.startsWith("/api/factures") || path.startsWith("/api/paiements") || path.startsWith("/factures") || path.startsWith("/paiements")) {
+        } else if (path.startsWith("/api/factures") || path.startsWith("/api/paiements") || path.startsWith("/api/cautions") || path.startsWith("/api/konnect") || path.startsWith("/factures") || path.startsWith("/paiements")) {
             return "FACTURATION-SERVICE";
         } else if (path.startsWith("/api/reservations")) {
             return "RESERVATION-SERVICE";
