@@ -18,13 +18,16 @@ Paiement confirmé dans MySQL
 
 - Le [POM racine](pom.xml) déclare le module de test. Les POM des deux
   applications ajoutent `spring-boot-starter-amqp` avec Spring Boot 3.2.5.
-- Les deux fichiers `application.yml` configurent RabbitMQ sur
-  `localhost:5672` avec `guest` / `guest`.
-- [BillingService](facturation-service/src/main/java/tn/driveaway/billing/BillingService.java)
+- Les deux fichiers `application.yml` lisent `SPRING_RABBITMQ_HOST`,
+  `SPRING_RABBITMQ_PORT`, `SPRING_RABBITMQ_USER` et `SPRING_RABBITMQ_PASSWORD`.
+  Les variables `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER` et
+  `RABBITMQ_PASS` restent utilisables. Par défaut,
+  RabbitMQ est joint sur `localhost:5672` avec `guest` / `guest`.
+- [BillingService](Backend/facturation-service/src/main/java/tn/driveaway/billing/BillingService.java)
   enregistre un callback `afterCommit` pour les espèces et les confirmations
   Konnect. Le rejeu d’une référence en espèces réutilise le paiement existant.
   Une caution rattachée à une facture relève du flux de cautions.
-- [PaiementProducer](facturation-service/src/main/java/tn/driveaway/billing/producer/PaiementProducer.java)
+- [PaiementProducer](Backend/facturation-service/src/main/java/tn/driveaway/billing/producer/PaiementProducer.java)
   envoie le message `String` et journalise la confirmation du courtier ou
   l’échec d’acheminement. L’atelier journalise les échecs de publication
   après validation du paiement. Il ne dispose pas d’une reprise persistante.
@@ -64,24 +67,17 @@ mvn clean package
 2. Démarrer MySQL dans XAMPP. L’application utilise la base `driveaway` par défaut.
    Pour une démonstration isolée, créer une base de test et définir `DB_URL`,
    `DB_USER` et `DB_PASSWORD` dans le terminal du service.
-3. Démarrer Eureka local si aucun registre local ne tourne déjà.
+3. Démarrer le consommateur dans un terminal dédié et attendre la déclaration de la file.
 
    ```powershell
-   java -jar eureka-server/target/eureka-server-1.0.0.jar
+   java -jar Backend/paiement-consumer-test/target/paiement-consumer-test-1.0.0.jar
    ```
 
-4. Démarrer le consommateur dans un terminal dédié et attendre la déclaration de la file.
+4. Démarrer la facturation dans un autre terminal. Pour cet essai direct,
+   désactiver Eureka.
 
    ```powershell
-   java -jar paiement-consumer-test/target/paiement-consumer-test-1.0.0.jar
-   ```
-
-5. Démarrer la facturation dans un autre terminal. Ces variables pointent vers
-   le [registre local](http://127.0.0.1:8761).
-
-   ```powershell
-   $env:EUREKA_SERVER_URL = 'http://127.0.0.1:8761/eureka/'
-   $env:EUREKA_INSTANCE_IP = '127.0.0.1'
+   $env:EUREKA_CLIENT_ENABLED = 'false'
    .\Lancer-Facturation.cmd
    ```
 

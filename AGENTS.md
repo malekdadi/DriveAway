@@ -7,14 +7,13 @@ Faire les modifications de facturation dans ce projet autonome, sauf demande exp
 
 ## Carte du code
 
-- `facturation-service` (8083) contient `BillingController` pour les routes REST et
+- `Backend/facturation-service` (8083) contient `BillingController` pour les routes REST et
   `BillingService` pour le CRUD des factures, les paiements et les cautions avec JDBC.
   `InvoiceDocuments` gere les PDF et l'envoi par e-mail. `KonnectClient` gere Konnect.
-- `eureka-server` (8761) fournit un registre pour les tests locaux.
-  Par defaut, le service s'enregistre dans Eureka chez Achref sous `FACTURATION-SERVICE`.
-- `api-gateway` (8080) route les factures, paiements, cautions, le catalogue de
-  vehicules utilise par la facturation et le webhook Konnect via `lb://facturation-service`.
-- `facturation-service/src/main/resources/schema.sql` contient les tables `facture`,
+- Le Gateway (8080) et Eureka (8761) sont geres par l'equipe. Par defaut,
+  le service s'enregistre dans Eureka chez Achref sous `FACTURATION-SERVICE`.
+- `Backend/paiement-consumer-test` ecoute `paiementQueue` pour les essais RabbitMQ.
+- `Backend/facturation-service/src/main/resources/schema.sql` contient les tables `facture`,
   `paiement`, `caution`, `caution_avance` et `facture_location`.
   MySQL utilise par defaut la base `driveaway` deja presente dans XAMPP.
   Les variables DB_URL, DB_USER et DB_PASSWORD permettent de changer la connexion.

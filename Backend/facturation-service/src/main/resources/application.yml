@@ -1,0 +1,74 @@
+server:
+  port: ${PORT:8083}
+
+spring:
+  application:
+    name: facturation-service
+  cloud:
+    inetutils:
+      ignored-interfaces: ['VMnet.*', 'VMware.*', 'vEthernet.*']
+      preferred-networks: ['100\..*']
+    openfeign:
+      circuitbreaker:
+        enabled: true
+      client:
+        config:
+          vehicule-service:
+            connect-timeout: 1000
+            read-timeout: 1500
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:${RABBITMQ_HOST:localhost}}
+    port: ${SPRING_RABBITMQ_PORT:${RABBITMQ_PORT:5672}}
+    username: ${SPRING_RABBITMQ_USER:${RABBITMQ_USER:guest}}
+    password: ${SPRING_RABBITMQ_PASSWORD:${RABBITMQ_PASS:guest}}
+    connection-timeout: 3s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+
+resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 3s
+
+eureka:
+  client:
+    enabled: ${EUREKA_CLIENT_ENABLED:true}
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://100.78.116.80:8761/eureka/}
+    register-with-eureka: ${EUREKA_CLIENT_REGISTER_WITH_EUREKA:true}
+    fetch-registry: ${EUREKA_CLIENT_FETCH_REGISTRY:true}
+    healthcheck:
+      enabled: true
+  instance:
+    prefer-ip-address: true
+    ip-address: ${EUREKA_INSTANCE_IP:100.92.208.91}
+    instance-id: ${spring.application.name}:${eureka.instance.ip-address}:${server.port}
+    status-page-url-path: /test-facturation.html
+    health-check-url-path: /actuator/health
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  health:
+    rabbit:
+      enabled: false
+    mail:
+      enabled: false
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: ${spring.application.name}
+    version: 1.0.0
+    description: Paiements et facturation DriveAway
+    developer: ${SERVICE_DEVELOPER:Equipe facturation}

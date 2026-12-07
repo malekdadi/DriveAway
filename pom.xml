@@ -15,10 +15,8 @@
     <spring-cloud.version>2023.0.1</spring-cloud.version>
   </properties>
   <modules>
-    <module>eureka-server</module>
-    <module>facturation-service</module>
-    <module>paiement-consumer-test</module>
-    <module>api-gateway</module>
+    <module>Backend/facturation-service</module>
+    <module>Backend/paiement-consumer-test</module>
   </modules>
   <dependencyManagement>
     <dependencies>

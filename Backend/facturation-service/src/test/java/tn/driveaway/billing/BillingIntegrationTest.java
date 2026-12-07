@@ -1,0 +1,126 @@
+package tn.driveaway.billing;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest(properties = {
+    "eureka.client.enabled=false",
+    "spring.datasource.url=jdbc:h2:mem:billingtest;MODE=MySQL;DATABASE_TO_LOWER=TRUE",
+    "spring.datasource.username=sa",
+    "spring.datasource.password="
+})
+@AutoConfigureMockMvc
+class BillingIntegrationTest {
+    private static final AtomicInteger VEHICLE_STATUS = new AtomicInteger(200);
+    private static final HttpServer VEHICLE_SERVER = startVehicleServer();
+    private static final String CATALOGUE_PATH = "/api/factures/vehicules";
+
+    @Autowired
+    private MockMvc mvc;
+
+    @DynamicPropertySource
+    static void discovery(DynamicPropertyRegistry properties) {
+        properties.add("spring.cloud.discovery.client.simple.instances.vehicule-service[0].uri",
+            () -> "http://127.0.0.1:" + VEHICLE_SERVER.getAddress().getPort());
+    }
+
+    @AfterAll
+    static void stopVehicleServer() {
+        VEHICLE_SERVER.stop(0);
+    }
+
+    @Test
+    void exposesOpenApiAndSwaggerUi() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.paths['/api/factures/vehicules'].get").exists());
+        mvc.perform(get("/swagger-ui.html"))
+            .andExpect(status().isFound())
+            .andExpect(redirectedUrl("/swagger-ui/index.html"));
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+    }
+
+    @Test
+    void billsRemoteVehiclesUsingConfiguredRates() throws Exception {
+        mvc.perform(get(CATALOGUE_PATH))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value("vehicule-3008"))
+            .andExpect(jsonPath("$[0].prix").value(145))
+            .andExpect(jsonPath("$[1].id").value("vehicule-42"))
+            .andExpect(jsonPath("$[1].prix").doesNotExist());
+
+        mvc.perform(post("/api/factures").contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"email":"test@example.invalid","vehicule":"vehicule-3008","jours":2}
+                """))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.modele").value("Renault Clio"))
+            .andExpect(jsonPath("$.total").value(290));
+
+        mvc.perform(post("/api/factures").contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"email":"test@example.invalid","vehicule":"vehicule-42","jours":2}
+                """))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void fallsBackToLocalVehiclesWhenRemoteCatalogueFails() throws Exception {
+        VEHICLE_STATUS.set(503);
+        try {
+            mvc.perform(get(CATALOGUE_PATH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(7))
+                .andExpect(jsonPath("$[0].id").value("clio"));
+        } finally {
+            VEHICLE_STATUS.set(200);
+        }
+    }
+
+    private static HttpServer startVehicleServer() {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/api/vehicules", exchange -> {
+                try (exchange) {
+                    int status = VEHICLE_STATUS.get();
+                    if (status != 200) {
+                        exchange.sendResponseHeaders(status, -1);
+                        return;
+                    }
+                    byte[] body = """
+                        [
+                          {"idVehicule":3008,"marque":"Renault","modele":"Clio","immatriculation":"TEST-01"},
+                          {"idVehicule":42,"marque":"Citroën","modele":"C3","immatriculation":"TEST-02"}
+                        ]
+                        """.getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().set("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(200, body.length);
+                    exchange.getResponseBody().write(body);
+                }
+            });
+            server.start();
+            return server;
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+}
