@@ -1,6 +1,8 @@
 package com.driveaway.reservation.service;
 
+import com.driveaway.reservation.client.VehiculeClient;
 import com.driveaway.reservation.dto.ChiffreAffairesResponse;
+import com.driveaway.reservation.messaging.ReservationProducer;
 import com.driveaway.reservation.dto.ContratEnRetardResponse;
 import com.driveaway.reservation.dto.ContratRequest;
 import com.driveaway.reservation.dto.ContratResponse;
@@ -30,12 +32,17 @@ public class ContratService {
     private final ContratRepository contratRepository;
     private final ReservationService reservationService;
     private final ContratPdfGenerator pdfGenerator;
+    private final VehiculeClient vehiculeClient;
+    private final ReservationProducer reservationProducer;
 
     public ContratService(ContratRepository contratRepository, ReservationService reservationService,
-                          ContratPdfGenerator pdfGenerator) {
+                          ContratPdfGenerator pdfGenerator, VehiculeClient vehiculeClient,
+                          ReservationProducer reservationProducer) {
         this.contratRepository = contratRepository;
         this.reservationService = reservationService;
         this.pdfGenerator = pdfGenerator;
+        this.vehiculeClient = vehiculeClient;
+        this.reservationProducer = reservationProducer;
     }
 
     /** Contrat au format PDF (numéro, dates, montants). Retourne le numéro et les octets du document. */
@@ -145,6 +152,14 @@ public class ContratService {
         c.setDateSignature(req.dateSignature() != null ? req.dateSignature() : LocalDate.now());
         c.setDateDebutEffective(req.dateDebutEffective() != null ? req.dateDebutEffective() : LocalDate.now());
         c.setKilometrageDepart(req.kilometrageDepart());
+
+        // Après commit : le véhicule passe LOUE dans vehicule-service, avec son kilométrage de départ
+        Long vehiculeId = c.getReservation().getVehiculeId();
+        Integer km = req.kilometrageDepart();
+        ApresCommit.executer(() -> {
+            vehiculeClient.changerStatut(vehiculeId, VehiculeClient.STATUT_LOUE);
+            vehiculeClient.changerKilometrage(vehiculeId, km);
+        });
         return ContratResponse.from(c);
     }
 
@@ -174,6 +189,15 @@ public class ContratService {
 
         c.setStatut(StatutContrat.TERMINE);
         c.getReservation().setStatut(StatutReservation.TERMINEE);
+
+        // Après commit : "vehiculeId:kmRetour" sur location.terminee + mise à jour directe du véhicule
+        Long vehiculeId = c.getReservation().getVehiculeId();
+        Integer km = req.kilometrageRetour();
+        ApresCommit.executer(() -> {
+            reservationProducer.publierLocationTerminee(vehiculeId, km);
+            vehiculeClient.changerStatut(vehiculeId, VehiculeClient.STATUT_DISPONIBLE);
+            vehiculeClient.changerKilometrage(vehiculeId, km);
+        });
         return ContratResponse.from(c);
     }
 
