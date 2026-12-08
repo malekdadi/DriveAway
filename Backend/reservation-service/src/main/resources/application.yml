@@ -4,10 +4,36 @@ server:
 spring:
   application:
     name: reservation-service
+  # MySQL : valeurs locales (XAMPP) par défaut, surchargées par les variables d'environnement Docker
   datasource:
-    url: jdbc:mysql://localhost:3307/reservation_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC
-    username: root
-    password: ""          # <- votre mot de passe MySQL (vide par défaut sur XAMPP)
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3307/reservation_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  # RabbitMQ : publication de "location.terminee" au retour d'un véhicule
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USER:guest}
+    password: ${SPRING_RABBITMQ_PASSWORD:guest}
+    connection-timeout: 3s   # abandon rapide si RabbitMQ est injoignable
+  cloud:
+    # Choix de l'IP annoncée : ignore les cartes virtuelles, préfère Tailscale (100.x)
+    inetutils:
+      ignored-interfaces: ['VMnet.*', 'VMware.*', 'vEthernet.*']
+      preferred-networks: ['100\.']
+    # Service absent d'Eureka -> 503 immédiat (donc fallback) au lieu d'un appel direct "http://agence-service" qui traîne
+    loadbalancer:
+      retry:
+        enabled: false
+    # Clients Feign (vehicule / utilisateur / agence) avec fallback Resilience4j
+    openfeign:
+      circuitbreaker:
+        enabled: true
+      client:
+        config:
+          default:
+            connect-timeout: 3000
+            read-timeout: 5000
   jpa:
     hibernate:
       ddl-auto: update    # crée/met à jour les tables reservation et contrat
@@ -29,9 +55,34 @@ eureka:
     prefer-ip-address: true
     # IP annoncée à Eureka : surcharger avec INSTANCE_IP sur un autre PC
     ip-address: ${INSTANCE_IP:100.94.170.81}
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+# --- Resilience4j : délai max d'un appel Feign avant de passer au fallback (1 s par défaut, trop court via Tailscale) ---
+resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 6s
+
+# --- Swagger / OpenAPI ---
+# Interface : http://localhost:8082/swagger-ui.html   |   JSON : http://localhost:8082/v3/api-docs
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+    try-it-out-enabled: true
+    display-request-duration: true
+  paths-to-match: /api/**
 
 # --- Actuator & Métadonnées Eureka ---
 management:
+  health:
+    rabbit:
+      enabled: false   # le service reste UP dans Eureka même si RabbitMQ n'est pas lancé
   endpoints:
     web:
       exposure:

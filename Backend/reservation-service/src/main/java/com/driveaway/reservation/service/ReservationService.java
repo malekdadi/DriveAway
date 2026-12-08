@@ -1,6 +1,11 @@
 package com.driveaway.reservation.service;
 
+import com.driveaway.reservation.client.AgenceClient;
+import com.driveaway.reservation.client.UserClient;
+import com.driveaway.reservation.client.VehiculeClient;
+import com.driveaway.reservation.client.VehiculeDto;
 import com.driveaway.reservation.dto.ProlongationRequest;
+import com.driveaway.reservation.dto.ReservationConflitResponse;
 import com.driveaway.reservation.dto.ReservationRequest;
 import com.driveaway.reservation.dto.ReservationResponse;
 import com.driveaway.reservation.exception.BadRequestException;
@@ -44,17 +49,27 @@ public class ReservationService {
 
     private final ReservationRepository reservationRepository;
     private final ContratRepository contratRepository;
+    private final VehiculeClient vehiculeClient;
+    private final UserClient userClient;
+    private final AgenceClient agenceClient;
 
     public ReservationService(ReservationRepository reservationRepository,
-                              ContratRepository contratRepository) {
+                              ContratRepository contratRepository,
+                              VehiculeClient vehiculeClient,
+                              UserClient userClient,
+                              AgenceClient agenceClient) {
         this.reservationRepository = reservationRepository;
         this.contratRepository = contratRepository;
+        this.vehiculeClient = vehiculeClient;
+        this.userClient = userClient;
+        this.agenceClient = agenceClient;
     }
 
     // ---------- CREATE ----------
     public ReservationResponse creer(ReservationRequest req) {
         verifierDates(req.dateDebut(), req.dateFin());
         verifierDisponibilite(req.vehiculeId(), req.dateDebut(), req.dateFin(), null);
+        verifierReferencesExternes(req);
 
         Reservation r = new Reservation();
         r.setClientId(req.clientId());
@@ -105,6 +120,22 @@ public class ReservationService {
                 .toList();
     }
 
+    /**
+     * Pour maintenance-service : le véhicule a-t-il une réservation EN_ATTENTE ou CONFIRMEE
+     * (y compris une location en cours) qui n'est pas finie aujourd'hui ? Renvoie la plus proche.
+     */
+    @Transactional(readOnly = true)
+    public ReservationConflitResponse conflits(Long vehiculeId) {
+        return reservationRepository
+                .findFirstByVehiculeIdAndStatutInAndDateFinGreaterThanEqualOrderByDateDebutAsc(
+                        vehiculeId, STATUTS_BLOQUANTS, LocalDate.now())
+                .map(r -> new ReservationConflitResponse(r.getIdReservation(), vehiculeId, true,
+                        "Véhicule " + vehiculeId + " réservé du " + r.getDateDebut() + " au " + r.getDateFin()
+                                + " (réservation " + r.getIdReservation() + ", " + r.getStatut() + ")"))
+                .orElseGet(() -> new ReservationConflitResponse(null, vehiculeId, false,
+                        "Aucune réservation active pour le véhicule " + vehiculeId));
+    }
+
     // ---------- UPDATE ----------
     /** Modification intelligente : revérifie la disponibilité et recalcule le montant. */
     public ReservationResponse modifier(Long id, ReservationRequest req) {
@@ -114,6 +145,7 @@ public class ReservationService {
         }
         verifierDates(req.dateDebut(), req.dateFin());
         verifierDisponibilite(req.vehiculeId(), req.dateDebut(), req.dateFin(), id);
+        verifierReferencesExternes(req);
 
         r.setClientId(req.clientId());
         r.setVehiculeId(req.vehiculeId());
@@ -224,7 +256,24 @@ public class ReservationService {
     }
 
     /**
-     * Montant estimé = (nombre de jours × prix_journalier) − remise longue durée.
+     * Vérifie auprès des autres microservices (OpenFeign) que le véhicule, le client et les agences existent.
+     * Un 404 distant donne un 404 ici ; si un service est arrêté, son fallback laisse passer (mode dégradé).
+     */
+    private void verifierReferencesExternes(ReservationRequest req) {
+        VehiculeDto vehicule = vehiculeClient.getVehicule(req.vehiculeId());
+        if (vehicule != null) {
+            log.debug("Véhicule {} vérifié : {} {} ({})", req.vehiculeId(),
+                    vehicule.marque(), vehicule.modele(), vehicule.statut());
+        }
+        userClient.getUser(req.clientId());
+        agenceClient.getAgence(req.agenceRetraitId());
+        if (req.agenceRetourId() != null && !req.agenceRetourId().equals(req.agenceRetraitId())) {
+            agenceClient.getAgence(req.agenceRetourId());
+        }
+    }
+
+    /**
+     * Montant estimé =(nombre de jours × prix_journalier) − remise longue durée.
      * Les deux bornes comptent (même jour = 1 jour).
      * Remise : moins de 7 jours = 0 % ; à partir de 7 jours = 5 % ; à partir de 14 jours = 10 %.
      */

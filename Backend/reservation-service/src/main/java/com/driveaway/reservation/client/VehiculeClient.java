@@ -1,0 +1,25 @@
+package com.driveaway.reservation.client;
+
+import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
+
+/** Appels vers vehicule-service (résolu via Eureka). */
+@FeignClient(name = "vehicule-service", path = "/api/vehicules",
+        fallbackFactory = VehiculeClientFallbackFactory.class)
+public interface VehiculeClient {
+
+    String STATUT_DISPONIBLE = "DISPONIBLE";
+    String STATUT_LOUE = "LOUE";
+
+    @GetMapping("/{id}")
+    VehiculeDto getVehicule(@PathVariable("id") Long id);
+
+    @PatchMapping("/{id}/statut")
+    void changerStatut(@PathVariable("id") Long id, @RequestParam("statut") String statut);
+
+    @PatchMapping("/{id}/kilometrage")
+    void changerKilometrage(@PathVariable("id") Long id, @RequestParam("kilometrage") Integer kilometrage);
+}

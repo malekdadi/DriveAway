@@ -1,5 +1,6 @@
 package com.driveaway.reservation.controller;
 
+import com.driveaway.reservation.dto.CautionRequest;
 import com.driveaway.reservation.dto.ChiffreAffairesResponse;
 import com.driveaway.reservation.dto.ContratEnRetardResponse;
 import com.driveaway.reservation.dto.ContratRequest;
@@ -8,7 +9,10 @@ import com.driveaway.reservation.dto.DepartRequest;
 import com.driveaway.reservation.dto.RetourRequest;
 import com.driveaway.reservation.model.StatutContrat;
 import com.driveaway.reservation.service.ContratService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -20,15 +24,14 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Les contrats vivent sous /api/reservations/** pour passer par la route de la Gateway.
  * Le segment littéral "contrats" est prioritaire sur /api/reservations/{id}.
  */
+@Tag(name = "Contrats", description = "Contrats de location liés aux réservations confirmées")
 @RestController
 @RequestMapping("/api/reservations")
 public class ContratController {
@@ -39,18 +42,21 @@ public class ContratController {
         this.service = service;
     }
 
+    @Operation(summary = "Créer un contrat (réservation CONFIRMEE obligatoire)")
     @PostMapping("/contrats")
     public ResponseEntity<ContratResponse> creer(@Valid @RequestBody ContratRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.creer(req));
     }
 
+    @Operation(summary = "Lister les contrats (filtre statut, paginé)")
     @GetMapping("/contrats")
     public Page<ContratResponse> lister(@RequestParam(required = false) StatutContrat statut,
-                                        @PageableDefault(size = 10, sort = "idContrat") Pageable pageable) {
+                                        @ParameterObject @PageableDefault(size = 10, sort = "idContrat") Pageable pageable) {
         return service.lister(statut, pageable);
     }
 
     /** GET /api/reservations/contrats/chiffre-affaires?debut=2026-12-01&fin=2026-12-31 */
+    @Operation(summary = "Chiffre d'affaires sur une période (dates au format AAAA-MM-JJ)")
     @GetMapping("/contrats/chiffre-affaires")
     public ChiffreAffairesResponse chiffreAffaires(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate debut,
@@ -59,18 +65,21 @@ public class ContratController {
     }
 
     /** GET /api/reservations/contrats/en-retard : véhicules non rendus à la date prévue. */
+    @Operation(summary = "Contrats en retard (véhicule non rendu)")
     @GetMapping("/contrats/en-retard")
     public List<ContratEnRetardResponse> enRetard() {
         return service.listerEnRetard();
     }
 
+    @Operation(summary = "Consulter un contrat par id")
     @GetMapping("/contrats/{id}")
     public ContratResponse consulter(@PathVariable Long id) {
         return service.consulter(id);
     }
 
     /** GET /api/reservations/contrats/{id}/pdf  (200 application/pdf · 404) */
-    @GetMapping("/contrats/{id}/pdf")
+    @Operation(summary = "Télécharger le contrat en PDF")
+    @GetMapping(value = "/contrats/{id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<byte[]> pdf(@PathVariable Long id) {
         ContratService.ContratPdf pdf = service.genererPdf(id);
         ContentDisposition disposition = ContentDisposition.inline()
@@ -82,37 +91,44 @@ public class ContratController {
                 .body(pdf.contenu());
     }
 
+    @Operation(summary = "Consulter un contrat par numéro (ex : CTR-2026-000001)")
     @GetMapping("/contrats/numero/{numero}")
     public ContratResponse consulterParNumero(@PathVariable String numero) {
         return service.consulterParNumero(numero);
     }
 
     /** GET /reservations/{id}/contrat  (200 · 404) */
+    @Operation(summary = "Contrat d'une réservation")
     @GetMapping("/{reservationId}/contrat")
     public ContratResponse consulterParReservation(@PathVariable Long reservationId) {
         return service.consulterParReservation(reservationId);
     }
 
+    @Operation(summary = "Enregistrer la signature et le départ du véhicule")
     @PatchMapping("/contrats/{id}/depart")
     public ContratResponse depart(@PathVariable Long id, @Valid @RequestBody DepartRequest req) {
         return service.enregistrerDepart(id, req);
     }
 
+    @Operation(summary = "Enregistrer le retour du véhicule")
     @PatchMapping("/contrats/{id}/retour")
     public ContratResponse retour(@PathVariable Long id, @Valid @RequestBody RetourRequest req) {
         return service.enregistrerRetour(id, req);
     }
 
+    @Operation(summary = "Modifier la caution")
     @PatchMapping("/contrats/{id}/caution")
-    public ContratResponse caution(@PathVariable Long id, @RequestBody Map<String, BigDecimal> body) {
-        return service.modifierCaution(id, body.get("caution"));
+    public ContratResponse caution(@PathVariable Long id, @Valid @RequestBody CautionRequest body) {
+        return service.modifierCaution(id, body.caution());
     }
 
+    @Operation(summary = "Résilier un contrat")
     @PatchMapping("/contrats/{id}/resiliation")
     public ContratResponse resilier(@PathVariable Long id) {
         return service.resilier(id);
     }
 
+    @Operation(summary = "Supprimer un contrat (non EN_COURS)")
     @DeleteMapping("/contrats/{id}")
     public ResponseEntity<Void> supprimer(@PathVariable Long id) {
         service.supprimer(id);

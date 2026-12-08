@@ -13,8 +13,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
+
+    /** Prochaine réservation active d'un véhicule qui n'est pas encore terminée à la date donnée. */
+    Optional<Reservation> findFirstByVehiculeIdAndStatutInAndDateFinGreaterThanEqualOrderByDateDebutAsc(
+            Long vehiculeId, Collection<StatutReservation> statuts, LocalDate date);
 
     /** Réservations d'un client filtrées sur une liste de statuts (ex. EN_ATTENTE, CONFIRMEE). */
     List<Reservation> findByClientIdAndStatutIn(Long clientId,
