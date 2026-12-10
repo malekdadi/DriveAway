@@ -3,19 +3,20 @@
 **Responsable** : Mahmoud Arfaoui  
 **Port** : `8085`  
 **Service ID (Eureka)** : `AGENCE-SERVICE`  
-**Route API Gateway** : `/api/agences/**` → `lb://AGENCE-SERVICE`  
-**Base de données dédiée** : H2 (`jdbc:h2:mem:agencedb`)  
+**Route API Gateway (centrale)** : `/api/agences/**` → `lb://AGENCE-SERVICE`  
+**Base de données dédiée** : H2 (`jdbc:h2:mem:agencedb;DB_CLOSE_DELAY=-1`, surchargeable via `SPRING_DATASOURCE_URL` pour MySQL/Docker)  
 **Module** : Architecture Web Distribuée (AWD) — ESPRIT 2026–2027
 
 ---
 
 ## Stack technique
-* Java 17 · Spring Boot 3.2.5 · Spring Cloud 2023.0.1
+* Java 17 · Spring Boot `3.2.5` · Spring Cloud `2023.0.1`
 * Spring Data JPA · H2 (Database-per-Service) · Bean Validation
-* OpenAPI 3 / Swagger UI (`springdoc-openapi` 2.5.0)
+* OpenAPI 3 / Swagger UI (`springdoc-openapi` `2.5.0`, compatible Swagger Unifié API Gateway)
 * Erreurs normalisées RFC 9457 (`application/problem+json`)
-* Spring Boot Actuator (`health`, `info`, `metrics`, sondes `liveness`/`readiness` + `AgenceNetworkHealthIndicator`)
-* Netflix Eureka Discovery Client (`prefer-ip-address=true`, `eureka.client.healthcheck.enabled=true`)
+* Spring Boot Actuator (`health`, `info`, `metrics`, `loggers` + `AgenceNetworkHealthIndicator`)
+* Netflix Eureka Discovery Client (`spring.cloud.inetutils` filtre VMware/vEthernet et privilégie Tailscale `100.*`)
+* OpenFeign + Resilience4j (`VehiculeClient` vers `vehicule-service`) & RabbitMQ (`agence.queue`)
 
 ---
 
@@ -26,8 +27,8 @@
 |---|---|---|---|
 | `GET` | `/api/agences` | Lister, filtrer (`ville`, `nom`, `statut`, `ouvert24h`, `ouverteMaintenant`, `typePoint`, `retraitAutorise`, `retourAutorise`, `autreVilleAutorise`) et trier (`sortBy`, `direction`) | `200`, `400` |
 | `GET` | `/api/agences/page` | Lister avec pagination (`page`, `size`) et filtres | `200`, `400` |
-| `GET` | `/api/agences/{id}` | Détail d'une agence avec ses points de retrait | `200`, `400`, `404` |
-| `POST` | `/api/agences` | Créer une agence (+ en-tête `Location`) | `201`, `400`, `409` |
+| `GET` | `/api/agences/{id}` | Détail d'une agence avec ses points de retrait (consommé par `reservation-service`) | `200`, `400`, `404` |
+| `POST` | `/api/agences` | Créer une agence (+ en-tête `Location` + événement RabbitMQ `agence.queue`) | `201`, `400`, `409` |
 | `PUT` | `/api/agences/{id}` | Remplacer complètement une agence | `200`, `400`, `404`, `409` |
 | `DELETE` | `/api/agences/{id}` | Supprimer une agence (refusée `409` si elle possède encore des points) | `204`, `404`, `409` |
 | `PATCH` | `/api/agences/{id}/horaires` | Modifier partiellement les horaires / jours / mode 24h | `200`, `400`, `404` |
@@ -36,6 +37,7 @@
 | `GET` | `/api/agences/{id}/retour-autorise` | Vérifier l'autorisation de retour (`?autreVille=true/false`) | `200`, `404` |
 | `GET` | `/api/agences/proximite` | Trouver les agences dans un rayon GPS (`latitude`, `longitude`, `rayonKm`) | `200`, `400` |
 | `GET` | `/api/agences/statistiques` | Statistiques agrégées du réseau | `200` |
+| `GET` | `/api/agences/{id}/vehicules-disponibles` | Consulter les véhicules disponibles depuis `vehicule-service` via OpenFeign + fallback Resilience4j | `200`, `404` |
 
 ### Points de retrait (sous-ressource)
 | Méthode | URI | Rôle | Codes |
@@ -50,37 +52,37 @@
 
 ---
 
-## Démarrage complet (Architecture DriveAway : Eureka → Gateway → agence-service → Angular)
+## Démarrage & Connexion à l'architecture centrale de l'équipe
 
-1. **Eureka Server (`:8761`)** :
-   ```cmd
-   cd Backend\eureka-server
-   .\mvnw.cmd spring-boot:run
-   ```
-   Dashboard : http://localhost:8761
+> **Règle d'équipe :** Ne pas lancer un 2ᵉ Eureka (`:8761`) ni une 2ᵉ API Gateway (`:8080`) lorsque le serveur central d'Achref (`100.78.116.80`) est actif sur Tailscale.
 
-2. **API Gateway (`:8080`)** :
-   ```cmd
-   cd Backend\api-gateway
-   .\mvnw.cmd spring-boot:run
-   ```
-   Routes actives : http://localhost:8080/actuator/gateway/routes
+### 1. Lancement standard (Eureka central sur Tailscale `100.78.116.80:8761`)
+```powershell
+cd Backend\agence-service
+.\mvnw.cmd spring-boot:run
+```
 
-3. **Agence Service (`:8085`)** *(s'enregistre automatiquement sous `AGENCE-SERVICE` dans Eureka)* :
-   ```cmd
-   cd Backend\agence-service
-   .\mvnw.cmd spring-boot:run
-   ```
+### 2. Surcharges optionnelles (RabbitMQ / Eureka / Docker)
+```powershell
+# Exemple avec RabbitMQ central d'Achref (100.78.116.80) ou Docker :
+$env:EUREKA_SERVER_URL = "http://100.78.116.80:8761/eureka/"
+$env:SPRING_RABBITMQ_HOST = "100.78.116.80"
+.\mvnw.cmd spring-boot:run
+```
 
-4. **Frontend Angular (`:4200`)** *(appelle `/api/**` via la Gateway `:8080`)* :
-   ```cmd
-   cd Frontend\DriveAway
-   npm start
-   ```
+### 3. Tests automatisés
+```powershell
+cd Backend\agence-service
+.\mvnw.cmd clean test
+```
 
-* **Point d'entrée unique (Gateway)** : http://localhost:8080/api/agences
-* **Swagger UI (agence-service)** : http://localhost:8085/swagger-ui.html
-* **OpenAPI JSON** : http://localhost:8085/v3/api-docs
-* **Actuator Health** : http://localhost:8085/actuator/health
-* **Actuator Info** : http://localhost:8085/actuator/info
-* **H2 Console** : http://localhost:8085/h2-console (`jdbc:h2:mem:agencedb`, user `sa`, password vide)
+### 4. Liens de vérification
+* **Eureka central** : `http://100.78.116.80:8761`
+* **API via Gateway centrale** : `http://100.78.116.80:8080/api/agences`
+* **Swagger Unifié (Gateway)** : `http://100.78.116.80:8080/swagger-ui.html` (spécification : `/agence-service/v3/api-docs`)
+* **Swagger UI local** : `http://localhost:8085/swagger-ui.html` (`http://localhost:8085/v3/api-docs`)
+* **Actuator Health / Info / Loggers** : `http://localhost:8085/actuator/health` · `/actuator/info` · `/actuator/loggers`
+* **Console H2** : `http://localhost:8085/h2-console`
+  * **JDBC URL** : `jdbc:h2:mem:agencedb`
+  * **User Name** : `sa`
+  * **Password** : *(laisser vide)*

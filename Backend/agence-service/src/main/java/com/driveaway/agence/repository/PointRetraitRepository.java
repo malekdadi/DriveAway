@@ -23,6 +23,8 @@ public interface PointRetraitRepository extends JpaRepository<PointRetrait, Long
 
     long countByAgenceId(Long agenceId);
 
+    long countByAgenceIdAndActifTrue(Long agenceId);
+
     long countByActifTrue();
 
     long countByActifTrueAndRetraitAutoriseTrue();

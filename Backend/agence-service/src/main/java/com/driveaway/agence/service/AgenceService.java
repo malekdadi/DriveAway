@@ -1,10 +1,13 @@
 package com.driveaway.agence.service;
 
+import com.driveaway.agence.client.VehiculeClient;
+import com.driveaway.agence.client.VehiculeDto;
 import com.driveaway.agence.dto.*;
 import com.driveaway.agence.exception.BadRequestException;
 import com.driveaway.agence.exception.ConflictException;
 import com.driveaway.agence.exception.ResourceNotFoundException;
 import com.driveaway.agence.mapper.AgenceMapper;
+import com.driveaway.agence.messaging.AgenceEventProducer;
 import com.driveaway.agence.model.Agence;
 import com.driveaway.agence.model.PointRetrait;
 import com.driveaway.agence.model.StatutAgence;
@@ -61,10 +64,17 @@ public class AgenceService {
 
     private final AgenceRepository agenceRepository;
     private final PointRetraitRepository pointRetraitRepository;
+    private final VehiculeClient vehiculeClient;
+    private final AgenceEventProducer agenceEventProducer;
 
-    public AgenceService(AgenceRepository agenceRepository, PointRetraitRepository pointRetraitRepository) {
+    public AgenceService(AgenceRepository agenceRepository,
+                         PointRetraitRepository pointRetraitRepository,
+                         VehiculeClient vehiculeClient,
+                         AgenceEventProducer agenceEventProducer) {
         this.agenceRepository = agenceRepository;
         this.pointRetraitRepository = pointRetraitRepository;
+        this.vehiculeClient = vehiculeClient;
+        this.agenceEventProducer = agenceEventProducer;
     }
 
     // ==================== CRUD & Recherche / Tri / Pagination ====================
@@ -142,6 +152,9 @@ public class AgenceService {
         applyAgenceRequest(agence, request);
 
         Agence saved = agenceRepository.save(agence);
+        agenceEventProducer.envoyerNotification(
+                "AGENCE_CREEE:" + saved.getId() + ":" + saved.getNom() + ":" + saved.getVille()
+        );
         return toResponse(saved, LocalDateTime.now(TUNIS_ZONE));
     }
 
@@ -171,6 +184,9 @@ public class AgenceService {
             );
         }
         agenceRepository.delete(agence);
+        agenceEventProducer.envoyerNotification(
+                "AGENCE_SUPPRIMEE:" + agence.getId() + ":" + agence.getNom()
+        );
     }
 
     // ==================== Metiers Simples ====================
@@ -211,6 +227,9 @@ public class AgenceService {
         Agence agence = getAgenceOrThrow(id);
         agence.setStatut(statut);
         Agence saved = agenceRepository.save(agence);
+        agenceEventProducer.envoyerNotification(
+                "AGENCE_STATUT:" + saved.getId() + ":" + saved.getStatut().name()
+        );
         return toResponse(saved, LocalDateTime.now(TUNIS_ZONE));
     }
 
@@ -344,6 +363,31 @@ public class AgenceService {
                 totalAgences, actives, fermeesTemp, fermeesDef,
                 totalPoints, pointsActifs, pointsRetrait, pointsRetour, pointsAutreVille, capaciteTotale,
                 agencesParVille, pointsParType
+        );
+    }
+
+    /**
+     * Checks agency operational status and fetches currently available vehicles from vehicule-service via OpenFeign.
+     * Falls back cleanly to degraded mode if vehicule-service is unreachable.
+     */
+    public AgenceFlotteDisponibleResponse getFlotteDisponible(Long id) {
+        Agence agence = getAgenceOrThrow(id);
+        int pointsActifs = (int) pointRetraitRepository.countByAgenceIdAndActifTrue(id);
+
+        List<VehiculeDto> vehicules = vehiculeClient.getVehiculesDisponibles();
+        boolean modeDegrade = vehicules == null;
+        List<VehiculeDto> safeVehicules = modeDegrade ? List.of() : vehicules;
+
+        return new AgenceFlotteDisponibleResponse(
+                agence.getId(),
+                agence.getNom(),
+                agence.getVille(),
+                agence.getStatut() == StatutAgence.ACTIVE,
+                pointsActifs,
+                safeVehicules.size(),
+                safeVehicules,
+                modeDegrade,
+                modeDegrade ? "fallback-local" : "vehicule-service"
         );
     }
 

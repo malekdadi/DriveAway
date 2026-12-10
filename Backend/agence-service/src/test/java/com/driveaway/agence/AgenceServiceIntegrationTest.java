@@ -15,7 +15,12 @@ import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = "eureka.client.enabled=false")
+@SpringBootTest(properties = {
+        "eureka.client.enabled=false",
+        "spring.cloud.discovery.enabled=false",
+        "spring.rabbitmq.listener.simple.auto-startup=false",
+        "spring.rabbitmq.listener.direct.auto-startup=false"
+})
 @AutoConfigureMockMvc
 @Transactional
 class AgenceServiceIntegrationTest {
@@ -278,8 +283,27 @@ class AgenceServiceIntegrationTest {
         mockMvc.perform(get("/actuator/metrics"))
                 .andExpect(status().isOk());
 
+        mockMvc.perform(get("/actuator/loggers"))
+                .andExpect(status().isOk());
+
         // Chapitre 4 Slide 31 / Quiz Q7 : /actuator/env ne doit PAS etre expose !
         mockMvc.perform(get("/actuator/env"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldHandleOpenFeignVehiculeClientWithResilienceFallback() throws Exception {
+        mockMvc.perform(get("/api/agences/1/vehicules-disponibles"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.agenceId").value(1))
+                .andExpect(jsonPath("$.agenceNom").value("Tunis-Carthage"))
+                .andExpect(jsonPath("$.agenceActive").value(true))
+                .andExpect(jsonPath("$.modeDegrade").value(true))
+                .andExpect(jsonPath("$.sourceService").value("fallback-local"))
+                .andExpect(jsonPath("$.vehiculesDisponibles").isArray());
+
+        mockMvc.perform(get("/api/agences/9999/vehicules-disponibles"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
     }
 }

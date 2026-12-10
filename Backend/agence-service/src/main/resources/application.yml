@@ -1,16 +1,38 @@
 server:
-  port: 8085
+  port: ${SERVER_PORT:8085}
+  forward-headers-strategy: framework
 
 spring:
   application:
     name: agence-service
 
-  # --- Base de donnees H2 dediee (Database-per-Service) ---
+  # --- Resolution IP reseau Tailscale (evite localhost / adaptateurs virtuels) ---
+  cloud:
+    inetutils:
+      ignored-interfaces:
+        - 'VMnet.*'
+        - 'VMware.*'
+        - 'vEthernet.*'
+      preferred-networks:
+        - '100\.'
+    loadbalancer:
+      retry:
+        enabled: false
+    openfeign:
+      circuitbreaker:
+        enabled: true
+      client:
+        config:
+          default:
+            connect-timeout: 3000
+            read-timeout: 5000
+
+  # --- Base de donnees dediee (H2 par defaut, surchargeable par variables env Docker/MySQL) ---
   datasource:
-    url: jdbc:h2:mem:agencedb;DB_CLOSE_DELAY=-1
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
+    url: ${SPRING_DATASOURCE_URL:jdbc:h2:mem:agencedb;DB_CLOSE_DELAY=-1}
+    driver-class-name: ${SPRING_DATASOURCE_DRIVER:org.h2.Driver}
+    username: ${SPRING_DATASOURCE_USERNAME:sa}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
 
   h2:
     console:
@@ -18,7 +40,7 @@ spring:
       path: /h2-console
 
   jpa:
-    database-platform: org.hibernate.dialect.H2Dialect
+    database-platform: ${SPRING_JPA_DATABASE_PLATFORM:org.hibernate.dialect.H2Dialect}
     hibernate:
       ddl-auto: update
     open-in-view: false
@@ -28,6 +50,18 @@ spring:
   sql:
     init:
       mode: always
+
+  # --- RabbitMQ (messagerie asynchrone DriveAway) ---
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USER:guest}
+    password: ${SPRING_RABBITMQ_PASSWORD:guest}
+    connection-timeout: 3s
+    listener:
+      simple:
+        auto-startup: ${RABBITMQ_LISTENER_ENABLED:false}
+        missing-queues-fatal: false
 
   # --- Erreurs normalisees RFC 9457 / 7807 Problem Details ---
   mvc:
@@ -39,22 +73,26 @@ app:
   cors:
     enabled: ${APP_CORS_ENABLED:false}
 
-# --- Service Discovery : Netflix Eureka (Chapitre 4) ---
-# Active par defaut : agence-service s'enregistre sous AGENCE-SERVICE dans Eureka (:8761).
+# --- Resilience4j : delai adapte aux appels inter-PC via Tailscale ---
+resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 6s
+
+# --- Service Discovery : Netflix Eureka central (Achref sur Tailscale) ---
 eureka:
   client:
     enabled: ${EUREKA_CLIENT_ENABLED:true}
     service-url:
-      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+      defaultZone: ${EUREKA_SERVER_URL:http://100.78.116.80:8761/eureka/}
     register-with-eureka: true
     fetch-registry: true
-    registry-fetch-interval-seconds: 5
-    initial-instance-info-replication-interval-seconds: 5
-    instance-info-replication-interval-seconds: 10
     healthcheck:
       enabled: true
   instance:
     prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
     lease-renewal-interval-in-seconds: 10
     lease-expiration-duration-in-seconds: 30
 
@@ -67,23 +105,18 @@ springdoc:
   api-docs:
     path: /v3/api-docs
 
-# --- Observabilite : Spring Boot Actuator (Chapitre 4 - contrat minimal) ---
-# Seuls health, info et metrics sont exposes (jamais env, beans, loggers en production).
+# --- Observabilite : Spring Boot Actuator (health, info, metrics, loggers ; env desactive) ---
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,loggers
   endpoint:
     health:
       show-details: always
-      probes:
-        enabled: true
   health:
-    livenessstate:
-      enabled: true
-    readinessstate:
-      enabled: true
+    rabbit:
+      enabled: false
   info:
     env:
       enabled: true

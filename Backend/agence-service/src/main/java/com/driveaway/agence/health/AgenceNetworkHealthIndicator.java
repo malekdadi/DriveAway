@@ -30,11 +30,8 @@ public class AgenceNetworkHealthIndicator implements HealthIndicator {
             long agencesActives = agenceRepository.countByStatut(StatutAgence.ACTIVE);
             long pointsActifs = pointRetraitRepository.countByActifTrue();
 
-            Health.Builder builder = agencesActives > 0
-                    ? Health.up()
-                    : Health.down().withDetail("reason", "Aucune agence active disponible dans le réseau");
-
-            return builder
+            return Health.up()
+                    .withDetail("reseauOperationnel", agencesActives > 0)
                     .withDetail("totalAgences", totalAgences)
                     .withDetail("agencesActives", agencesActives)
                     .withDetail("pointsRetraitActifs", pointsActifs)

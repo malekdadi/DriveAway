@@ -274,4 +274,18 @@ public class AgenceController {
     public ReseauStatistiquesResponse getStatistiques() {
         return agenceService.getStatistiques();
     }
+
+    @GetMapping("/{id}/vehicules-disponibles")
+    @Operation(
+            summary = "Consulter la flotte disponible depuis vehicule-service pour une agence",
+            description = "Appelle vehicule-service via OpenFeign + Eureka + Resilience4j pour consulter les véhicules disponibles, avec bascule propre en mode dégradé si vehicule-service est hors ligne."
+    )
+    @ApiResponse(responseCode = "200", description = "État de l'agence et liste des véhicules disponibles")
+    @ApiResponse(responseCode = "404", description = "Agence introuvable",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+    public AgenceFlotteDisponibleResponse getFlotteDisponible(
+            @Parameter(description = "Identifiant de l'agence", example = "1")
+            @PathVariable Long id) {
+        return agenceService.getFlotteDisponible(id);
+    }
 }
