@@ -1,4 +1,4 @@
-package com.example.maintenance_service.producer;
+package com.driveway.notification_user.producer;
 
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
