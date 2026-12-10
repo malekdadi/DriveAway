@@ -20,7 +20,7 @@ import java.util.Map;
 @RequestMapping("/api/notifications")
 @Tag(name = "Notification User — Statut & Architecture",
         description = """
-                Microservice `notification-user` (port 8087) — Consumer RabbitMQ pur.
+                Microservice `notification-user` (port 8088) — Consumer RabbitMQ pur.
                 Ce service **n'expose pas d'endpoints REST métier** : il écoute deux queues RabbitMQ
                 et affiche les messages reçus dans sa console.
                 
@@ -32,7 +32,7 @@ import java.util.Map;
                 
                 ### 🔁 Communication asynchrone — comment tester
                 1. Démarrez RabbitMQ → `http://localhost:15672`
-                2. Démarrez ce service (port 8087) — les queues sont déclarées au démarrage
+                2. Démarrez ce service (port 8088) — les queues sont déclarées au démarrage
                 3. Dans **maintenance-service**, appelez `POST /api/maintenance/interventions`
                 4. Console de ce service affiche : `ALERTE IMMOBILISATION MAINTENANCE`
                 5. Dans **maintenance-service**, appelez `PATCH /api/maintenance/immobilisations/{id}/lever`
@@ -53,7 +53,7 @@ public class NotificationInfoController {
             content = @Content(examples = @ExampleObject(value = """
                     {
                       "service": "notification-user",
-                      "port": 8087,
+                      "port": 8088,
                       "statut": "UP",
                       "timestamp": "2026-12-05T10:00:00",
                       "queues_ecoutees": ["notification.user", "vehicule.immobilise"],
@@ -64,7 +64,7 @@ public class NotificationInfoController {
     public ResponseEntity<Map<String, Object>> getStatus() {
         Map<String, Object> status = new LinkedHashMap<>();
         status.put("service", "notification-user");
-        status.put("port", 8087);
+        status.put("port", 8088);
         status.put("statut", "UP");
         status.put("timestamp", LocalDateTime.now().toString());
         status.put("queues_ecoutees", List.of(

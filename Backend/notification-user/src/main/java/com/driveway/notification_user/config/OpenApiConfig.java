@@ -20,7 +20,7 @@ public class OpenApiConfig {
                         .title("🔔 Notification User — API Documentation")
                         .version("1.0.0")
                         .description("""
-                                ## Microservice : **notification-user** (port 8087)
+                                ## Microservice : **notification-user** (port 8088)
                                 
                                 Ce service est un **Consumer RabbitMQ pur**.
                                 Il n'expose pas d'endpoints métier : il écoute deux queues
@@ -44,7 +44,7 @@ public class OpenApiConfig {
                                 """)
                         .contact(new Contact().name("Farah").email("farah@driveaway.com")))
                 .servers(List.of(
-                        new Server().url("http://localhost:8087")
+                        new Server().url("http://localhost:8088")
                                 .description("Direct — notification-user")))
                 .tags(List.of(
                         new Tag().name("Notification — Statut & Architecture")
