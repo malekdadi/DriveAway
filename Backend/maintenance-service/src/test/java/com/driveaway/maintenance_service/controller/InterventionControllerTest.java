@@ -6,6 +6,7 @@ import com.driveaway.maintenance_service.domain.Intervention;
 import com.driveaway.maintenance_service.domain.StatutIntervention;
 import com.driveaway.maintenance_service.domain.TypeIntervention;
 import com.driveaway.maintenance_service.dto.InterventionRequestDTO;
+import com.driveaway.maintenance_service.dto.VehiculeDTO;
 import com.driveaway.maintenance_service.producer.MaintenanceProducer;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -17,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class InterventionControllerTest {
@@ -32,6 +34,9 @@ class InterventionControllerTest {
 
     @Test
     void creerEtRecupererIntervention_retourne201Puis200() {
+        when(vehiculeClient.getVehiculeById(99L))
+                .thenReturn(new VehiculeDTO(99L, "Peugeot", "208", "123-TUN-456", 20000, "DISPONIBLE", null));
+
         InterventionRequestDTO request = new InterventionRequestDTO();
         request.setVehiculeId(99L);
         request.setType(TypeIntervention.VIDANGE);

@@ -29,7 +29,7 @@ public class Intervention {
     private Double coutTotal = 0.0;
     private String garageNom;
 
-    @OneToMany(mappedBy = "intervention", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(mappedBy = "intervention", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private List<PieceRechange> pieces = new ArrayList<>();
 
     public Intervention() {}

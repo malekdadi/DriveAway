@@ -1,10 +1,15 @@
 package com.driveaway.maintenance_service.service;
 
+import com.driveaway.maintenance_service.client.ReservationClient;
+import com.driveaway.maintenance_service.client.VehiculeClient;
 import com.driveaway.maintenance_service.domain.Immobilisation;
 import com.driveaway.maintenance_service.domain.StatutImmobilisation;
+import com.driveaway.maintenance_service.dto.ReservationConflitDTO;
+import com.driveaway.maintenance_service.dto.VehiculeDTO;
 import com.driveaway.maintenance_service.exception.ResourceNotFoundException;
 import com.driveaway.maintenance_service.producer.MaintenanceProducer;
 import com.driveaway.maintenance_service.repository.ImmobilisationRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,11 +24,23 @@ public class ImmobilisationService {
 
     private final ImmobilisationRepository immobilisationRepository;
     private final MaintenanceProducer maintenanceProducer;
+    private final VehiculeClient vehiculeClient;
+    private final ReservationClient reservationClient;
 
     public ImmobilisationService(ImmobilisationRepository immobilisationRepository,
                                  MaintenanceProducer maintenanceProducer) {
+        this(immobilisationRepository, maintenanceProducer, null, null);
+    }
+
+    @Autowired
+    public ImmobilisationService(ImmobilisationRepository immobilisationRepository,
+                                 MaintenanceProducer maintenanceProducer,
+                                 VehiculeClient vehiculeClient,
+                                 ReservationClient reservationClient) {
         this.immobilisationRepository = immobilisationRepository;
         this.maintenanceProducer = maintenanceProducer;
+        this.vehiculeClient = vehiculeClient;
+        this.reservationClient = reservationClient;
     }
 
     // ── Création manuelle ─────────────────────────────────────────────────────
@@ -36,6 +53,21 @@ public class ImmobilisationService {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
                             "Le véhicule " + vehiculeId + " est déjà immobilisé (id=" + immo.getId() + ")");
                 });
+
+        // Vérification synchrone via OpenFeign (avec fallback Resilience4j)
+        if (vehiculeClient != null) {
+            VehiculeDTO vehicule = vehiculeClient.getVehiculeById(vehiculeId);
+            if (vehicule == null || vehicule.idVehicule() == null) {
+                throw new ResourceNotFoundException("Véhicule introuvable : id=" + vehiculeId);
+            }
+        }
+        if (reservationClient != null) {
+            ReservationConflitDTO conflit = reservationClient.verifierConflit(vehiculeId);
+            if (conflit != null && conflit.enConflit()) {
+                System.err.println("[ALERTE] Conflit de réservation détecté pour vehiculeId=" + vehiculeId
+                        + " : " + conflit.message());
+            }
+        }
 
         Immobilisation immo = new Immobilisation();
         immo.setVehiculeId(vehiculeId);

@@ -11,7 +11,11 @@ import java.util.Optional;
 @Repository
 public interface ImmobilisationRepository extends JpaRepository<Immobilisation, Long> {
 
-    Optional<Immobilisation> findByVehiculeIdAndStatut(Long vehiculeId, StatutImmobilisation statut);
+    Optional<Immobilisation> findFirstByVehiculeIdAndStatut(Long vehiculeId, StatutImmobilisation statut);
+
+    default Optional<Immobilisation> findByVehiculeIdAndStatut(Long vehiculeId, StatutImmobilisation statut) {
+        return findFirstByVehiculeIdAndStatut(vehiculeId, statut);
+    }
     List<Immobilisation> findByVehiculeId(Long vehiculeId);
     List<Immobilisation> findByStatut(StatutImmobilisation statut);
 }

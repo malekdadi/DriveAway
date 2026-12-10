@@ -23,10 +23,14 @@ public class LocationConsumer {
         System.out.println("===========================");
 
         if (message != null && message.contains(":")) {
-            String[] parts = message.split(":");
-            Long    vehiculeId = Long.parseLong(parts[0].trim());
-            Integer kmRetour   = Integer.parseInt(parts[1].trim());
-            vidangeService.detecterEntretienAutomatique(vehiculeId, kmRetour);
+            try {
+                String[] parts = message.split(":");
+                Long vehiculeId = Long.parseLong(parts[0].trim());
+                Integer kmRetour = Integer.parseInt(parts[1].trim());
+                vidangeService.detecterEntretienAutomatique(vehiculeId, kmRetour);
+            } catch (NumberFormatException e) {
+                System.err.println("[LocationConsumer] Message mal formé ignoré : '" + message + "' (" + e.getMessage() + ")");
+            }
         }
     }
 }

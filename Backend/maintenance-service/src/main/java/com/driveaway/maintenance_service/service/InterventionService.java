@@ -1,12 +1,15 @@
 package com.driveaway.maintenance_service.service;
 
+import com.driveaway.maintenance_service.client.VehiculeClient;
 import com.driveaway.maintenance_service.domain.*;
 import com.driveaway.maintenance_service.dto.InterventionRequestDTO;
 import com.driveaway.maintenance_service.dto.PieceRechangeDTO;
+import com.driveaway.maintenance_service.dto.VehiculeDTO;
 import com.driveaway.maintenance_service.exception.ResourceNotFoundException;
 import com.driveaway.maintenance_service.producer.MaintenanceProducer;
 import com.driveaway.maintenance_service.repository.ImmobilisationRepository;
 import com.driveaway.maintenance_service.repository.InterventionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -22,13 +25,23 @@ public class InterventionService {
     private final InterventionRepository interventionRepository;
     private final ImmobilisationRepository immobilisationRepository;
     private final MaintenanceProducer maintenanceProducer;
+    private final VehiculeClient vehiculeClient;
 
     public InterventionService(InterventionRepository interventionRepository,
                                ImmobilisationRepository immobilisationRepository,
                                MaintenanceProducer maintenanceProducer) {
+        this(interventionRepository, immobilisationRepository, maintenanceProducer, null);
+    }
+
+    @Autowired
+    public InterventionService(InterventionRepository interventionRepository,
+                               ImmobilisationRepository immobilisationRepository,
+                               MaintenanceProducer maintenanceProducer,
+                               VehiculeClient vehiculeClient) {
         this.interventionRepository = interventionRepository;
         this.immobilisationRepository = immobilisationRepository;
         this.maintenanceProducer = maintenanceProducer;
+        this.vehiculeClient = vehiculeClient;
     }
 
     // ── Création ──────────────────────────────────────────────────────────────
@@ -41,6 +54,14 @@ public class InterventionService {
                     throw new IllegalStateException(
                             "Le véhicule " + dto.getVehiculeId() + " est déjà immobilisé (id=" + immo.getId() + ")");
                 });
+
+        // Vérification de l'existence du véhicule via OpenFeign (avec fallback Resilience4j)
+        if (vehiculeClient != null) {
+            VehiculeDTO vehicule = vehiculeClient.getVehiculeById(dto.getVehiculeId());
+            if (vehicule == null || vehicule.idVehicule() == null) {
+                throw new ResourceNotFoundException("Véhicule introuvable : id=" + dto.getVehiculeId());
+            }
+        }
 
         Intervention intervention = new Intervention();
         intervention.setVehiculeId(dto.getVehiculeId());
