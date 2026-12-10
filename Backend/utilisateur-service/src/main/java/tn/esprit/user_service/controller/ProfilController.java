@@ -1,5 +1,6 @@
 package tn.esprit.user_service.controller;
 
+import jakarta.validation.Valid;
 import tn.esprit.user_service.entity.Profil;
 import tn.esprit.user_service.service.ProfilService;
 
@@ -8,7 +9,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/profils")
-@CrossOrigin("*")
 public class ProfilController {
 
     private final ProfilService profilService;
@@ -19,7 +19,7 @@ public class ProfilController {
 
     // CREATE
     @PostMapping
-    public Profil ajouter(@RequestBody Profil profil) {
+    public Profil ajouter(@Valid @RequestBody Profil profil) {
         return profilService.ajouterProfil(profil);
     }
 
@@ -44,7 +44,7 @@ public class ProfilController {
     // UPDATE
     @PutMapping("/{id}")
     public Profil modifier(@PathVariable Long id,
-                           @RequestBody Profil profil) {
+                           @Valid @RequestBody Profil profil) {
         return profilService.modifierProfil(id, profil);
     }
 
@@ -54,7 +54,7 @@ public class ProfilController {
         profilService.supprimerProfil(id);
     }
 
-    // MÉTIER : VALIDATION DU PERMIS
+    // METIER : VALIDATION DU PERMIS
     @GetMapping("/{id}/permis-valide")
     public boolean verifierPermis(@PathVariable Long id) {
         return profilService.verifierPermis(id);

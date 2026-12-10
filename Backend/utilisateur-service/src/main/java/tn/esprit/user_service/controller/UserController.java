@@ -1,5 +1,6 @@
 package tn.esprit.user_service.controller;
 
+import jakarta.validation.Valid;
 import tn.esprit.user_service.entity.User;
 import tn.esprit.user_service.service.UserService;
 
@@ -8,7 +9,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/users")
-@CrossOrigin("*")
 public class UserController {
 
     private final UserService userService;
@@ -19,7 +19,7 @@ public class UserController {
 
     // CREATE
     @PostMapping
-    public User ajouter(@RequestBody User user) {
+    public User ajouter(@Valid @RequestBody User user) {
         return userService.ajouterUser(user);
     }
 
@@ -38,7 +38,7 @@ public class UserController {
     // UPDATE
     @PutMapping("/{id}")
     public User modifier(@PathVariable Long id,
-                         @RequestBody User user) {
+                         @Valid @RequestBody User user) {
         return userService.modifierUser(id, user);
     }
 
@@ -48,17 +48,18 @@ public class UserController {
         userService.supprimerUser(id);
     }
 
-    // MÉTIER : BLOCK
+    // METIER : BLOCK
     @PutMapping("/{id}/bloquer")
     public User bloquer(@PathVariable Long id) {
         return userService.bloquerUser(id);
     }
 
-    // MÉTIER : ACTIVATE
+    // METIER : ACTIVATE
     @PutMapping("/{id}/activer")
     public User activer(@PathVariable Long id) {
         return userService.activerUser(id);
     }
+
     // SEARCH BY NOM OR EMAIL
     @GetMapping("/search")
     public List<User> rechercher(@RequestParam(required = false) String nom,
