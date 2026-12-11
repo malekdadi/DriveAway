@@ -43,7 +43,7 @@ class AgenceServiceIntegrationTest {
         mockMvc.perform(get("/api/agences/page").param("page", "0").param("size", "2").param("sortBy", "id"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(2)))
-                .andExpect(jsonPath("$.totalElements").value(5));
+                .andExpect(jsonPath("$.totalElements").value(12));
     }
 
     @Test
@@ -263,9 +263,9 @@ class AgenceServiceIntegrationTest {
         // Network statistics
         mockMvc.perform(get("/api/agences/statistiques"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalAgences").value(5))
-                .andExpect(jsonPath("$.agencesActives").value(4))
-                .andExpect(jsonPath("$.totalPointsRetrait").value(7));
+                .andExpect(jsonPath("$.totalAgences").value(12))
+                .andExpect(jsonPath("$.agencesActives").value(10))
+                .andExpect(jsonPath("$.totalPointsRetrait").value(18));
     }
 
     @Test
@@ -274,7 +274,7 @@ class AgenceServiceIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.components.agenceNetwork.status").value("UP"))
-                .andExpect(jsonPath("$.components.agenceNetwork.details.agencesActives").value(4));
+                .andExpect(jsonPath("$.components.agenceNetwork.details.agencesActives").value(10));
 
         mockMvc.perform(get("/actuator/info"))
                 .andExpect(status().isOk())
@@ -332,10 +332,10 @@ class AgenceServiceIntegrationTest {
 
         mockMvc.perform(get("/api/agences/carte"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalAgences").value(5))
-                .andExpect(jsonPath("$.totalPointsRetrait").value(7))
-                .andExpect(jsonPath("$.agences", hasSize(5)))
-                .andExpect(jsonPath("$.pointsRetrait", hasSize(7)))
+                .andExpect(jsonPath("$.totalAgences").value(12))
+                .andExpect(jsonPath("$.totalPointsRetrait").value(18))
+                .andExpect(jsonPath("$.agences", hasSize(12)))
+                .andExpect(jsonPath("$.pointsRetrait", hasSize(18)))
                 .andExpect(jsonPath("$.modeDegrade").value(true));
 
         mockMvc.perform(post("/backoffice/agences/save")
