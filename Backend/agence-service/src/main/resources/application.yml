@@ -24,8 +24,8 @@ spring:
       client:
         config:
           default:
-            connect-timeout: 3000
-            read-timeout: 5000
+            connect-timeout: 1200
+            read-timeout: 4000
 
   # --- Base de donnees dediee (H2 par defaut, surchargeable par variables env Docker/MySQL) ---
   datasource:

@@ -413,6 +413,8 @@ public class AgenceService {
         LocalDateTime now = LocalDateTime.now(TUNIS_ZONE);
         List<Agence> allAgences = agenceRepository.findAll(Sort.by("id").ascending());
         List<PointRetrait> allPoints = pointRetraitRepository.findAll(Sort.by("id").ascending());
+        Map<Long, Agence> agencesById = allAgences.stream()
+                .collect(java.util.stream.Collectors.toMap(Agence::getId, java.util.function.Function.identity()));
 
         VehiculeFetchResult fetch = fetchVehiculesWithFallback(false);
 
@@ -492,9 +494,11 @@ public class AgenceService {
         }
 
         List<CarteReseauResponse.PointMarker> pointMarkers = new ArrayList<>();
-        for (int i = 0; i < allPoints.size(); i++) {
-            PointRetrait p = allPoints.get(i);
-            Agence parent = p.getAgence();
+        for (PointRetrait p : allPoints) {
+            Agence parent = agencesById.get(p.getAgence().getId());
+            if (parent == null) {
+                continue;
+            }
             Double lat = p.getLatitude() != null ? p.getLatitude() : parent.getLatitude();
             Double lon = p.getLongitude() != null ? p.getLongitude() : parent.getLongitude();
             if (lat == null || lon == null) {
