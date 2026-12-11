@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content">
+    <div class="section-header">
+        <h2><i class="bi bi-speedometer2" style="color:var(--accent);"></i> Tableau de bord Réseau</h2>
+        <div class="d-flex gap-2">
+            <a th:href="@{/backoffice/agences/new}" class="btn btn-primary btn-sm">
+                <i class="bi bi-plus-lg"></i> Nouvelle agence
+            </a>
+            <a th:href="@{/backoffice/points/new}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-pin-map-fill"></i> Nouveau point
+            </a>
+        </div>
+    </div>
+
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle me-2"></i><span th:text="${success}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle me-2"></i><span th:text="${error}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+
+    <!-- Stat Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3 col-sm-6">
+            <div class="stat-card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">Total Agences</div>
+                        <div class="stat-value" th:text="${stats.totalAgences()}">0</div>
+                    </div>
+                    <i class="bi bi-buildings stat-icon" style="color:var(--accent);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="stat-card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">Agences Actives</div>
+                        <div class="stat-value" style="color:var(--success);" th:text="${stats.agencesActives()}">0</div>
+                    </div>
+                    <i class="bi bi-check-circle stat-icon" style="color:var(--success);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="stat-card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">Points Actifs</div>
+                        <div class="stat-value" style="color:var(--info);" th:text="${stats.pointsActifs() + ' / ' + stats.totalPointsRetrait()}">0</div>
+                    </div>
+                    <i class="bi bi-pin-map stat-icon" style="color:var(--info);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="stat-card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">Capacité Réseau</div>
+                        <div class="stat-value" style="color:var(--warning);" th:text="${stats.capaciteTotaleActive() + ' places'}">0</div>
+                    </div>
+                    <i class="bi bi-p-circle stat-icon" style="color:var(--warning);"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Répartition villes et types -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div class="stat-card p-3 h-100">
+                <h6 class="mb-3" style="font-weight:700;"><i class="bi bi-geo-alt me-2" style="color:var(--accent);"></i>Agences par ville</h6>
+                <div class="d-flex flex-wrap gap-2">
+                    <span th:each="entry : ${stats.agencesParVille()}" class="badge-status badge-info-soft">
+                        <span th:text="${entry.key}">Ville</span> :
+                        <strong th:text="${entry.value}">0</strong>
+                    </span>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="stat-card p-3 h-100">
+                <h6 class="mb-3" style="font-weight:700;"><i class="bi bi-signpost-split me-2" style="color:var(--success);"></i>Points par type &amp; règles</h6>
+                <div class="d-flex flex-wrap gap-2">
+                    <span th:each="entry : ${stats.pointsParType()}" class="badge-status" style="background:var(--accent-soft); color:#c7d2fe; border:1px solid var(--border-highlight);">
+                        <span th:text="${entry.key}">TYPE</span> :
+                        <strong th:text="${entry.value}">0</strong>
+                    </span>
+                </div>
+                <div class="mt-2 small" style="color:var(--text-secondary);">
+                    Retrait autorisé : <strong th:text="${stats.pointsRetraitAutorise()}">0</strong> &bull;
+                    Retour autorisé : <strong th:text="${stats.pointsRetourAutorise()}">0</strong> &bull;
+                    Inter-villes : <strong th:text="${stats.pointsAutreVilleAutorise()}">0</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tableau récapitulatif des agences -->
+    <div class="stat-card p-3">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 style="font-weight:700; margin:0;"><i class="bi bi-buildings me-2" style="color:var(--accent);"></i>Réseau d'agences DriveAway</h5>
+            <a th:href="@{/backoffice/agences}" class="btn btn-outline-primary btn-sm">Gérer toutes les agences</a>
+        </div>
+        <div class="table-responsive">
+            <table class="dark-table">
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Agence</th>
+                    <th>Ville</th>
+                    <th>Horaires</th>
+                    <th>Ouverture</th>
+                    <th>Points</th>
+                    <th>Statut</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="a : ${agences}">
+                    <td th:text="${a.id()}">1</td>
+                    <td>
+                        <div style="font-weight:700;" th:text="${a.nom()}">Nom</div>
+                        <div class="small" style="color:var(--text-muted);" th:text="${a.adresse()}">Adresse</div>
+                    </td>
+                    <td th:text="${a.ville()}">Ville</td>
+                    <td>
+                        <span th:if="${a.ouvert24h()}" class="badge-status badge-active">24h/24</span>
+                        <span th:unless="${a.ouvert24h()}" class="small" th:text="${a.heureOuverture() + ' - ' + a.heureFermeture()}">08:00 - 19:00</span>
+                    </td>
+                    <td>
+                        <span th:if="${a.ouverteMaintenant()}" class="badge-status badge-active"><span class="badge-dot"></span>Ouverte</span>
+                        <span th:unless="${a.ouverteMaintenant()}" class="badge-status badge-def"><span class="badge-dot"></span>Fermée</span>
+                    </td>
+                    <td>
+                        <a th:href="@{/backoffice/points(agenceId=${a.id()})}" class="badge-status badge-info-soft"
+                           th:text="${a.nombrePointsRetrait() + ' point(s)'}">0 point(s)</a>
+                    </td>
+                    <td>
+                        <span class="badge-status"
+                              th:classappend="${a.statut().name() == 'ACTIVE'} ? 'badge-active' : (${a.statut().name() == 'FERMEE_TEMPORAIREMENT'} ? 'badge-temp' : 'badge-def')">
+                            <span class="badge-dot"></span>
+                            <span th:text="${a.statut().name()}">ACTIVE</span>
+                        </span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

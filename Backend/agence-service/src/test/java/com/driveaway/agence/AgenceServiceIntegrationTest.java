@@ -306,4 +306,35 @@ class AgenceServiceIntegrationTest {
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
     }
+
+    @Test
+    void shouldRenderThymeleafBackofficeAdminPagesAndHandleCrudForms() throws Exception {
+        mockMvc.perform(get("/backoffice"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Tableau de bord Réseau")));
+
+        mockMvc.perform(get("/backoffice/agences"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Tunis-Carthage")));
+
+        mockMvc.perform(get("/backoffice/points"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Points de retrait")));
+
+        mockMvc.perform(get("/backoffice/outils"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Outils Métier")));
+
+        mockMvc.perform(post("/backoffice/agences/save")
+                        .param("nom", "Nabeul Plage")
+                        .param("ville", "Nabeul")
+                        .param("adresse", "Avenue Habib Thameur, Nabeul")
+                        .param("telephone", "+216 72 285 900")
+                        .param("heureOuverture", "08:00")
+                        .param("heureFermeture", "19:00")
+                        .param("joursOuverture", "LUN,MAR,MER,JEU,VEN,SAM")
+                        .param("statut", "ACTIVE"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/backoffice/agences"));
+    }
 }

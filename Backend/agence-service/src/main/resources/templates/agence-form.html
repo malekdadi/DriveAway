@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content">
+    <div class="section-header">
+        <h2>
+            <i class="bi bi-buildings" style="color:var(--accent);"></i>
+            <span th:text="${agence.id != null} ? 'Modifier l\'agence' : 'Nouvelle agence'">Agence</span>
+        </h2>
+        <a th:href="@{/backoffice/agences}" class="btn btn-secondary">
+            <i class="bi bi-arrow-left"></i> Retour
+        </a>
+    </div>
+
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle me-2"></i><span th:text="${error}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+
+    <div class="stat-card p-4">
+        <form th:action="@{/backoffice/agences/save}" th:object="${agence}" method="post" id="agenceForm">
+            <input type="hidden" th:field="*{id}"/>
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="nom">Nom de l'agence *</label>
+                    <input type="text" id="nom" th:field="*{nom}" class="form-control" maxlength="100" required
+                           placeholder="Ex: Tunis-Carthage"/>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="ville">Ville *</label>
+                    <input type="text" id="ville" th:field="*{ville}" class="form-control" maxlength="100" required
+                           placeholder="Ex: Tunis"/>
+                </div>
+
+                <div class="col-md-8">
+                    <label class="form-label" for="adresse">Adresse complète *</label>
+                    <input type="text" id="adresse" th:field="*{adresse}" class="form-control" maxlength="255" required
+                           placeholder="Ex: Avenue Habib Bourguiba"/>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="telephone">Téléphone *</label>
+                    <input type="text" id="telephone" th:field="*{telephone}" class="form-control" maxlength="25" required
+                           placeholder="+216 71 000 000"/>
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label" for="statut">Statut opérationnel</label>
+                    <select id="statut" th:field="*{statut}" class="form-select">
+                        <option th:each="s : ${statuts}" th:value="${s}" th:text="${s.name()}"></option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="heureOuverture">Heure d'ouverture</label>
+                    <input type="time" id="heureOuverture" name="heureOuverture"
+                           th:value="${agence.heureOuverture != null ? #temporals.format(agence.heureOuverture, 'HH:mm') : '08:00'}"
+                           class="form-control"/>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="heureFermeture">Heure de fermeture</label>
+                    <input type="time" id="heureFermeture" name="heureFermeture"
+                           th:value="${agence.heureFermeture != null ? #temporals.format(agence.heureFermeture, 'HH:mm') : '19:00'}"
+                           class="form-control"/>
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label" for="joursOuverture">Jours d'ouverture (LUN,MAR,...,DIM)</label>
+                    <input type="text" id="joursOuverture" th:field="*{joursOuverture}" class="form-control"
+                           placeholder="LUN,MAR,MER,JEU,VEN,SAM"/>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="latitude">Latitude GPS</label>
+                    <input type="number" step="0.0001" id="latitude" th:field="*{latitude}" class="form-control"
+                           placeholder="36.8510"/>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="longitude">Longitude GPS</label>
+                    <input type="number" step="0.0001" id="longitude" th:field="*{longitude}" class="form-control"
+                           placeholder="10.2272"/>
+                </div>
+
+                <div class="col-12">
+                    <div class="form-check mt-2">
+                        <input type="checkbox" id="ouvert24h" th:field="*{ouvert24h}" class="form-check-input" onchange="toggle24h()"/>
+                        <label class="form-check-label" for="ouvert24h">Ouverte 24h/24 (force 00:00 - 23:59)</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check-lg"></i> Enregistrer
+                </button>
+                <a th:href="@{/backoffice/agences}" class="btn btn-secondary">Annuler</a>
+            </div>
+        </form>
+    </div>
+
+    <script>
+        function toggle24h() {
+            const checked = document.getElementById('ouvert24h').checked;
+            const o = document.getElementById('heureOuverture');
+            const f = document.getElementById('heureFermeture');
+            if (checked) {
+                o.value = '00:00';
+                f.value = '23:59';
+            }
+        }
+    </script>
+</div>
+</body>
+</html>

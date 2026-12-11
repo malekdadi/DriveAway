@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content">
+    <div class="section-header">
+        <h2>
+            <i class="bi bi-pin-map" style="color:var(--accent);"></i>
+            <span th:text="${point.id != null} ? 'Modifier le point de retrait' : 'Nouveau point de retrait'">Point</span>
+        </h2>
+        <a th:href="@{/backoffice/points}" class="btn btn-secondary">
+            <i class="bi bi-arrow-left"></i> Retour
+        </a>
+    </div>
+
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle me-2"></i><span th:text="${error}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+
+    <div class="stat-card p-4">
+        <form th:action="@{/backoffice/points/save}" th:object="${point}" method="post">
+            <input type="hidden" th:field="*{id}"/>
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="agenceId">Agence de rattachement *</label>
+                    <select id="agenceId" th:field="*{agenceId}" class="form-select" required>
+                        <option th:each="a : ${agences}" th:value="${a.id()}"
+                                th:text="${a.nom() + ' (' + a.ville() + ' - ' + a.statut().name() + ')'}"></option>
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="typePoint">Type de lieu</label>
+                    <select id="typePoint" th:field="*{typePoint}" class="form-select">
+                        <option th:each="t : ${typesPoint}" th:value="${t}" th:text="${t.name()}"></option>
+                    </select>
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label" for="nom">Nom du point *</label>
+                    <input type="text" id="nom" th:field="*{nom}" class="form-control" maxlength="120" required
+                           placeholder="Ex: Terminal 1 — Hall Arrivées"/>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="capaciteMax">Capacité max (véhicules)</label>
+                    <input type="number" id="capaciteMax" th:field="*{capaciteMax}" class="form-control" min="1" max="1000" required/>
+                </div>
+
+                <div class="col-12">
+                    <label class="form-label" for="adresse">Adresse précise *</label>
+                    <input type="text" id="adresse" th:field="*{adresse}" class="form-control" maxlength="255" required/>
+                </div>
+
+                <div class="col-md-6">
+                    <label class="form-label" for="latitude">Latitude GPS</label>
+                    <input type="number" step="0.0001" id="latitude" th:field="*{latitude}" class="form-control"/>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="longitude">Longitude GPS</label>
+                    <input type="number" step="0.0001" id="longitude" th:field="*{longitude}" class="form-control"/>
+                </div>
+
+                <div class="col-12">
+                    <label class="form-label" for="instructionsAcces">Instructions d'accès</label>
+                    <textarea id="instructionsAcces" th:field="*{instructionsAcces}" class="form-control" rows="2" maxlength="500"></textarea>
+                </div>
+
+                <div class="col-12">
+                    <div class="d-flex flex-wrap gap-4 mt-2">
+                        <div class="form-check">
+                            <input type="checkbox" id="retraitAutorise" th:field="*{retraitAutorise}" class="form-check-input"/>
+                            <label class="form-check-label" for="retraitAutorise">Retrait autorisé</label>
+                        </div>
+                        <div class="form-check">
+                            <input type="checkbox" id="retourAutorise" th:field="*{retourAutorise}" class="form-check-input"/>
+                            <label class="form-check-label" for="retourAutorise">Retour autorisé</label>
+                        </div>
+                        <div class="form-check">
+                            <input type="checkbox" id="autreVilleAutorise" th:field="*{autreVilleAutorise}" class="form-check-input"/>
+                            <label class="form-check-label" for="autreVilleAutorise">Retour inter-villes autorisé (exige Retour autorisé)</label>
+                        </div>
+                        <div class="form-check">
+                            <input type="checkbox" id="actif" th:field="*{actif}" class="form-check-input"/>
+                            <label class="form-check-label" for="actif">Point actif</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check-lg"></i> Enregistrer
+                </button>
+                <a th:href="@{/backoffice/points}" class="btn btn-secondary">Annuler</a>
+            </div>
+        </form>
+    </div>
+</div>
+</body>
+</html>

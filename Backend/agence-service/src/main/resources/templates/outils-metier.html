@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content">
+    <div class="section-header">
+        <h2><i class="bi bi-cpu" style="color:var(--accent);"></i> Outils Métier &amp; Intégration Inter-Services</h2>
+    </div>
+
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle me-2"></i><span th:text="${error}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+
+    <form th:action="@{/backoffice/outils}" method="get">
+        <div class="row g-4">
+            <!-- 1. Simulateur d'ouverture -->
+            <div class="col-lg-6">
+                <div class="stat-card p-4 h-100">
+                    <h5 class="mb-3" style="font-weight:700;"><i class="bi bi-clock-history me-2" style="color:var(--accent);"></i>1. Vérification d'ouverture (Africa/Tunis)</h5>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="ouvertureAgenceId">Agence</label>
+                            <select id="ouvertureAgenceId" name="ouvertureAgenceId" class="form-select">
+                                <option th:each="a : ${agences}" th:value="${a.id()}" th:text="${a.nom()}"
+                                        th:selected="${ouvertureAgenceId != null and ouvertureAgenceId == a.id()}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="dateHeure">Date &amp; heure (optionnel)</label>
+                            <input type="datetime-local" id="dateHeure" name="dateHeure" class="form-control"
+                                   th:value="${dateHeure != null ? #temporals.format(dateHeure, 'yyyy-MM-dd''T''HH:mm') : ''}"/>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm mb-3">
+                        <i class="bi bi-play-fill"></i> Vérifier l'ouverture
+                    </button>
+
+                    <div th:if="${ouvertureResult != null}" class="p-3 rounded-3" style="background:var(--bg-input); border:1px solid var(--border-color);">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <strong th:text="${ouvertureResult.agenceNom()}">Agence</strong>
+                            <span class="badge-status" th:classappend="${ouvertureResult.ouverte()} ? 'badge-active' : 'badge-def'">
+                                <span class="badge-dot"></span>
+                                <span th:text="${ouvertureResult.ouverte()} ? 'OUVERTE' : 'FERMÉE'">OUVERTE</span>
+                            </span>
+                        </div>
+                        <div class="small" style="color:var(--text-secondary);" th:text="${ouvertureResult.raison()}">Raison</div>
+                        <div class="small mt-1" style="color:var(--text-muted);"
+                             th:text="${'Créneau vérifié : ' + ouvertureResult.dateHeureVerifiee() + ' · Jours : ' + ouvertureResult.joursOuverture()}"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Autorisation de retour / inter-villes -->
+            <div class="col-lg-6">
+                <div class="stat-card p-4 h-100">
+                    <h5 class="mb-3" style="font-weight:700;"><i class="bi bi-arrow-left-right me-2" style="color:var(--info);"></i>2. Autorisation de retour (contrat reservation-service)</h5>
+                    <div class="row g-2 mb-3 align-items-end">
+                        <div class="col-md-7">
+                            <label class="form-label" for="retourAgenceId">Agence de restitution</label>
+                            <select id="retourAgenceId" name="retourAgenceId" class="form-select">
+                                <option th:each="a : ${agences}" th:value="${a.id()}" th:text="${a.nom() + ' (' + a.statut().name() + ')'}"
+                                        th:selected="${retourAgenceId != null and retourAgenceId == a.id()}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-5">
+                            <div class="form-check mb-2">
+                                <input type="checkbox" id="autreVille" name="autreVille" value="true"
+                                       th:checked="${autreVille}" class="form-check-input"/>
+                                <label class="form-check-label small" for="autreVille">Retour inter-villes</label>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm mb-3">
+                        <i class="bi bi-check2-circle"></i> Vérifier le retour
+                    </button>
+
+                    <div th:if="${retourResult != null}" class="p-3 rounded-3" style="background:var(--bg-input); border:1px solid var(--border-color);">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <strong th:text="${retourResult.agenceNom() + ' (' + retourResult.ville() + ')'}">Agence</strong>
+                            <span class="badge-status" th:classappend="${retourResult.retourAutorise()} ? 'badge-active' : 'badge-def'">
+                                <span class="badge-dot"></span>
+                                <span th:text="${retourResult.retourAutorise()} ? 'AUTORISÉ' : 'REFUSÉ'">AUTORISÉ</span>
+                            </span>
+                        </div>
+                        <div class="small" style="color:var(--text-secondary);" th:text="${retourResult.raison()}">Raison</div>
+                        <div class="small mt-1" style="color:var(--text-muted);"
+                             th:text="${'Points compatibles : ' + retourResult.nombrePointsCompatibles()}"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Recherche proximité GPS Haversine -->
+            <div class="col-lg-6">
+                <div class="stat-card p-4 h-100">
+                    <h5 class="mb-3" style="font-weight:700;"><i class="bi bi-compass me-2" style="color:var(--success);"></i>3. Proximité GPS (Formule Haversine)</h5>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label" for="latitude">Latitude</label>
+                            <input type="number" step="0.0001" id="latitude" name="latitude" class="form-control" th:value="${latitude}"/>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="longitude">Longitude</label>
+                            <input type="number" step="0.0001" id="longitude" name="longitude" class="form-control" th:value="${longitude}"/>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="rayonKm">Rayon (km)</label>
+                            <input type="number" step="1" min="1" max="1000" id="rayonKm" name="rayonKm" class="form-control" th:value="${rayonKm}"/>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 mb-3 flex-wrap">
+                        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search"></i> Calculer distances</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="setCoords(36.8510, 10.2272)">Tunis-Carthage</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="setCoords(35.8256, 10.6369)">Sousse</button>
+                    </div>
+
+                    <div th:if="${proximiteResult != null}">
+                        <div th:if="${proximiteResult.isEmpty()}" class="small" style="color:var(--text-muted);">Aucune agence dans ce rayon.</div>
+                        <ul class="list-unstyled mb-0" th:unless="${proximiteResult.isEmpty()}">
+                            <li th:each="item : ${proximiteResult}" class="d-flex justify-content-between py-2 border-bottom"
+                                style="border-color:var(--border-color) !important;">
+                                <span><strong th:text="${item.agence().nom()}"></strong> (<span th:text="${item.agence().ville()}"></span>)</span>
+                                <span class="badge-status badge-info-soft" th:text="${item.distanceKm() + ' km'}">0 km</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. OpenFeign + Resilience4j vers vehicule-service -->
+            <div class="col-lg-6">
+                <div class="stat-card p-4 h-100">
+                    <h5 class="mb-3" style="font-weight:700;"><i class="bi bi-car-front-fill me-2" style="color:var(--warning);"></i>4. Flotte Disponible (OpenFeign &rarr; vehicule-service)</h5>
+                    <div class="row g-2 mb-3 align-items-end">
+                        <div class="col-md-8">
+                            <label class="form-label" for="flotteAgenceId">Agence</label>
+                            <select id="flotteAgenceId" name="flotteAgenceId" class="form-select">
+                                <option th:each="a : ${agences}" th:value="${a.id()}" th:text="${a.nom()}"
+                                        th:selected="${flotteAgenceId != null and flotteAgenceId == a.id()}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <button type="submit" class="btn btn-primary btn-sm w-100">
+                                <i class="bi bi-cloud-download"></i> Interroger Feign
+                            </button>
+                        </div>
+                    </div>
+
+                    <div th:if="${flotteResult != null}" class="p-3 rounded-3" style="background:var(--bg-input); border:1px solid var(--border-color);">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small">Source : <strong th:text="${flotteResult.sourceService()}">source</strong></span>
+                            <span class="badge-status" th:classappend="${flotteResult.modeDegrade()} ? 'badge-temp' : 'badge-active'">
+                                <span class="badge-dot"></span>
+                                <span th:text="${flotteResult.modeDegrade()} ? 'Mode Dégradé (Fallback Resilience4j)' : 'Connecté (vehicule-service)'"></span>
+                            </span>
+                        </div>
+                        <div class="small mb-2" style="color:var(--text-secondary);"
+                             th:text="${flotteResult.vehiculesDisponiblesCount() + ' véhicule(s) disponible(s) retourné(s)'}"></div>
+                        <ul class="list-unstyled mb-0" th:if="${!flotteResult.vehiculesDisponibles().isEmpty()}">
+                            <li th:each="v : ${flotteResult.vehiculesDisponibles()}" class="small py-1 border-bottom"
+                                style="border-color:var(--border-color) !important;">
+                                <code th:text="${v.immatriculation()}">TU</code> &mdash;
+                                <span th:text="${v.marque() + ' ' + v.modele() + ' (' + v.kilometrage() + ' km)'}"></span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <script>
+        function setCoords(lat, lon) {
+            document.getElementById('latitude').value = lat;
+            document.getElementById('longitude').value = lon;
+        }
+    </script>
+</div>
+</body>
+</html>

@@ -50,6 +50,7 @@ spring:
   sql:
     init:
       mode: always
+      encoding: UTF-8
 
   # --- RabbitMQ (messagerie asynchrone DriveAway) ---
   rabbitmq:

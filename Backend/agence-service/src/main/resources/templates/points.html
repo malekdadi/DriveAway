@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content">
+    <div class="section-header">
+        <h2><i class="bi bi-pin-map" style="color:var(--accent);"></i> Points de retrait &amp; restitution</h2>
+        <a th:href="@{/backoffice/points/new(agenceId=${selectedAgenceId})}" class="btn btn-primary">
+            <i class="bi bi-plus-lg"></i> Nouveau point
+        </a>
+    </div>
+
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle me-2"></i><span th:text="${success}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle me-2"></i><span th:text="${error}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+
+    <!-- Filtre par agence -->
+    <div class="stat-card p-3 mb-4">
+        <form th:action="@{/backoffice/points}" method="get" class="row g-3 align-items-end">
+            <div class="col-md-6">
+                <label class="form-label" for="agenceFilter">Filtrer par agence</label>
+                <select id="agenceFilter" name="agenceId" class="form-select" onchange="this.form.submit()">
+                    <option value="">Toutes les agences</option>
+                    <option th:each="a : ${agences}" th:value="${a.id()}"
+                            th:text="${a.nom() + ' (' + a.ville() + ')'}"
+                            th:selected="${selectedAgenceId != null and selectedAgenceId == a.id()}"></option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <div class="search-box">
+                    <i class="bi bi-search"></i>
+                    <input type="text" id="pSearch" class="form-control" placeholder="Filtrer nom, adresse, type..." oninput="filterPoints()">
+                </div>
+            </div>
+            <div class="col-md-2">
+                <a th:href="@{/backoffice/points}" class="btn btn-secondary w-100">Réinitialiser</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="stat-card p-3">
+        <div class="table-responsive">
+            <table class="dark-table">
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Point de retrait</th>
+                    <th>Agence</th>
+                    <th>Type</th>
+                    <th>Autorisations</th>
+                    <th>Capacité</th>
+                    <th>État</th>
+                    <th>Actions</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="p : ${points}" class="p-row"
+                    th:data-text="${p.nom() + ' ' + p.adresse() + ' ' + p.agenceNom() + ' ' + p.typePoint().name()}">
+                    <td th:text="${p.id()}">1</td>
+                    <td>
+                        <div style="font-weight:700;" th:text="${p.nom()}">Nom</div>
+                        <div class="small" style="color:var(--text-muted);" th:text="${p.adresse()}">Adresse</div>
+                    </td>
+                    <td>
+                        <span th:text="${p.agenceNom()}">Agence</span>
+                        <div class="small" style="color:var(--accent);" th:text="${p.agenceVille()}">Ville</div>
+                    </td>
+                    <td>
+                        <span class="badge-status badge-info-soft" th:text="${p.typePoint().name()}">TYPE</span>
+                    </td>
+                    <td>
+                        <div class="d-flex flex-wrap gap-1">
+                            <span th:if="${p.retraitAutorise()}" class="badge-status badge-active">Retrait</span>
+                            <span th:if="${p.retourAutorise()}" class="badge-status badge-info-soft">Retour</span>
+                            <span th:if="${p.autreVilleAutorise()}" class="badge-status badge-temp">Inter-villes</span>
+                        </div>
+                    </td>
+                    <td th:text="${p.capaciteMax() + ' places'}">20</td>
+                    <td>
+                        <span th:if="${p.actif()}" class="badge-status badge-active"><span class="badge-dot"></span>Actif</span>
+                        <span th:unless="${p.actif()}" class="badge-status badge-def"><span class="badge-dot"></span>Inactif</span>
+                    </td>
+                    <td>
+                        <div class="d-flex gap-1">
+                            <a th:href="@{/backoffice/points/edit/{aId}/{pId}(aId=${p.agenceId()}, pId=${p.id()})}"
+                               class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i></a>
+                            <form th:action="@{/backoffice/points/delete/{aId}/{pId}(aId=${p.agenceId()}, pId=${p.id()})}"
+                                  method="post" onsubmit="return confirm('Supprimer ce point de retrait ?');">
+                                <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i></button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        function filterPoints() {
+            const q = document.getElementById('pSearch').value.trim().toLowerCase();
+            document.querySelectorAll('.p-row').forEach(row => {
+                row.style.display = (!q || row.dataset.text.toLowerCase().includes(q)) ? '' : 'none';
+            });
+        }
+    </script>
+</div>
+</body>
+</html>

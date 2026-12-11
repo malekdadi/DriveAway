@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content">
+    <div class="section-header">
+        <h2><i class="bi bi-buildings" style="color:var(--accent);"></i> Gestion des Agences</h2>
+        <a th:href="@{/backoffice/agences/new}" class="btn btn-primary">
+            <i class="bi bi-plus-lg"></i> Nouvelle agence
+        </a>
+    </div>
+
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle me-2"></i><span th:text="${success}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle me-2"></i><span th:text="${error}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+
+    <!-- Filtres live -->
+    <div class="stat-card p-3 mb-4">
+        <div class="row g-3 align-items-center">
+            <div class="col-md-4">
+                <div class="search-box">
+                    <i class="bi bi-search"></i>
+                    <input type="text" id="aSearch" class="form-control" placeholder="Rechercher nom, ville, adresse..." oninput="filterAgences()">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <select id="aVille" class="form-select" onchange="filterAgences()">
+                    <option value="">Toutes les villes</option>
+                    <option th:each="v : ${villes}" th:value="${v}" th:text="${v}"></option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <select id="aStatut" class="form-select" onchange="filterAgences()">
+                    <option value="">Tous les statuts</option>
+                    <option th:each="s : ${statuts}" th:value="${s.name()}" th:text="${s.name()}"></option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="a24h" onchange="filterAgences()">
+                    <label class="form-check-label small" for="a24h">Ouvertes 24h/24</label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cartes agences -->
+    <div class="row g-3" id="agencesContainer">
+        <div th:each="a : ${agences}" class="col-lg-4 col-md-6 a-card"
+             th:data-nom="${a.nom()}"
+             th:data-ville="${a.ville()}"
+             th:data-adresse="${a.adresse()}"
+             th:data-statut="${a.statut().name()}"
+             th:data-ouvert24="${a.ouvert24h()}">
+            <div class="dark-card h-100 d-flex flex-column">
+                <div class="card-body d-flex flex-column flex-grow-1">
+                    <div class="d-flex justify-content-between align-items-start mb-2 gap-2">
+                        <div>
+                            <h5 class="mb-0" style="font-weight:700;" th:text="${a.nom()}">Agence</h5>
+                            <span class="small" style="color:var(--accent);" th:text="${a.ville()}">Ville</span>
+                        </div>
+                        <span class="badge-status"
+                              th:classappend="${a.statut().name() == 'ACTIVE'} ? 'badge-active' : (${a.statut().name() == 'FERMEE_TEMPORAIREMENT'} ? 'badge-temp' : 'badge-def')">
+                            <span class="badge-dot"></span>
+                            <span th:text="${a.statut().name()}">ACTIVE</span>
+                        </span>
+                    </div>
+
+                    <p class="small mb-2" style="color:var(--text-secondary);">
+                        <i class="bi bi-geo-alt me-1"></i><span th:text="${a.adresse()}">Adresse</span>
+                    </p>
+                    <p class="small mb-2" style="color:var(--text-secondary);">
+                        <i class="bi bi-telephone me-1"></i><span th:text="${a.telephone()}">+216</span>
+                    </p>
+                    <div class="small mb-2" style="color:var(--text-secondary);">
+                        <i class="bi bi-clock me-1"></i>
+                        <span th:if="${a.ouvert24h()}" class="badge-status badge-active">Ouverte 24h/24</span>
+                        <span th:unless="${a.ouvert24h()}" th:text="${a.heureOuverture() + ' - ' + a.heureFermeture()}">08:00 - 19:00</span>
+                        <span class="ms-1 badge-status" th:classappend="${a.ouverteMaintenant()} ? 'badge-active' : 'badge-def'"
+                              th:text="${a.ouverteMaintenant()} ? 'Ouverte maintenant' : 'Fermée actuellement'"></span>
+                    </div>
+                    <div class="small mb-3" style="color:var(--text-muted);">
+                        <i class="bi bi-calendar-week me-1"></i><span th:text="${a.joursOuverture()}">LUN-SAM</span>
+                    </div>
+
+                    <div class="mt-auto pt-3 border-top" style="border-color:var(--border-color) !important;">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <a th:href="@{/backoffice/points(agenceId=${a.id()})}" class="badge-status badge-info-soft">
+                                <i class="bi bi-pin-map"></i>
+                                <span th:text="${a.nombrePointsRetrait() + ' point(s) de retrait'}">0</span>
+                            </a>
+                            <form th:action="@{/backoffice/agences/statut/{id}(id=${a.id()})}" method="post" class="d-inline-flex gap-1">
+                                <select name="statut" class="form-select form-select-sm py-1 px-2" style="font-size:0.75rem; width:auto;" onchange="this.form.submit()">
+                                    <option th:each="s : ${statuts}" th:value="${s.name()}" th:text="${s.name()}" th:selected="${s == a.statut()}"></option>
+                                </select>
+                            </form>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <a th:href="@{/backoffice/agences/edit/{id}(id=${a.id()})}" class="btn btn-outline-primary btn-sm flex-grow-1">
+                                <i class="bi bi-pencil"></i> Modifier
+                            </a>
+                            <form th:action="@{/backoffice/agences/delete/{id}(id=${a.id()})}" method="post"
+                                  onsubmit="return confirm('Supprimer cette agence ? (Refusé 409 si des points y sont encore rattachés)');">
+                                <button type="submit" class="btn btn-outline-danger btn-sm">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function filterAgences() {
+            const q = document.getElementById('aSearch').value.trim().toLowerCase();
+            const ville = document.getElementById('aVille').value;
+            const statut = document.getElementById('aStatut').value;
+            const only24 = document.getElementById('a24h').checked;
+
+            document.querySelectorAll('.a-card').forEach(card => {
+                const text = (card.dataset.nom + ' ' + card.dataset.ville + ' ' + card.dataset.adresse).toLowerCase();
+                const matchQ = !q || text.includes(q);
+                const matchVille = !ville || card.dataset.ville === ville;
+                const matchStatut = !statut || card.dataset.statut === statut;
+                const match24 = !only24 || card.dataset.ouvert24 === 'true';
+                card.style.display = (matchQ && matchVille && matchStatut && match24) ? '' : 'none';
+            });
+        }
+    </script>
+</div>
+</body>
+</html>
