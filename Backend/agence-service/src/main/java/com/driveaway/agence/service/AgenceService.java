@@ -8,6 +8,12 @@ import com.driveaway.agence.exception.ConflictException;
 import com.driveaway.agence.exception.ResourceNotFoundException;
 import com.driveaway.agence.mapper.AgenceMapper;
 import com.driveaway.agence.messaging.AgenceEventProducer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
 import com.driveaway.agence.model.Agence;
 import com.driveaway.agence.model.PointRetrait;
 import com.driveaway.agence.model.StatutAgence;
@@ -32,6 +38,8 @@ import java.util.*;
 
 @Service
 public class AgenceService {
+
+    private static final Logger log = LoggerFactory.getLogger(AgenceService.class);
 
     public static final ZoneId TUNIS_ZONE = ZoneId.of("Africa/Tunis");
     private static final String DEFAULT_JOURS_OUVERTURE = "LUN,MAR,MER,JEU,VEN,SAM";
@@ -66,15 +74,24 @@ public class AgenceService {
     private final PointRetraitRepository pointRetraitRepository;
     private final VehiculeClient vehiculeClient;
     private final AgenceEventProducer agenceEventProducer;
+    private final String gatewayFallbackUrl;
+    private final RestClient gatewayRestClient;
 
     public AgenceService(AgenceRepository agenceRepository,
                          PointRetraitRepository pointRetraitRepository,
                          VehiculeClient vehiculeClient,
-                         AgenceEventProducer agenceEventProducer) {
+                         AgenceEventProducer agenceEventProducer,
+                         @Value("${app.gateway.fallback-url:}") String gatewayFallbackUrl) {
         this.agenceRepository = agenceRepository;
         this.pointRetraitRepository = pointRetraitRepository;
         this.vehiculeClient = vehiculeClient;
         this.agenceEventProducer = agenceEventProducer;
+        this.gatewayFallbackUrl = gatewayFallbackUrl != null ? gatewayFallbackUrl.trim().replaceAll("/+$", "") : "";
+
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(2000);
+        factory.setReadTimeout(2500);
+        this.gatewayRestClient = RestClient.builder().requestFactory(factory).build();
     }
 
     // ==================== CRUD & Recherche / Tri / Pagination ====================
@@ -367,16 +384,14 @@ public class AgenceService {
     }
 
     /**
-     * Checks agency operational status and fetches currently available vehicles from vehicule-service via OpenFeign.
-     * Falls back cleanly to degraded mode if vehicule-service is unreachable.
+     * Checks agency operational status and fetches currently available vehicles from vehicule-service via OpenFeign
+     * (with optional Gateway fallback when service discovery advertises a non-routable local IP).
      */
     public AgenceFlotteDisponibleResponse getFlotteDisponible(Long id) {
         Agence agence = getAgenceOrThrow(id);
         int pointsActifs = (int) pointRetraitRepository.countByAgenceIdAndActifTrue(id);
 
-        List<VehiculeDto> vehicules = vehiculeClient.getVehiculesDisponibles();
-        boolean modeDegrade = vehicules == null;
-        List<VehiculeDto> safeVehicules = modeDegrade ? List.of() : vehicules;
+        VehiculeFetchResult fetch = fetchVehiculesWithFallback(true);
 
         return new AgenceFlotteDisponibleResponse(
                 agence.getId(),
@@ -384,11 +399,170 @@ public class AgenceService {
                 agence.getVille(),
                 agence.getStatut() == StatutAgence.ACTIVE,
                 pointsActifs,
-                safeVehicules.size(),
-                safeVehicules,
-                modeDegrade,
-                modeDegrade ? "fallback-local" : "vehicule-service"
+                fetch.vehicules().size(),
+                fetch.vehicules(),
+                fetch.modeDegrade(),
+                fetch.sourceService()
         );
+    }
+
+    /**
+     * Builds the unified map payload combining geocoded agencies, pickup/return points, and vehicles.
+     */
+    public CarteReseauResponse getCarteReseau() {
+        LocalDateTime now = LocalDateTime.now(TUNIS_ZONE);
+        List<Agence> allAgences = agenceRepository.findAll(Sort.by("id").ascending());
+        List<PointRetrait> allPoints = pointRetraitRepository.findAll(Sort.by("id").ascending());
+
+        VehiculeFetchResult fetch = fetchVehiculesWithFallback(false);
+
+        List<Agence> geocodedAgences = allAgences.stream()
+                .filter(a -> a.getLatitude() != null && a.getLongitude() != null)
+                .toList();
+        List<Agence> activeHostAgences = geocodedAgences.stream()
+                .filter(a -> a.getStatut() == StatutAgence.ACTIVE)
+                .toList();
+        List<Agence> hostPool = !activeHostAgences.isEmpty() ? activeHostAgences : geocodedAgences;
+
+        Map<Long, List<PointRetrait>> pointsByAgence = allPoints.stream()
+                .collect(java.util.stream.Collectors.groupingBy(p -> p.getAgence().getId()));
+        Map<Long, Integer> carCountByAgence = new HashMap<>();
+        List<CarteReseauResponse.VehiculeMarker> vehiculeMarkers = new ArrayList<>();
+
+        if (!hostPool.isEmpty()) {
+            List<VehiculeDto> vehicules = fetch.vehicules();
+            for (int i = 0; i < vehicules.size(); i++) {
+                VehiculeDto v = vehicules.get(i);
+                Agence host = hostPool.get(i % hostPool.size());
+                carCountByAgence.merge(host.getId(), 1, Integer::sum);
+
+                List<PointRetrait> agencePoints = pointsByAgence.getOrDefault(host.getId(), List.of());
+                PointRetrait anchorPoint = agencePoints.stream()
+                        .filter(p -> Boolean.TRUE.equals(p.getActif()) && p.getLatitude() != null && p.getLongitude() != null)
+                        .findFirst()
+                        .orElse(null);
+
+                double baseLat = anchorPoint != null ? anchorPoint.getLatitude() : host.getLatitude();
+                double baseLon = anchorPoint != null ? anchorPoint.getLongitude() : host.getLongitude();
+                double angle = (i * 2.39996);
+                double radius = 0.0045 + ((i / Math.max(1, hostPool.size())) * 0.0018);
+
+                String imageUrl = (v.images() != null && !v.images().isEmpty()) ? v.images().get(0) : null;
+                String categorieNom = v.categorie() != null ? v.categorie().nom() : "Standard";
+                String pointNom = anchorPoint != null ? anchorPoint.getNom() : host.getNom();
+
+                vehiculeMarkers.add(new CarteReseauResponse.VehiculeMarker(
+                        v.idVehicule(),
+                        v.immatriculation(),
+                        v.marque(),
+                        v.modele(),
+                        v.annee(),
+                        v.kilometrage(),
+                        v.statut(),
+                        categorieNom,
+                        imageUrl,
+                        host.getId(),
+                        host.getNom(),
+                        host.getVille(),
+                        pointNom,
+                        round4(baseLat + radius * Math.sin(angle)),
+                        round4(baseLon + radius * Math.cos(angle))
+                ));
+            }
+        }
+
+        List<CarteReseauResponse.AgenceMarker> agenceMarkers = new ArrayList<>();
+        for (Agence a : geocodedAgences) {
+            boolean ouverte = evaluateOpening(a, now).ouverte();
+            int pointsCount = pointsByAgence.getOrDefault(a.getId(), List.of()).size();
+            agenceMarkers.add(new CarteReseauResponse.AgenceMarker(
+                    a.getId(),
+                    a.getNom(),
+                    a.getVille(),
+                    a.getAdresse(),
+                    a.getTelephone(),
+                    a.getStatut().name(),
+                    Boolean.TRUE.equals(a.getOuvert24h()),
+                    ouverte,
+                    pointsCount,
+                    carCountByAgence.getOrDefault(a.getId(), 0),
+                    a.getLatitude(),
+                    a.getLongitude()
+            ));
+        }
+
+        List<CarteReseauResponse.PointMarker> pointMarkers = new ArrayList<>();
+        for (int i = 0; i < allPoints.size(); i++) {
+            PointRetrait p = allPoints.get(i);
+            Agence parent = p.getAgence();
+            Double lat = p.getLatitude() != null ? p.getLatitude() : parent.getLatitude();
+            Double lon = p.getLongitude() != null ? p.getLongitude() : parent.getLongitude();
+            if (lat == null || lon == null) {
+                continue;
+            }
+            pointMarkers.add(new CarteReseauResponse.PointMarker(
+                    p.getId(),
+                    parent.getId(),
+                    parent.getNom(),
+                    parent.getVille(),
+                    p.getNom(),
+                    p.getAdresse(),
+                    p.getTypePoint().name(),
+                    Boolean.TRUE.equals(p.getRetraitAutorise()),
+                    Boolean.TRUE.equals(p.getRetourAutorise()),
+                    Boolean.TRUE.equals(p.getAutreVilleAutorise()),
+                    Boolean.TRUE.equals(p.getActif()),
+                    p.getCapaciteMax(),
+                    lat,
+                    lon
+            ));
+        }
+
+        return new CarteReseauResponse(
+                agenceMarkers.size(),
+                pointMarkers.size(),
+                vehiculeMarkers.size(),
+                fetch.modeDegrade(),
+                fetch.sourceService(),
+                "Affectation géographique dynamique des véhicules sur les agences actives et leurs points de retrait.",
+                agenceMarkers,
+                pointMarkers,
+                vehiculeMarkers
+        );
+    }
+
+    private VehiculeFetchResult fetchVehiculesWithFallback(boolean disponiblesOnly) {
+        List<VehiculeDto> feignResult = disponiblesOnly
+                ? vehiculeClient.getVehiculesDisponibles()
+                : vehiculeClient.getAllVehicules();
+        if (feignResult != null) {
+            return new VehiculeFetchResult(feignResult, false, "vehicule-service");
+        }
+
+        if (!gatewayFallbackUrl.isEmpty()) {
+            String targetUrl = gatewayFallbackUrl + (disponiblesOnly ? "/api/vehicules/disponibles" : "/api/vehicules");
+            try {
+                List<VehiculeDto> gatewayResult = gatewayRestClient.get()
+                        .uri(targetUrl)
+                        .retrieve()
+                        .body(new ParameterizedTypeReference<>() {
+                        });
+                if (gatewayResult != null) {
+                    return new VehiculeFetchResult(gatewayResult, false, "api-gateway");
+                }
+            } catch (Exception ex) {
+                log.warn("Fallback Gateway {} indisponible : {}", targetUrl, ex.getMessage());
+            }
+        }
+
+        return new VehiculeFetchResult(List.of(), true, "fallback-local");
+    }
+
+    private double round4(double value) {
+        return Math.round(value * 10000.0) / 10000.0;
+    }
+
+    private record VehiculeFetchResult(List<VehiculeDto> vehicules, boolean modeDegrade, String sourceService) {
     }
 
     // ==================== Helpers internes ====================

@@ -73,6 +73,8 @@ spring:
 app:
   cors:
     enabled: ${APP_CORS_ENABLED:false}
+  gateway:
+    fallback-url: ${API_GATEWAY_URL:http://100.78.116.80:8080}
 
 # --- Resilience4j : delai adapte aux appels inter-PC via Tailscale ---
 resilience4j:

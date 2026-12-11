@@ -16,6 +16,9 @@ import java.util.List;
 )
 public interface VehiculeClient {
 
+    @GetMapping
+    List<VehiculeDto> getAllVehicules();
+
     @GetMapping("/disponibles")
     List<VehiculeDto> getVehiculesDisponibles();
 

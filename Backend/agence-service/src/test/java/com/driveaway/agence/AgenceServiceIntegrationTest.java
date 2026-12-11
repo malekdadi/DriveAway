@@ -19,7 +19,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "eureka.client.enabled=false",
         "spring.cloud.discovery.enabled=false",
         "spring.rabbitmq.listener.simple.auto-startup=false",
-        "spring.rabbitmq.listener.direct.auto-startup=false"
+        "spring.rabbitmq.listener.direct.auto-startup=false",
+        "app.gateway.fallback-url="
 })
 @AutoConfigureMockMvc
 @Transactional
@@ -324,6 +325,18 @@ class AgenceServiceIntegrationTest {
         mockMvc.perform(get("/backoffice/outils"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Outils Métier")));
+
+        mockMvc.perform(get("/backoffice/carte"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Carte &amp; Mapping")));
+
+        mockMvc.perform(get("/api/agences/carte"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalAgences").value(5))
+                .andExpect(jsonPath("$.totalPointsRetrait").value(7))
+                .andExpect(jsonPath("$.agences", hasSize(5)))
+                .andExpect(jsonPath("$.pointsRetrait", hasSize(7)))
+                .andExpect(jsonPath("$.modeDegrade").value(true));
 
         mockMvc.perform(post("/backoffice/agences/save")
                         .param("nom", "Nabeul Plage")

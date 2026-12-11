@@ -3,6 +3,8 @@ package com.driveaway.agence.client;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.List;
+
 /**
  * Projection DTO matching VehiculeResponse exposed by vehicule-service.
  */
@@ -14,6 +16,14 @@ public record VehiculeDto(
         String modele,
         Integer annee,
         Integer kilometrage,
-        String statut
+        String statut,
+        List<String> images,
+        CategorieSummary categorie
 ) {
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record CategorieSummary(
+            @JsonProperty("idCategorie") Long idCategorie,
+            String nom
+    ) {
+    }
 }

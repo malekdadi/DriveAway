@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+    <style>
+        #driveawayMap {
+            height: 540px;
+            width: 100%;
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+            background: #0d121f;
+            z-index: 1;
+        }
+        .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+            background: #131826;
+            color: #f1f5f9;
+            border: 1px solid rgba(99, 102, 241, 0.35);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+        }
+        .leaflet-popup-content { margin: 12px 14px; font-family: 'Inter', sans-serif; min-width: 210px; }
+        .map-sidebar-list { max-height: 455px; overflow-y: auto; }
+        .map-item {
+            background: var(--bg-input);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 10px 12px;
+            cursor: pointer;
+            transition: all 0.18s ease;
+        }
+        .map-item:hover {
+            border-color: var(--border-highlight);
+            background: var(--bg-card-hover);
+            transform: translateX(2px);
+        }
+        .map-legend-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            display: inline-block;
+            border: 2px solid rgba(255,255,255,0.85);
+        }
+        .custom-pin {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            color: #fff;
+            font-size: 13px;
+            font-weight: 700;
+            border: 2px solid #fff;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+        }
+    </style>
+
+    <div class="section-header">
+        <h2><i class="bi bi-map" style="color:var(--accent);"></i> Carte &amp; Mapping Géographique</h2>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge-status" th:classappend="${carte.modeDegrade()} ? 'badge-temp' : 'badge-active'">
+                <span class="badge-dot"></span>
+                <span th:text="${carte.modeDegrade() ? 'Flotte : mode dégradé (hors ligne)' : 'Flotte connectée (' + carte.sourceService() + ')'}"></span>
+            </span>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="fitAllMarkers()">
+                <i class="bi bi-fullscreen"></i> Centrer Tunisie
+            </button>
+        </div>
+    </div>
+
+    <!-- Compteurs -->
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <div class="stat-card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">Agences géolocalisées</div>
+                        <div class="stat-value" th:text="${carte.totalAgences()}">0</div>
+                    </div>
+                    <i class="bi bi-buildings stat-icon" style="color:#6366f1;"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="stat-card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">Points de retrait</div>
+                        <div class="stat-value" style="color:var(--info);" th:text="${carte.totalPointsRetrait()}">0</div>
+                    </div>
+                    <i class="bi bi-pin-map stat-icon" style="color:var(--info);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="stat-card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">Voitures sur la carte</div>
+                        <div class="stat-value" style="color:var(--warning);" th:text="${carte.totalVehicules()}">0</div>
+                    </div>
+                    <i class="bi bi-car-front stat-icon" style="color:var(--warning);"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Barre de couches et filtres -->
+    <div class="stat-card p-3 mb-3">
+        <div class="row g-3 align-items-center">
+            <div class="col-lg-6 d-flex flex-wrap gap-3 align-items-center">
+                <div class="form-check mb-0">
+                    <input class="form-check-input" type="checkbox" id="layerAgences" checked onchange="renderMap()">
+                    <label class="form-check-label small" for="layerAgences">
+                        <span class="map-legend-dot me-1" style="background:#6366f1;"></span>Agences
+                    </label>
+                </div>
+                <div class="form-check mb-0">
+                    <input class="form-check-input" type="checkbox" id="layerPoints" checked onchange="renderMap()">
+                    <label class="form-check-label small" for="layerPoints">
+                        <span class="map-legend-dot me-1" style="background:#0ea5e9;"></span>Points de retrait
+                    </label>
+                </div>
+                <div class="form-check mb-0">
+                    <input class="form-check-input" type="checkbox" id="layerVehicules" checked onchange="renderMap()">
+                    <label class="form-check-label small" for="layerVehicules">
+                        <span class="map-legend-dot me-1" style="background:#10b981;"></span>Voitures (Dispo / Louée / Maint.)
+                    </label>
+                </div>
+            </div>
+            <div class="col-lg-3 col-md-6">
+                <select id="filterVille" class="form-select form-select-sm" onchange="renderMap()">
+                    <option value="">Toutes les villes</option>
+                </select>
+            </div>
+            <div class="col-lg-3 col-md-6">
+                <select id="filterVehiculeStatut" class="form-select form-select-sm" onchange="renderMap()">
+                    <option value="">Tous statuts véhicules</option>
+                    <option value="DISPONIBLE">DISPONIBLE</option>
+                    <option value="LOUE">LOUE</option>
+                    <option value="EN_MAINTENANCE">EN_MAINTENANCE</option>
+                    <option value="HORS_SERVICE">HORS_SERVICE</option>
+                </select>
+            </div>
+        </div>
+        <div class="small mt-2" style="color:var(--text-muted);" th:text="${carte.noteAffectation()}"></div>
+    </div>
+
+    <!-- Carte + Liste synchronisée -->
+    <div class="row g-3">
+        <div class="col-lg-8">
+            <div id="driveawayMap"></div>
+        </div>
+        <div class="col-lg-4">
+            <div class="stat-card p-3 h-100">
+                <ul class="nav nav-pills nav-fill gap-1 mb-3" role="tablist">
+                    <li class="nav-item">
+                        <button class="nav-link active py-1 px-2 small" data-bs-toggle="pill" data-bs-target="#tabAgences" type="button">Agences</button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link py-1 px-2 small" data-bs-toggle="pill" data-bs-target="#tabPoints" type="button">Points</button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link py-1 px-2 small" data-bs-toggle="pill" data-bs-target="#tabVehicules" type="button">Voitures</button>
+                    </li>
+                </ul>
+
+                <div class="tab-content map-sidebar-list">
+                    <div class="tab-pane fade show active" id="tabAgences">
+                        <div id="listAgences" class="d-flex flex-column gap-2"></div>
+                    </div>
+                    <div class="tab-pane fade" id="tabPoints">
+                        <div id="listPoints" class="d-flex flex-column gap-2"></div>
+                    </div>
+                    <div class="tab-pane fade" id="tabVehicules">
+                        <div id="listVehicules" class="d-flex flex-column gap-2"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script th:inline="javascript">
+        const carteData = /*[[${carte}]]*/ { agences: [], pointsRetrait: [], vehicules: [] };
+
+        const map = L.map('driveawayMap').setView([36.20, 10.45], 7);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap &copy; CARTO',
+            maxZoom: 19
+        }).addTo(map);
+
+        const agenceLayer = L.layerGroup().addTo(map);
+        const pointLayer = L.layerGroup().addTo(map);
+        const vehiculeLayer = L.layerGroup().addTo(map);
+
+        const markerRegistry = new Map();
+
+        function populateCities() {
+            const sel = document.getElementById('filterVille');
+            const cities = [...new Set((carteData.agences || []).map(a => a.ville))].sort();
+            cities.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c;
+                opt.textContent = c;
+                sel.appendChild(opt);
+            });
+        }
+
+        function createPin(color, iconClass, size) {
+            return L.divIcon({
+                className: '',
+                html: `<div class="custom-pin" style="background:${color}; width:${size}px; height:${size}px;"><i class="bi ${iconClass}"></i></div>`,
+                iconSize: [size, size],
+                iconAnchor: [size / 2, size / 2],
+                popupAnchor: [0, -size / 2]
+            });
+        }
+
+        function vehiculeColor(statut) {
+            if (statut === 'DISPONIBLE') return '#10b981';
+            if (statut === 'LOUE') return '#0ea5e9';
+            if (statut === 'EN_MAINTENANCE') return '#f59e0b';
+            return '#f43f5e';
+        }
+
+        function escapeHtml(text) {
+            if (text === null || text === undefined) return '';
+            return String(text)
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;');
+        }
+
+        function focusMarker(key, lat, lon) {
+            map.flyTo([lat, lon], 14, { duration: 0.7 });
+            const marker = markerRegistry.get(key);
+            if (marker) {
+                setTimeout(() => marker.openPopup(), 350);
+            }
+        }
+
+        function renderMap() {
+            agenceLayer.clearLayers();
+            pointLayer.clearLayers();
+            vehiculeLayer.clearLayers();
+            markerRegistry.clear();
+
+            const showAgences = document.getElementById('layerAgences').checked;
+            const showPoints = document.getElementById('layerPoints').checked;
+            const showVehicules = document.getElementById('layerVehicules').checked;
+            const ville = document.getElementById('filterVille').value;
+            const vStatut = document.getElementById('filterVehiculeStatut').value;
+
+            const listAgences = document.getElementById('listAgences');
+            const listPoints = document.getElementById('listPoints');
+            const listVehicules = document.getElementById('listVehicules');
+            listAgences.innerHTML = '';
+            listPoints.innerHTML = '';
+            listVehicules.innerHTML = '';
+
+            // 1. Agences
+            (carteData.agences || [])
+                .filter(a => !ville || a.ville === ville)
+                .forEach(a => {
+                    const key = 'agence-' + a.id;
+                    const color = a.statut === 'ACTIVE' ? '#6366f1' : '#f43f5e';
+                    const popup = `
+                        <div>
+                            <div style="font-weight:700; font-size:1rem; margin-bottom:4px;">${escapeHtml(a.nom)}</div>
+                            <div style="color:#94a3b8; font-size:0.8rem; margin-bottom:6px;">${escapeHtml(a.adresse)} (${escapeHtml(a.ville)})</div>
+                            <div style="font-size:0.8rem;">Statut : <strong>${escapeHtml(a.statut)}</strong></div>
+                            <div style="font-size:0.8rem;">Points : <strong>${a.nombrePointsRetrait}</strong> &bull; Voitures : <strong>${a.vehiculesRattachesCount}</strong></div>
+                            <div style="font-size:0.8rem; color:#94a3b8;">Tél : ${escapeHtml(a.telephone)}</div>
+                        </div>`;
+                    if (showAgences) {
+                        const marker = L.marker([a.latitude, a.longitude], {
+                            icon: createPin(color, 'bi-buildings-fill', 32)
+                        }).bindPopup(popup).addTo(agenceLayer);
+                        markerRegistry.set(key, marker);
+                    }
+                    listAgences.insertAdjacentHTML('beforeend', `
+                        <div class="map-item" onclick="focusMarker('${key}', ${a.latitude}, ${a.longitude})">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <strong class="small">${escapeHtml(a.nom)}</strong>
+                                <span class="badge-status ${a.statut === 'ACTIVE' ? 'badge-active' : 'badge-temp'}" style="font-size:0.68rem;">${escapeHtml(a.statut)}</span>
+                            </div>
+                            <div class="small" style="color:var(--text-muted);">${escapeHtml(a.ville)} &bull; ${a.nombrePointsRetrait} pt(s) &bull; ${a.vehiculesRattachesCount} voiture(s)</div>
+                        </div>`);
+                });
+
+            // 2. Points de retrait
+            (carteData.pointsRetrait || [])
+                .filter(p => !ville || p.agenceVille === ville)
+                .forEach(p => {
+                    const key = 'point-' + p.id;
+                    const popup = `
+                        <div>
+                            <div style="font-weight:700; font-size:0.95rem;">${escapeHtml(p.nom)}</div>
+                            <div style="color:#38bdf8; font-size:0.78rem; margin-bottom:4px;">${escapeHtml(p.typePoint)} &bull; ${escapeHtml(p.agenceNom)}</div>
+                            <div style="color:#94a3b8; font-size:0.78rem; margin-bottom:6px;">${escapeHtml(p.adresse)}</div>
+                            <div style="font-size:0.78rem;">Retrait : <strong>${p.retraitAutorise ? 'Oui' : 'Non'}</strong> &bull; Retour : <strong>${p.retourAutorise ? 'Oui' : 'Non'}</strong></div>
+                            <div style="font-size:0.78rem;">Inter-villes : <strong>${p.autreVilleAutorise ? 'Oui' : 'Non'}</strong> &bull; Capacité : <strong>${p.capaciteMax}</strong></div>
+                        </div>`;
+                    if (showPoints) {
+                        const marker = L.marker([p.latitude, p.longitude], {
+                            icon: createPin('#0ea5e9', 'bi-pin-map-fill', 26)
+                        }).bindPopup(popup).addTo(pointLayer);
+                        markerRegistry.set(key, marker);
+                    }
+                    listPoints.insertAdjacentHTML('beforeend', `
+                        <div class="map-item" onclick="focusMarker('${key}', ${p.latitude}, ${p.longitude})">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <strong class="small">${escapeHtml(p.nom)}</strong>
+                                <span class="badge-status badge-info-soft" style="font-size:0.68rem;">${escapeHtml(p.typePoint)}</span>
+                            </div>
+                            <div class="small" style="color:var(--text-muted);">${escapeHtml(p.agenceNom)} (${escapeHtml(p.agenceVille)})</div>
+                        </div>`);
+                });
+
+            // 3. Véhicules
+            const cars = (carteData.vehicules || [])
+                .filter(v => !ville || v.agenceVille === ville)
+                .filter(v => !vStatut || v.statut === vStatut);
+
+            if (cars.length === 0) {
+                listVehicules.innerHTML = `<div class="small p-2" style="color:var(--text-muted);">Aucun véhicule à afficher (${carteData.modeDegrade ? 'vehicule-service hors ligne' : 'aucun résultat pour ce filtre'}).</div>`;
+            } else {
+                cars.forEach(v => {
+                    const key = 'car-' + v.idVehicule;
+                    const color = vehiculeColor(v.statut);
+                    const imgHtml = v.imageUrl
+                        ? `<img src="${escapeHtml(v.imageUrl)}" alt="car" style="width:100%; height:95px; object-fit:cover; border-radius:8px; margin-bottom:8px;">`
+                        : '';
+                    const popup = `
+                        <div>
+                            ${imgHtml}
+                            <div style="font-weight:700; font-size:0.95rem;">${escapeHtml(v.marque)} ${escapeHtml(v.modele)}</div>
+                            <div style="color:#a5b4fc; font-size:0.8rem; margin-bottom:4px;">${escapeHtml(v.immatriculation)} &bull; ${escapeHtml(v.categorieNom)}</div>
+                            <div style="font-size:0.78rem;">Statut : <strong style="color:${color};">${escapeHtml(v.statut)}</strong> &bull; ${v.kilometrage ?? 0} km</div>
+                            <div style="font-size:0.78rem; color:#94a3b8; margin-top:4px;">Affectée à : <strong>${escapeHtml(v.agenceNom)}</strong><br/>Point : ${escapeHtml(v.pointRetraitNom)}</div>
+                        </div>`;
+                    if (showVehicules) {
+                        const marker = L.marker([v.latitude, v.longitude], {
+                            icon: createPin(color, 'bi-car-front-fill', 28)
+                        }).bindPopup(popup).addTo(vehiculeLayer);
+                        markerRegistry.set(key, marker);
+                    }
+                    listVehicules.insertAdjacentHTML('beforeend', `
+                        <div class="map-item" onclick="focusMarker('${key}', ${v.latitude}, ${v.longitude})">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <strong class="small">${escapeHtml(v.marque)} ${escapeHtml(v.modele)}</strong>
+                                <code style="font-size:0.72rem; color:#a5b4fc;">${escapeHtml(v.immatriculation)}</code>
+                            </div>
+                            <div class="small" style="color:var(--text-muted);">${escapeHtml(v.agenceNom)} &bull; <span style="color:${color};">${escapeHtml(v.statut)}</span></div>
+                        </div>`);
+                });
+            }
+        }
+
+        function fitAllMarkers() {
+            const pts = [];
+            (carteData.agences || []).forEach(a => pts.push([a.latitude, a.longitude]));
+            (carteData.pointsRetrait || []).forEach(p => pts.push([p.latitude, p.longitude]));
+            (carteData.vehicules || []).forEach(v => pts.push([v.latitude, v.longitude]));
+            if (pts.length > 0) {
+                map.fitBounds(pts, { padding: [35, 35] });
+            } else {
+                map.setView([36.20, 10.45], 7);
+            }
+        }
+
+        populateCities();
+        renderMap();
+        fitAllMarkers();
+    </script>
+</div>
+</body>
+</html>

@@ -275,6 +275,16 @@ public class AgenceController {
         return agenceService.getStatistiques();
     }
 
+    @GetMapping("/carte")
+    @Operation(
+            summary = "Obtenir le mapping géographique complet (agences, points de retrait et véhicules)",
+            description = "Agrège les agences géolocalisées, leurs points de retrait et les véhicules récupérés depuis vehicule-service (OpenFeign / API Gateway avec fallback résilient) pour affichage sur carte."
+    )
+    @ApiResponse(responseCode = "200", description = "Données géographiques prêtes pour la carte")
+    public CarteReseauResponse getCarteReseau() {
+        return agenceService.getCarteReseau();
+    }
+
     @GetMapping("/{id}/vehicules-disponibles")
     @Operation(
             summary = "Consulter la flotte disponible depuis vehicule-service pour une agence",

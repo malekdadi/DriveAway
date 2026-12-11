@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * Resilience4j fallback for vehicule-service calls.
- * Returns null from getVehiculesDisponibles() so callers can detect degraded mode deterministically.
+ * Returns null from list methods so callers can trigger Gateway fallback or detect degraded mode.
  */
 @Component
 public class VehiculeClientFallbackFactory implements FallbackFactory<VehiculeClient> {
@@ -21,6 +21,12 @@ public class VehiculeClientFallbackFactory implements FallbackFactory<VehiculeCl
     @Override
     public VehiculeClient create(Throwable cause) {
         return new VehiculeClient() {
+            @Override
+            public List<VehiculeDto> getAllVehicules() {
+                log.warn("vehicule-service indisponible via Eureka pour /api/vehicules : {}", cause.toString());
+                return null;
+            }
+
             @Override
             public List<VehiculeDto> getVehiculesDisponibles() {
                 log.warn("vehicule-service indisponible (mode degrade actif) : {}", cause.toString());

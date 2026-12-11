@@ -330,6 +330,17 @@ public class BackofficeController {
         return "redirect:/backoffice/points";
     }
 
+    // ==================== Carte & Mapping ====================
+
+    @GetMapping("/carte")
+    public String carteReseau(Model model) {
+        model.addAttribute("carte", agenceService.getCarteReseau());
+        model.addAttribute("activePage", "carte");
+        model.addAttribute("pageTitle", "Carte & Mapping Réseau - DriveAway");
+        model.addAttribute("contentTemplate", "carte");
+        return "layout";
+    }
+
     // ==================== Outils Metier & Inter-Services ====================
 
     @GetMapping("/outils")

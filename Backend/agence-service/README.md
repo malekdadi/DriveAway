@@ -37,6 +37,7 @@
 | `GET` | `/api/agences/{id}/retour-autorise` | Vérifier l'autorisation de retour (`?autreVille=true/false`) | `200`, `404` |
 | `GET` | `/api/agences/proximite` | Trouver les agences dans un rayon GPS (`latitude`, `longitude`, `rayonKm`) | `200`, `400` |
 | `GET` | `/api/agences/statistiques` | Statistiques agrégées du réseau | `200` |
+| `GET` | `/api/agences/carte` | Mapping géographique unifié (agences, points de retrait et véhicules) | `200` |
 | `GET` | `/api/agences/{id}/vehicules-disponibles` | Consulter les véhicules disponibles depuis `vehicule-service` via OpenFeign + fallback Resilience4j | `200`, `404` |
 
 ### Points de retrait (sous-ressource)
@@ -77,7 +78,7 @@ cd Backend\agence-service
 ```
 
 ### 4. Liens de vérification
-* **Backoffice Admin UI (Thymeleaf)** : `http://localhost:8085/backoffice`
+* **Backoffice Admin UI (Thymeleaf)** : `http://localhost:8085/backoffice` (`Carte & Mapping` : `/backoffice/carte`)
 * **Eureka central** : `http://100.78.116.80:8761`
 * **API via Gateway centrale** : `http://100.78.116.80:8080/api/agences`
 * **Swagger Unifié (Gateway)** : `http://100.78.116.80:8080/swagger-ui.html` (spécification : `/agence-service/v3/api-docs`)
