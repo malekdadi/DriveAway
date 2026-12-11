@@ -10,6 +10,7 @@ public record CarteTrackingResponse(
         LocalDateTime timestamp,
         boolean running,
         int speedMultiplier,
+        boolean demoWhenOffline,
         int intervalMs,
         int totalTracked,
         int activeMovingCount,

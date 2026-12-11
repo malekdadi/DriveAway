@@ -124,6 +124,9 @@
             <button type="button" class="btn btn-outline-warning btn-sm d-none" id="btnStopFollow" onclick="stopFollowCar()">
                 <i class="bi bi-x-circle"></i> Stop Suivi
             </button>
+            <button type="button" class="btn btn-outline-info btn-sm d-none" id="btnOfflineDemo" onclick="toggleOfflineDemo()">
+                <i class="bi bi-car-front"></i> Simuler Flotte OSRM
+            </button>
             <button type="button" class="btn btn-outline-primary btn-sm" onclick="toggleMapTheme()" id="btnTheme">
                 <i class="bi bi-sun"></i> Mode Clair
             </button>
@@ -586,7 +589,14 @@
             listVehicules.innerHTML = '';
 
             if (filteredCars.length === 0) {
-                listVehicules.innerHTML = `<div class="small p-2" style="color:var(--text-muted);">Aucun véhicule à afficher (${latestTrackingData.modeDegrade ? 'vehicule-service hors ligne' : 'aucun résultat'}).</div>`;
+                const offlineBtn = latestTrackingData.modeDegrade && !latestTrackingData.demoWhenOffline
+                    ? `<button type="button" class="btn btn-primary btn-sm w-100 mt-2" onclick="toggleOfflineDemo()"><i class="bi bi-play-circle"></i> Simuler flotte sur rues (OSRM)</button>`
+                    : '';
+                listVehicules.innerHTML = `
+                    <div class="small p-2" style="color:var(--text-muted);">
+                        Aucun véhicule à afficher (${latestTrackingData.modeDegrade ? 'vehicule-service hors ligne' : 'aucun résultat'}).
+                        ${offlineBtn}
+                    </div>`;
                 return;
             }
 
@@ -663,12 +673,24 @@
             const pill = document.getElementById('liveStatusPill');
             const text = document.getElementById('liveStatusText');
             const btn = document.getElementById('btnTrackingToggle');
-            if (data.modeDegrade) {
+            const demoBtn = document.getElementById('btnOfflineDemo');
+            if (demoBtn) {
+                if (data.modeDegrade) {
+                    demoBtn.classList.remove('d-none');
+                    demoBtn.innerHTML = data.demoWhenOffline
+                        ? '<i class="bi bi-stop-circle"></i> Arrêter Démo'
+                        : '<i class="bi bi-car-front"></i> Simuler Flotte OSRM';
+                } else {
+                    demoBtn.classList.add('d-none');
+                }
+            }
+            if (data.modeDegrade && !data.demoWhenOffline) {
                 pill.className = 'badge-status badge-temp';
                 text.textContent = 'Flotte : mode dégradé';
             } else if (data.running) {
                 pill.className = 'badge-status badge-active';
-                text.textContent = `LIVE GPS • ${data.activeMovingCount} en route (${data.speedMultiplier || 2}x)`;
+                const prefix = data.demoWhenOffline ? 'DÉMO OSRM' : 'LIVE GPS';
+                text.textContent = `${prefix} • ${data.activeMovingCount} en route (${data.speedMultiplier || 2}x)`;
             } else {
                 pill.className = 'badge-status badge-temp';
                 text.textContent = 'LIVE GPS • En pause';
@@ -714,6 +736,19 @@
                 syncLiveMarkers();
             } catch (e) {
                 console.warn('Erreur changement vitesse:', e);
+            }
+        }
+
+        async function toggleOfflineDemo() {
+            const next = !(latestTrackingData && latestTrackingData.demoWhenOffline);
+            try {
+                const resp = await fetch(`/api/agences/carte/tracking?demoWhenOffline=${next}`, { method: 'PATCH' });
+                if (!resp.ok) return;
+                latestTrackingData = await resp.json();
+                updateTrackingHeader(latestTrackingData);
+                syncLiveMarkers();
+            } catch (e) {
+                console.warn('Erreur bascule démo hors-ligne:', e);
             }
         }
 

@@ -41,6 +41,7 @@ public class FleetTrackingService {
     private final RestClient osrmClient;
     private final AtomicBoolean running = new AtomicBoolean(true);
     private final AtomicInteger speedMultiplier = new AtomicInteger(2);
+    private final AtomicBoolean demoWhenOffline = new AtomicBoolean(false);
     private final Map<Long, TrackedVehicleState> trackedStates = new ConcurrentHashMap<>();
     private final Map<String, StreetRoute> routeCache = new ConcurrentHashMap<>();
 
@@ -73,6 +74,14 @@ public class FleetTrackingService {
         int movingCount = 0;
 
         List<CarteReseauResponse.VehiculeMarker> fleet = cachedCarte.vehicules();
+        String sourceService = cachedCarte.sourceService();
+        if (!fleet.isEmpty()) {
+            trackedStates.keySet().removeIf(id -> id >= 9000L);
+        } else if (demoWhenOffline.get() && !streetHubs.isEmpty()) {
+            fleet = buildDemoFleet(streetHubs);
+            sourceService = "demo-hors-ligne (vehicule-service injoignable)";
+        }
+
         for (int i = 0; i < fleet.size(); i++) {
             CarteReseauResponse.VehiculeMarker v = fleet.get(i);
             boolean canMove = isMovableStatus(v.statut()) && streetHubs.size() >= 2;
@@ -150,16 +159,23 @@ public class FleetTrackingService {
                 LocalDateTime.now(AgenceService.TUNIS_ZONE),
                 running.get(),
                 speedMultiplier.get(),
+                demoWhenOffline.get(),
                 POLL_INTERVAL_MS,
                 positions.size(),
                 movingCount,
                 cachedCarte.modeDegrade(),
-                cachedCarte.sourceService(),
+                sourceService,
                 positions
         );
     }
 
     public CarteTrackingResponse updateTrackingSettings(Boolean active, Integer newSpeedMultiplier) {
+        return updateTrackingSettings(active, newSpeedMultiplier, null);
+    }
+
+    public CarteTrackingResponse updateTrackingSettings(Boolean active,
+                                                        Integer newSpeedMultiplier,
+                                                        Boolean demoOffline) {
         if (active != null) {
             this.running.set(active);
         }
@@ -167,7 +183,33 @@ public class FleetTrackingService {
             int clamped = Math.max(1, Math.min(10, newSpeedMultiplier));
             this.speedMultiplier.set(clamped);
         }
+        if (demoOffline != null) {
+            this.demoWhenOffline.set(demoOffline);
+        }
         return getLivePositions();
+    }
+
+    private List<CarteReseauResponse.VehiculeMarker> buildDemoFleet(List<StreetHub> hubs) {
+        record DemoSpec(long id, String plate, String marque, String modele, int year, int km, String statut, String cat) {}
+        List<DemoSpec> specs = List.of(
+                new DemoSpec(9001L, "198 TUN 4201", "Renault", "Clio 5", 2024, 18400, "DISPONIBLE", "Citadine"),
+                new DemoSpec(9002L, "215 TUN 8810", "Peugeot", "3008 GT", 2024, 14200, "LOUE", "SUV"),
+                new DemoSpec(9003L, "209 TUN 3340", "Volkswagen", "Golf 8", 2023, 29100, "DISPONIBLE", "Compacte"),
+                new DemoSpec(9004L, "224 TUN 9902", "Mercedes", "Classe E", 2024, 9500, "LOUE", "Berline Premium"),
+                new DemoSpec(9005L, "195 TUN 1120", "BMW", "X5", 2022, 47800, "EN_MAINTENANCE", "SUV Luxe"),
+                new DemoSpec(9006L, "231 TUN 7745", "Range Rover", "Sport", 2025, 5100, "DISPONIBLE", "SUV Luxe")
+        );
+        List<CarteReseauResponse.VehiculeMarker> list = new ArrayList<>(specs.size());
+        for (int i = 0; i < specs.size(); i++) {
+            DemoSpec s = specs.get(i);
+            StreetHub hub = hubs.get(i % hubs.size());
+            list.add(new CarteReseauResponse.VehiculeMarker(
+                    s.id(), s.plate(), s.marque(), s.modele(), s.year(), s.km(),
+                    s.statut(), s.cat(), null, 0L, hub.label(), hub.ville(), hub.label(),
+                    hub.lat(), hub.lon()
+            ));
+        }
+        return list;
     }
 
     private boolean isMovableStatus(String statut) {

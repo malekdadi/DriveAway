@@ -301,14 +301,15 @@ public class AgenceController {
     @PatchMapping("/carte/tracking")
     @Operation(
             summary = "Configurer la simulation GPS temps réel",
-            description = "Permet de démarrer/mettre en pause le déplacement temps réel des véhicules ou d'ajuster le multiplicateur de vitesse (1x, 2x, 5x)."
+            description = "Permet de démarrer/mettre en pause le déplacement temps réel des véhicules, ajuster la vitesse (1x, 2x, 5x) ou activer la flotte démo hors ligne."
     )
     @ApiResponse(responseCode = "200", description = "État mis à jour du tracker temps réel")
     public CarteTrackingResponse setTrackingState(
             @RequestParam(required = false) Boolean running,
-            @RequestParam(required = false) Integer speedMultiplier
+            @RequestParam(required = false) Integer speedMultiplier,
+            @RequestParam(required = false) Boolean demoWhenOffline
     ) {
-        return fleetTrackingService.updateTrackingSettings(running, speedMultiplier);
+        return fleetTrackingService.updateTrackingSettings(running, speedMultiplier, demoWhenOffline);
     }
 
     @GetMapping("/{id}/vehicules-disponibles")

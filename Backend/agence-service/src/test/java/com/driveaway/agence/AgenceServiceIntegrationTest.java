@@ -343,7 +343,14 @@ class AgenceServiceIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.running").value(true))
                 .andExpect(jsonPath("$.speedMultiplier").value(2))
+                .andExpect(jsonPath("$.demoWhenOffline").value(false))
                 .andExpect(jsonPath("$.vehicules").isArray());
+
+        mockMvc.perform(patch("/api/agences/carte/tracking").param("demoWhenOffline", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.demoWhenOffline").value(true))
+                .andExpect(jsonPath("$.modeDegrade").value(true))
+                .andExpect(jsonPath("$.totalTracked").value(6));
 
         mockMvc.perform(patch("/api/agences/carte/tracking").param("speedMultiplier", "5"))
                 .andExpect(status().isOk())
@@ -355,10 +362,12 @@ class AgenceServiceIntegrationTest {
 
         mockMvc.perform(patch("/api/agences/carte/tracking")
                         .param("running", "true")
-                        .param("speedMultiplier", "2"))
+                        .param("speedMultiplier", "2")
+                        .param("demoWhenOffline", "false"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.running").value(true))
-                .andExpect(jsonPath("$.speedMultiplier").value(2));
+                .andExpect(jsonPath("$.speedMultiplier").value(2))
+                .andExpect(jsonPath("$.demoWhenOffline").value(false));
 
         mockMvc.perform(post("/backoffice/agences/save")
                         .param("nom", "Nabeul Plage")
