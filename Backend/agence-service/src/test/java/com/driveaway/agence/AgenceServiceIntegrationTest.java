@@ -20,7 +20,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.cloud.discovery.enabled=false",
         "spring.rabbitmq.listener.simple.auto-startup=false",
         "spring.rabbitmq.listener.direct.auto-startup=false",
-        "app.gateway.fallback-url="
+        "app.gateway.fallback-url=",
+        "app.tracking.osrm-url="
 })
 @AutoConfigureMockMvc
 @Transactional
@@ -341,15 +342,23 @@ class AgenceServiceIntegrationTest {
         mockMvc.perform(get("/api/agences/carte/tracking"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.running").value(true))
+                .andExpect(jsonPath("$.speedMultiplier").value(2))
                 .andExpect(jsonPath("$.vehicules").isArray());
+
+        mockMvc.perform(patch("/api/agences/carte/tracking").param("speedMultiplier", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.speedMultiplier").value(5));
 
         mockMvc.perform(patch("/api/agences/carte/tracking").param("running", "false"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.running").value(false));
 
-        mockMvc.perform(patch("/api/agences/carte/tracking").param("running", "true"))
+        mockMvc.perform(patch("/api/agences/carte/tracking")
+                        .param("running", "true")
+                        .param("speedMultiplier", "2"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.running").value(true));
+                .andExpect(jsonPath("$.running").value(true))
+                .andExpect(jsonPath("$.speedMultiplier").value(2));
 
         mockMvc.perform(post("/backoffice/agences/save")
                         .param("nom", "Nabeul Plage")

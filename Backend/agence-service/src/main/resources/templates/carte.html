@@ -113,11 +113,25 @@
                 <span class="badge-dot"></span>
                 <span id="liveStatusText">LIVE GPS &bull; Connecté</span>
             </span>
+            <select id="speedSelect" class="form-select form-select-sm" style="width:auto;" onchange="changeTrackingSpeed()" title="Vitesse de simulation">
+                <option value="1">Vitesse 1x (Temps réel)</option>
+                <option value="2" selected>Vitesse 2x (Normal)</option>
+                <option value="5">Vitesse 5x (Démo)</option>
+            </select>
             <button type="button" class="btn btn-primary btn-sm" onclick="toggleTracking()" id="btnTrackingToggle">
                 <i class="bi bi-pause-fill"></i> Pause Tracker
             </button>
+            <button type="button" class="btn btn-outline-warning btn-sm d-none" id="btnStopFollow" onclick="stopFollowCar()">
+                <i class="bi bi-x-circle"></i> Stop Suivi
+            </button>
             <button type="button" class="btn btn-outline-primary btn-sm" onclick="toggleMapTheme()" id="btnTheme">
                 <i class="bi bi-sun"></i> Mode Clair
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="zoomRegion('tunis')">
+                <i class="bi bi-geo-alt"></i> Grand Tunis
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="zoomRegion('sahel')">
+                <i class="bi bi-geo-alt"></i> Sahel
             </button>
             <button type="button" class="btn btn-outline-primary btn-sm" onclick="fitAllMarkers()">
                 <i class="bi bi-fullscreen"></i> Centrer Tunisie
@@ -306,6 +320,7 @@
         const liveVehiclesMap = new Map();
         let latestTrackingData = null;
         let trackingActive = true;
+        let followedVehicleId = null;
 
         function populateCities() {
             const sel = document.getElementById('filterVille');
@@ -369,6 +384,7 @@
         }
 
         function focusStaticMarker(key, lat, lon) {
+            stopFollowCar();
             map.flyTo([lat, lon], 14, { duration: 0.7 });
             const marker = staticMarkerRegistry.get(key);
             if (marker) {
@@ -379,8 +395,36 @@
         function focusLiveCar(idVehicule) {
             const entry = liveVehiclesMap.get(idVehicule);
             if (!entry) return;
-            map.flyTo([entry.lat, entry.lon], 13, { duration: 0.6 });
+            map.flyTo([entry.lat, entry.lon], 15, { duration: 0.6 });
             setTimeout(() => entry.marker.openPopup(), 320);
+        }
+
+        function followLiveCar(idVehicule) {
+            const entry = liveVehiclesMap.get(idVehicule);
+            if (!entry) return;
+            followedVehicleId = idVehicule;
+            const stopBtn = document.getElementById('btnStopFollow');
+            if (stopBtn) stopBtn.classList.remove('d-none');
+            map.flyTo([entry.lat, entry.lon], Math.max(map.getZoom(), 15), { duration: 0.5 });
+            setTimeout(() => entry.marker.openPopup(), 260);
+            syncLiveMarkers();
+        }
+
+        function stopFollowCar() {
+            if (followedVehicleId === null) return;
+            followedVehicleId = null;
+            const stopBtn = document.getElementById('btnStopFollow');
+            if (stopBtn) stopBtn.classList.add('d-none');
+            syncLiveMarkers();
+        }
+
+        function zoomRegion(region) {
+            stopFollowCar();
+            if (region === 'tunis') {
+                map.flyTo([36.845, 10.22], 12, { duration: 0.7 });
+            } else if (region === 'sahel') {
+                map.flyTo([35.80, 10.66], 11, { duration: 0.7 });
+            }
         }
 
         function renderStaticLayers() {
@@ -463,6 +507,11 @@
             const stateBadge = v.enMouvement
                 ? `<span style="color:#10b981; font-weight:700;">${v.vitesseKmh} km/h &bull; Cap ${v.capDegres}&deg;</span>`
                 : `<span style="color:#f59e0b; font-weight:700;">À l'arrêt (0 km/h)</span>`;
+            const routingLabel = v.routingMode ? escapeHtml(v.routingMode) : 'Stationnaire';
+            const isFollowed = followedVehicleId === v.idVehicule;
+            const followBtn = isFollowed
+                ? `<button type="button" class="btn btn-warning btn-sm w-100 mt-2" onclick="stopFollowCar()"><i class="bi bi-pause-circle"></i> Arrêter le suivi</button>`
+                : `<button type="button" class="btn btn-primary btn-sm w-100 mt-2" onclick="followLiveCar(${v.idVehicule})"><i class="bi bi-crosshair"></i> Suivre sur rue</button>`;
             return `
                 <div>
                     ${imgHtml}
@@ -471,6 +520,8 @@
                     <div style="font-size:0.78rem;">Statut : <strong style="color:${color};">${escapeHtml(v.statut)}</strong> &bull; ${v.kilometrage ?? 0} km</div>
                     <div style="font-size:0.78rem; margin-top:4px;">Vitesse : ${stateBadge}</div>
                     <div style="font-size:0.78rem; color:#94a3b8; margin-top:3px;">Trajet : <strong>${escapeHtml(v.trajet)}</strong></div>
+                    <div style="font-size:0.74rem; color:#38bdf8; margin-top:3px;">Routage : <strong>${routingLabel}</strong></div>
+                    ${followBtn}
                 </div>`;
         }
 
@@ -490,6 +541,9 @@
                 entry.lat = lat;
                 entry.lon = lon;
                 entry.marker.setLatLng([lat, lon]);
+                if (followedVehicleId === entry.idVehicule) {
+                    map.panTo([lat, lon], { animate: false });
+                }
                 if (t < 1) {
                     entry.animFrame = requestAnimationFrame(step);
                 } else {
@@ -520,6 +574,11 @@
                     vehiculeLayer.removeLayer(entry.marker);
                     trailLayer.removeLayer(entry.polyline);
                     liveVehiclesMap.delete(id);
+                    if (followedVehicleId === id) {
+                        followedVehicleId = null;
+                        const stopBtn = document.getElementById('btnStopFollow');
+                        if (stopBtn) stopBtn.classList.add('d-none');
+                    }
                 }
             }
 
@@ -534,10 +593,12 @@
             filteredCars.forEach(v => {
                 const color = vehiculeColor(v.statut);
                 const speedLabel = v.enMouvement ? `${v.vitesseKmh} km/h` : 'Arrêt';
+                const activeBorder = followedVehicleId === v.idVehicule ? ' style="border-color:#6366f1; background:rgba(99,102,241,0.14);"' : '';
+                const followTag = followedVehicleId === v.idVehicule ? ' <span class="badge bg-primary" style="font-size:0.65rem;">Suivi</span>' : '';
                 listVehicules.insertAdjacentHTML('beforeend', `
-                    <div class="map-item" onclick="focusLiveCar(${v.idVehicule})">
+                    <div class="map-item"${activeBorder} onclick="followLiveCar(${v.idVehicule})">
                         <div class="d-flex justify-content-between align-items-center">
-                            <strong class="small">${escapeHtml(v.marque)} ${escapeHtml(v.modele)}</strong>
+                            <strong class="small">${escapeHtml(v.marque)} ${escapeHtml(v.modele)}${followTag}</strong>
                             <code style="font-size:0.72rem; color:#a5b4fc;">${escapeHtml(v.immatriculation)}</code>
                         </div>
                         <div class="d-flex justify-content-between align-items-center small mt-1">
@@ -564,6 +625,7 @@
                     if (showTrails) polyline.addTo(trailLayer);
 
                     liveVehiclesMap.set(v.idVehicule, {
+                        idVehicule: v.idVehicule,
                         marker: marker,
                         polyline: polyline,
                         lat: v.latitude,
@@ -574,7 +636,7 @@
                 } else {
                     entry.marker.setIcon(createCarTrackerIcon(v));
                     entry.marker.setPopupContent(buildCarPopup(v));
-                    animateMarker(entry, v.latitude, v.longitude, 1300);
+                    animateMarker(entry, v.latitude, v.longitude, 950);
                     entry.polyline.setLatLngs(trailCoords);
                     if (showTrails && !trailLayer.hasLayer(entry.polyline)) {
                         entry.polyline.addTo(trailLayer);
@@ -593,6 +655,11 @@
             document.getElementById('lastTickLabel').textContent =
                 `Télémétrie GPS (${data.sourceService}) • ${data.timestamp ? data.timestamp.replace('T', ' ').slice(0, 19) : 'Live'}`;
 
+            const speedSel = document.getElementById('speedSelect');
+            if (speedSel && data.speedMultiplier) {
+                speedSel.value = String(data.speedMultiplier);
+            }
+
             const pill = document.getElementById('liveStatusPill');
             const text = document.getElementById('liveStatusText');
             const btn = document.getElementById('btnTrackingToggle');
@@ -601,7 +668,7 @@
                 text.textContent = 'Flotte : mode dégradé';
             } else if (data.running) {
                 pill.className = 'badge-status badge-active';
-                text.textContent = `LIVE GPS • ${data.activeMovingCount} en route`;
+                text.textContent = `LIVE GPS • ${data.activeMovingCount} en route (${data.speedMultiplier || 2}x)`;
             } else {
                 pill.className = 'badge-status badge-temp';
                 text.textContent = 'LIVE GPS • En pause';
@@ -636,7 +703,22 @@
             }
         }
 
+        async function changeTrackingSpeed() {
+            const sel = document.getElementById('speedSelect');
+            if (!sel) return;
+            try {
+                const resp = await fetch(`/api/agences/carte/tracking?speedMultiplier=${sel.value}`, { method: 'PATCH' });
+                if (!resp.ok) return;
+                latestTrackingData = await resp.json();
+                updateTrackingHeader(latestTrackingData);
+                syncLiveMarkers();
+            } catch (e) {
+                console.warn('Erreur changement vitesse:', e);
+            }
+        }
+
         function fitAllMarkers() {
+            stopFollowCar();
             const pts = [];
             (carteData.agences || []).forEach(a => pts.push([a.latitude, a.longitude]));
             (carteData.pointsRetrait || []).forEach(p => pts.push([p.latitude, p.longitude]));
@@ -654,7 +736,7 @@
         renderStaticLayers();
         pollTracking().then(() => {
             fitAllMarkers();
-            setInterval(pollTracking, 1500);
+            setInterval(pollTracking, 1000);
         });
     </script>
 </div>

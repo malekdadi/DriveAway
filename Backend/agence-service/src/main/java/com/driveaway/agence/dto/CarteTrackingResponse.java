@@ -9,6 +9,7 @@ import java.util.List;
 public record CarteTrackingResponse(
         LocalDateTime timestamp,
         boolean running,
+        int speedMultiplier,
         int intervalMs,
         int totalTracked,
         int activeMovingCount,
@@ -35,6 +36,7 @@ public record CarteTrackingResponse(
             String agenceDepartNom,
             String agenceArriveeNom,
             String agenceVille,
+            String routingMode,
             List<double[]> trail
     ) {
     }

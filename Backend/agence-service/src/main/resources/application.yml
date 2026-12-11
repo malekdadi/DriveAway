@@ -75,6 +75,8 @@ app:
     enabled: ${APP_CORS_ENABLED:false}
   gateway:
     fallback-url: ${API_GATEWAY_URL:http://100.78.116.80:8080}
+  tracking:
+    osrm-url: ${OSRM_URL:https://router.project-osrm.org/route/v1/driving}
 
 # --- Resilience4j : delai adapte aux appels inter-PC via Tailscale ---
 resilience4j:
