@@ -38,6 +38,8 @@
 | `GET` | `/api/agences/proximite` | Trouver les agences dans un rayon GPS (`latitude`, `longitude`, `rayonKm`) | `200`, `400` |
 | `GET` | `/api/agences/statistiques` | Statistiques agrégées du réseau | `200` |
 | `GET` | `/api/agences/carte` | Mapping géographique unifié (agences, points de retrait et véhicules) | `200` |
+| `GET` | `/api/agences/carte/tracking` | Flux temps réel GPS des véhicules (vitesse, cap, trajet, trace) | `200` |
+| `PATCH` | `/api/agences/carte/tracking` | Démarrer ou mettre en pause le suivi GPS temps réel (`?running=true/false`) | `200` |
 | `GET` | `/api/agences/{id}/vehicules-disponibles` | Consulter les véhicules disponibles depuis `vehicule-service` via OpenFeign + fallback Resilience4j | `200`, `404` |
 
 ### Points de retrait (sous-ressource)

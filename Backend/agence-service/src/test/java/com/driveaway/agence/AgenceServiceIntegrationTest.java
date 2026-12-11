@@ -338,6 +338,19 @@ class AgenceServiceIntegrationTest {
                 .andExpect(jsonPath("$.pointsRetrait", hasSize(18)))
                 .andExpect(jsonPath("$.modeDegrade").value(true));
 
+        mockMvc.perform(get("/api/agences/carte/tracking"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.running").value(true))
+                .andExpect(jsonPath("$.vehicules").isArray());
+
+        mockMvc.perform(patch("/api/agences/carte/tracking").param("running", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.running").value(false));
+
+        mockMvc.perform(patch("/api/agences/carte/tracking").param("running", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.running").value(true));
+
         mockMvc.perform(post("/backoffice/agences/save")
                         .param("nom", "Nabeul Plage")
                         .param("ville", "Nabeul")

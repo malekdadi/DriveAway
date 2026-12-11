@@ -4,6 +4,7 @@ import com.driveaway.agence.dto.*;
 import com.driveaway.agence.model.StatutAgence;
 import com.driveaway.agence.model.TypePointRetrait;
 import com.driveaway.agence.service.AgenceService;
+import com.driveaway.agence.service.FleetTrackingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -29,9 +30,11 @@ import java.util.List;
 public class AgenceController {
 
     private final AgenceService agenceService;
+    private final FleetTrackingService fleetTrackingService;
 
-    public AgenceController(AgenceService agenceService) {
+    public AgenceController(AgenceService agenceService, FleetTrackingService fleetTrackingService) {
         this.agenceService = agenceService;
+        this.fleetTrackingService = fleetTrackingService;
     }
 
     // ==================== CRUD & Recherche / Tri / Pagination ====================
@@ -283,6 +286,26 @@ public class AgenceController {
     @ApiResponse(responseCode = "200", description = "Données géographiques prêtes pour la carte")
     public CarteReseauResponse getCarteReseau() {
         return agenceService.getCarteReseau();
+    }
+
+    @GetMapping("/carte/tracking")
+    @Operation(
+            summary = "Flux temps réel des positions GPS de la flotte",
+            description = "Retourne la position GPS instantanée, la vitesse (km/h), le cap (degrés), le trajet en cours et la trace récente de chaque véhicule."
+    )
+    @ApiResponse(responseCode = "200", description = "Positions GPS temps réel de la flotte")
+    public CarteTrackingResponse getLiveTracking() {
+        return fleetTrackingService.getLivePositions();
+    }
+
+    @PatchMapping("/carte/tracking")
+    @Operation(
+            summary = "Activer ou mettre en pause la simulation GPS temps réel",
+            description = "Permet de démarrer ou mettre en pause le déplacement temps réel des véhicules sur la carte."
+    )
+    @ApiResponse(responseCode = "200", description = "État mis à jour du tracker temps réel")
+    public CarteTrackingResponse setTrackingState(@RequestParam boolean running) {
+        return fleetTrackingService.setTrackingRunning(running);
     }
 
     @GetMapping("/{id}/vehicules-disponibles")
