@@ -13,6 +13,9 @@
             background: #0d121f;
             z-index: 1;
         }
+        #driveawayMap.map-dark .leaflet-tile-pane {
+            filter: invert(95%) hue-rotate(180deg) brightness(95%) contrast(90%);
+        }
         .leaflet-popup-content-wrapper, .leaflet-popup-tip {
             background: #131826;
             color: #f1f5f9;
@@ -61,6 +64,9 @@
                 <span class="badge-dot"></span>
                 <span th:text="${carte.modeDegrade() ? 'Flotte : mode dégradé (hors ligne)' : 'Flotte connectée (' + carte.sourceService() + ')'}"></span>
             </span>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="toggleMapTheme()" id="btnTheme">
+                <i class="bi bi-sun"></i> Mode Clair
+            </button>
             <button type="button" class="btn btn-outline-primary btn-sm" onclick="fitAllMarkers()">
                 <i class="bi bi-fullscreen"></i> Centrer Tunisie
             </button>
@@ -148,7 +154,7 @@
     <!-- Carte + Liste synchronisée -->
     <div class="row g-3">
         <div class="col-lg-8">
-            <div id="driveawayMap"></div>
+            <div id="driveawayMap" class="map-dark"></div>
         </div>
         <div class="col-lg-4">
             <div class="stat-card p-3 h-100">
@@ -184,10 +190,39 @@
         const carteData = /*[[${carte}]]*/ { agences: [], pointsRetrait: [], vehicules: [] };
 
         const map = L.map('driveawayMap').setView([36.20, 10.45], 7);
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-            attribution: '&copy; OpenStreetMap &copy; CARTO',
+        const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors',
             maxZoom: 19
         }).addTo(map);
+        const esriStreetLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri',
+            maxZoom: 19
+        });
+        const esriSatelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri',
+            maxZoom: 19
+        });
+        L.control.layers({
+            'OpenStreetMap': osmLayer,
+            'Esri Plan': esriStreetLayer,
+            'Esri Satellite': esriSatelliteLayer
+        }).addTo(map);
+
+        map.on('baselayerchange', function (e) {
+            const el = document.getElementById('driveawayMap');
+            if (e.name === 'Esri Satellite') {
+                el.classList.remove('map-dark');
+            }
+        });
+
+        function toggleMapTheme() {
+            const el = document.getElementById('driveawayMap');
+            const btn = document.getElementById('btnTheme');
+            const isDark = el.classList.toggle('map-dark');
+            btn.innerHTML = isDark
+                ? '<i class="bi bi-sun"></i> Mode Clair'
+                : '<i class="bi bi-moon-stars"></i> Mode Sombre';
+        }
 
         const agenceLayer = L.layerGroup().addTo(map);
         const pointLayer = L.layerGroup().addTo(map);
