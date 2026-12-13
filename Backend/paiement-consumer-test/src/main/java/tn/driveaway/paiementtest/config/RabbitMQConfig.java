@@ -1,4 +1,4 @@
-package tn.driveaway.paiementtest;
+package tn.driveaway.paiementtest.config;
 
 import org.springframework.amqp.core.Queue;
 import org.springframework.context.annotation.Bean;

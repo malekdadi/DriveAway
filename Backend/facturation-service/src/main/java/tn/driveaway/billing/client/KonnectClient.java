@@ -1,4 +1,4 @@
-package tn.driveaway.billing;
+package tn.driveaway.billing.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
@@ -15,11 +15,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
+import tn.driveaway.billing.model.Invoice;
 
 @Component
-class KonnectClient {
-    record Session(String reference, String url) {}
-    record Details(boolean completed, boolean expired, String token, long amount, long reached,
+public class KonnectClient {
+    public record Session(String reference, String url) {}
+    public record Details(boolean completed, boolean expired, String token, long amount, long reached,
                    boolean successfulTransaction, String link) {}
 
     private final RestClient api;
@@ -38,7 +39,7 @@ class KonnectClient {
         this.webhook = webhook;
     }
 
-    Session start(BillingService.Invoice invoice, BigDecimal amount) {
+    public Session start(Invoice invoice, BigDecimal amount) {
         configured();
         try {
             JsonNode result = api.post().uri("/payments/init-payment").body(Map.of(
@@ -55,7 +56,7 @@ class KonnectClient {
         }
     }
 
-    Details details(String reference) {
+    public Details details(String reference) {
         configured();
         try {
             JsonNode result = api.get().uri("/payments/{reference}", reference).retrieve().body(JsonNode.class);
@@ -72,7 +73,7 @@ class KonnectClient {
         }
     }
 
-    String checkoutUrl(String url) {
+    public String checkoutUrl(String url) {
         try {
             URI uri = URI.create(url);
             String host = uri.getHost();
@@ -86,11 +87,11 @@ class KonnectClient {
         throw unavailable();
     }
 
-    static long millimes(BigDecimal amount) {
+    public static long millimes(BigDecimal amount) {
         return amount.movePointRight(3).longValueExact();
     }
 
-    boolean isConfigured() {
+    public boolean isConfigured() {
         return !key.isBlank() && !wallet.isBlank() && webhook.startsWith("https://");
     }
 

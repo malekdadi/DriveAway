@@ -2,7 +2,7 @@ package tn.driveaway.paiementtest.consumer;
 
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Service;
-import tn.driveaway.paiementtest.RabbitMQConfig;
+import tn.driveaway.paiementtest.config.RabbitMQConfig;
 
 @Service
 public class PaiementConsumer {

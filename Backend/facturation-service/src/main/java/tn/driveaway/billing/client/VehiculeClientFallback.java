@@ -1,4 +1,4 @@
-package tn.driveaway.billing;
+package tn.driveaway.billing.client;
 
 import java.util.List;
 import java.util.Optional;

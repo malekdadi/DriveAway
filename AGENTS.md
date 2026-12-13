@@ -7,9 +7,11 @@ Faire les modifications de facturation dans ce projet autonome, sauf demande exp
 
 ## Carte du code
 
-- `Backend/facturation-service` (8083) contient `BillingController` pour les routes REST et
-  `BillingService` pour le CRUD des factures, les paiements et les cautions avec JDBC.
-  `InvoiceDocuments` gere les PDF et l'envoi par e-mail. `KonnectClient` gere Konnect.
+- `Backend/facturation-service` (8083) repartit le code de facturation sous
+  `tn.driveaway.billing`. `controller` contient les routes REST, `service` les
+  regles metier et les documents, `repository` les requetes JDBC et `model`
+  les donnees. `client` contient les integrations Konnect et Vehicules.
+  Le tableau de bord est servi depuis `src/main/resources/static`.
 - Le Gateway (8080) et Eureka (8761) sont geres par l'equipe. Par defaut,
   le service s'enregistre dans Eureka chez Achref sous `FACTURATION-SERVICE`.
 - `Backend/paiement-consumer-test` ecoute `paiementQueue` pour les essais RabbitMQ.

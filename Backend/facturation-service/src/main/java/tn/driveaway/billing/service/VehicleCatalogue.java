@@ -1,15 +1,15 @@
-package tn.driveaway.billing;
+package tn.driveaway.billing.service;
 
 import java.util.List;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
+import tn.driveaway.billing.client.VehiculeClient;
+import tn.driveaway.billing.model.Vehicle;
 
 @Component
-class VehicleCatalogue {
-    record Vehicle(String id, String modele, Integer prix, String image, String immatriculation) {}
-
+public class VehicleCatalogue {
     private static final List<Vehicle> VEHICLES = List.of(
         new Vehicle("clio", "Renault Clio", 145, "clio", null),
         new Vehicle("3008", "Peugeot 3008", 285, "3008", null),
@@ -25,11 +25,11 @@ class VehicleCatalogue {
         this.client = client;
     }
 
-    List<Vehicle> localVehicles() {
+    public List<Vehicle> localVehicles() {
         return VEHICLES;
     }
 
-    List<Vehicle> vehicles() {
+    public List<Vehicle> vehicles() {
         return client.list().map(remote -> remote.stream()
             .filter(vehicle -> vehicle != null && vehicle.idVehicule() > 0
                 && vehicle.marque() != null && !vehicle.marque().isBlank()

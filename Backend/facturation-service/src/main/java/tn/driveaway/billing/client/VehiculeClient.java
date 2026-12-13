@@ -1,4 +1,4 @@
-package tn.driveaway.billing;
+package tn.driveaway.billing.client;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.List;

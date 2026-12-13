@@ -23,16 +23,16 @@ Paiement confirmé dans MySQL
   Les variables `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER` et
   `RABBITMQ_PASS` restent utilisables. Par défaut,
   RabbitMQ est joint sur `localhost:5672` avec `guest` / `guest`.
-- [BillingService](Backend/facturation-service/src/main/java/tn/driveaway/billing/BillingService.java)
+- [BillingService](Backend/facturation-service/src/main/java/tn/driveaway/billing/service/BillingService.java)
   enregistre un callback `afterCommit` pour les espèces et les confirmations
   Konnect. Le rejeu d’une référence en espèces réutilise le paiement existant.
   Une caution rattachée à une facture relève du flux de cautions.
-- [PaiementProducer](Backend/facturation-service/src/main/java/tn/driveaway/billing/producer/PaiementProducer.java)
+- [PaiementProducer](Backend/facturation-service/src/main/java/tn/driveaway/billing/messaging/PaiementProducer.java)
   envoie le message `String` et journalise la confirmation du courtier ou
   l’échec d’acheminement. L’atelier journalise les échecs de publication
   après validation du paiement. Il ne dispose pas d’une reprise persistante.
 - Le module `paiement-consumer-test` contient son application Spring Boot,
-  `RabbitMQConfig` et `consumer/PaiementConsumer`. La configuration déclare
+  `config/RabbitMQConfig` et `consumer/PaiementConsumer`. La configuration déclare
   `new Queue(PAIEMENT_QUEUE, true)` et le service écoute cette file avec
   `@RabbitListener`. Le module fonctionne sans port HTTP.
 

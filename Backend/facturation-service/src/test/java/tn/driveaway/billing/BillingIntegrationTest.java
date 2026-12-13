@@ -1,26 +1,33 @@
 package tn.driveaway.billing;
 
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import tn.driveaway.billing.messaging.PaiementProducer;
 
 @SpringBootTest(properties = {
     "eureka.client.enabled=false",
@@ -37,6 +44,12 @@ class BillingIntegrationTest {
     @Autowired
     private MockMvc mvc;
 
+    @Autowired
+    private ObjectMapper json;
+
+    @MockBean
+    private PaiementProducer notifications;
+
     @DynamicPropertySource
     static void discovery(DynamicPropertyRegistry properties) {
         properties.add("spring.cloud.discovery.client.simple.instances.vehicule-service[0].uri",
@@ -46,6 +59,48 @@ class BillingIntegrationTest {
     @AfterAll
     static void stopVehicleServer() {
         VEHICLE_SERVER.stop(0);
+    }
+
+    @Test
+    void settlesInvoiceWithDepositAndCashWithoutDuplicatingPayment() throws Exception {
+        byte[] deposit = mvc.perform(post("/api/cautions")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"vehicule":"clio","montant":40}
+                    """))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsByteArray();
+        long depositId = json.readTree(deposit).path("id").asLong();
+
+        byte[] created = mvc.perform(post("/api/factures")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"email":"mvc@example.invalid","vehicule":"clio","jours":1,"cautionId":%d}
+                    """.formatted(depositId)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.caution").value(40))
+            .andExpect(jsonPath("$.solde").value(105))
+            .andReturn().getResponse().getContentAsByteArray();
+        var invoice = json.readTree(created);
+        long id = invoice.path("id").asLong();
+        String reference = UUID.randomUUID().toString();
+        String payment = """
+            {"montant":105,"reference":"%s"}
+            """.formatted(reference);
+        String url = "/api/factures/" + id;
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post(url + "/paiements/especes").contentType(MediaType.APPLICATION_JSON).content(payment))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.solde").value(0))
+                .andExpect(jsonPath("$.operations").value(2))
+                .andExpect(jsonPath("$.emailStatut").value("A_ENVOYER"));
+        }
+        verify(notifications).envoyerNotification("Nouveau paiement effectué pour la facture N° " + invoice.path("numero").asText());
+        mvc.perform(get("/api/cautions/" + depositId))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.factureId").value(id));
+        mvc.perform(get(url + "/pdf"))
+            .andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_PDF));
+        mvc.perform(delete(url)).andExpect(status().isConflict());
     }
 
     @Test

@@ -1,4 +1,4 @@
-package tn.driveaway.billing;
+package tn.driveaway.billing.service;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -18,9 +18,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import jakarta.mail.MessagingException;
+import tn.driveaway.billing.model.Invoice;
 
 @Service
-class InvoiceDocuments {
+public class InvoiceDocuments {
     private final BillingService billing;
     private final JavaMailSender mail;
     private final String sender;
@@ -34,7 +35,7 @@ class InvoiceDocuments {
         this.transactions = new TransactionTemplate(manager);
     }
 
-    byte[] pdf(BillingService.Invoice invoice) throws IOException {
+    public byte[] pdf(Invoice invoice) throws IOException {
         try (var doc = new PDDocument(); var output = new ByteArrayOutputStream()) {
             var page = new PDPage(PDRectangle.A4);
             doc.addPage(page);
@@ -72,16 +73,20 @@ class InvoiceDocuments {
         }
     }
 
+    public boolean hasSender() {
+        return !sender.isBlank();
+    }
+
     @Scheduled(initialDelayString = "${driveaway.mail.delay:5000}", fixedDelayString = "${driveaway.mail.delay:5000}")
     void sendPaidInvoices() {
-        if (sender.isBlank()) return;
+        if (!hasSender()) return;
         for (long id : billing.queuedEmails()) {
             transactions.executeWithoutResult(status -> sendIfQueued(id));
         }
     }
 
     private void sendIfQueued(long id) {
-        BillingService.Invoice invoice = billing.lock(id);
+        Invoice invoice = billing.lock(id);
         if (invoice.solde().signum() != 0 || !"A_ENVOYER".equals(invoice.emailStatut())) return;
         try {
             var message = new MimeMessageHelper(mail.createMimeMessage(), true, "UTF-8");
