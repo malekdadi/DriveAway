@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -20,15 +21,16 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Optional Keycloak OAuth2 Resource Server protection for facturation-service.
- * Defaults to disabled standalone so local test-facturation.html works directly on :8083;
- * set SECURITY_ENABLED=true when enforcing defense-in-depth JWT validation alongside API Gateway.
+ * Defense-in-depth Keycloak OAuth2 Resource Server protection for facturation-service.
+ * Matches API Gateway RBAC rules (ADMIN for stats/deletes; CLIENT/ADMIN for invoices/payments);
+ * set SECURITY_ENABLED=false when running unauthenticated local test-facturation.html demos.
  */
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
-    @Value("${app.security.enabled:false}")
+    @Value("${app.security.enabled:true}")
     private boolean securityEnabled;
 
     @Bean

@@ -1,6 +1,7 @@
 package tn.driveaway.billing;
 
 import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -24,6 +25,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -63,7 +65,11 @@ class BillingIntegrationTest {
 
     @Test
     void settlesInvoiceWithDepositAndCashWithoutDuplicatingPayment() throws Exception {
+        var clientJwt = jwt().authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
+        var adminJwt = jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+
         byte[] deposit = mvc.perform(post("/api/cautions")
+                .with(clientJwt)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"vehicule":"clio","montant":40}
@@ -72,6 +78,7 @@ class BillingIntegrationTest {
         long depositId = json.readTree(deposit).path("id").asLong();
 
         byte[] created = mvc.perform(post("/api/factures")
+                .with(clientJwt)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"email":"mvc@example.invalid","vehicule":"clio","jours":1,"cautionId":%d}
@@ -89,18 +96,18 @@ class BillingIntegrationTest {
         String url = "/api/factures/" + id;
 
         for (int attempt = 0; attempt < 2; attempt++) {
-            mvc.perform(post(url + "/paiements/especes").contentType(MediaType.APPLICATION_JSON).content(payment))
+            mvc.perform(post(url + "/paiements/especes").with(clientJwt).contentType(MediaType.APPLICATION_JSON).content(payment))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.solde").value(0))
                 .andExpect(jsonPath("$.operations").value(2))
                 .andExpect(jsonPath("$.emailStatut").value("A_ENVOYER"));
         }
         verify(notifications).envoyerNotification("Nouveau paiement effectué pour la facture N° " + invoice.path("numero").asText());
-        mvc.perform(get("/api/cautions/" + depositId))
+        mvc.perform(get("/api/cautions/" + depositId).with(clientJwt))
             .andExpect(status().isOk()).andExpect(jsonPath("$.factureId").value(id));
-        mvc.perform(get(url + "/pdf"))
+        mvc.perform(get(url + "/pdf").with(clientJwt))
             .andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_PDF));
-        mvc.perform(delete(url)).andExpect(status().isConflict());
+        mvc.perform(delete(url).with(adminJwt)).andExpect(status().isConflict());
     }
 
     @Test
@@ -122,6 +129,8 @@ class BillingIntegrationTest {
 
     @Test
     void billsRemoteVehiclesUsingConfiguredRates() throws Exception {
+        var clientJwt = jwt().authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
+
         mvc.perform(get(CATALOGUE_PATH))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].id").value("vehicule-3008"))
@@ -129,7 +138,7 @@ class BillingIntegrationTest {
             .andExpect(jsonPath("$[1].id").value("vehicule-42"))
             .andExpect(jsonPath("$[1].prix").doesNotExist());
 
-        mvc.perform(post("/api/factures").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/factures").with(clientJwt).contentType(MediaType.APPLICATION_JSON)
             .content("""
                 {"email":"test@example.invalid","vehicule":"vehicule-3008","jours":2}
                 """))
@@ -137,11 +146,24 @@ class BillingIntegrationTest {
             .andExpect(jsonPath("$.modele").value("Renault Clio"))
             .andExpect(jsonPath("$.total").value(290));
 
-        mvc.perform(post("/api/factures").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/factures").with(clientJwt).contentType(MediaType.APPLICATION_JSON)
             .content("""
                 {"email":"test@example.invalid","vehicule":"vehicule-42","jours":2}
                 """))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void enforcesKeycloakAdminAndClientRoles() throws Exception {
+        var clientJwt = jwt().authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
+        var adminJwt = jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+
+        mvc.perform(get(CATALOGUE_PATH)).andExpect(status().isOk());
+        mvc.perform(get("/api/factures")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/factures").with(clientJwt)).andExpect(status().isOk());
+        mvc.perform(get("/api/factures/stats").with(clientJwt)).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/factures/999999").with(clientJwt)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/factures/stats").with(adminJwt)).andExpect(status().isOk());
     }
 
     @Test
