@@ -1,9 +1,15 @@
 server:
   port: ${PORT:8083}
+  forward-headers-strategy: framework
 
 spring:
   application:
     name: facturation-service
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8089/realms/driveaway/protocol/openid-connect/certs}
   cloud:
     inetutils:
       ignored-interfaces: ['VMnet.*', 'VMware.*', 'vEthernet.*']
@@ -27,6 +33,10 @@ spring:
     template:
       mandatory: true
 
+app:
+  security:
+    enabled: ${SECURITY_ENABLED:false}
+
 resilience4j:
   timelimiter:
     configs:
@@ -37,15 +47,14 @@ eureka:
   client:
     enabled: ${EUREKA_CLIENT_ENABLED:true}
     service-url:
-      defaultZone: ${EUREKA_SERVER_URL:http://100.78.116.80:8761/eureka/}
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
     register-with-eureka: ${EUREKA_CLIENT_REGISTER_WITH_EUREKA:true}
     fetch-registry: ${EUREKA_CLIENT_FETCH_REGISTRY:true}
     healthcheck:
       enabled: true
   instance:
     prefer-ip-address: true
-    ip-address: ${EUREKA_INSTANCE_IP:100.92.208.91}
-    instance-id: ${spring.application.name}:${eureka.instance.ip-address}:${server.port}
+    instance-id: ${spring.application.name}:${spring.cloud.client.ip-address}:${server.port}
     status-page-url-path: /test-facturation.html
     health-check-url-path: /actuator/health
 
@@ -53,7 +62,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,loggers
   endpoint:
     health:
       show-details: always
@@ -71,4 +80,4 @@ info:
     name: ${spring.application.name}
     version: 1.0.0
     description: Paiements et facturation DriveAway
-    developer: ${SERVICE_DEVELOPER:Equipe facturation}
+    developer: ${SERVICE_DEVELOPER:Malek - Equipe facturation}

@@ -1,0 +1,24 @@
+package tn.driveaway.billing.config;
+
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.servers.Server;
+import java.util.List;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+public class OpenApiConfig {
+
+    @Bean
+    public OpenAPI facturationOpenAPI() {
+        return new OpenAPI()
+            .info(new Info()
+                .title("DriveAway — Microservice Facturation & Paiements")
+                .description("API REST de gestion des factures, cautions, paiements espèces/Konnect et génération PDF.")
+                .version("1.0.0"))
+            .servers(List.of(
+                new Server().url("/").description("Serveur courant (API Gateway ou Direct)")
+            ));
+    }
+}

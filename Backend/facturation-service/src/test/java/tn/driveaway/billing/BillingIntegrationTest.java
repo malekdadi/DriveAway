@@ -107,7 +107,13 @@ class BillingIntegrationTest {
     void exposesOpenApiAndSwaggerUi() throws Exception {
         mvc.perform(get("/v3/api-docs"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.paths['/api/factures/vehicules'].get").exists());
+            .andExpect(jsonPath("$.servers[0].url").value("/"))
+            .andExpect(jsonPath("$.paths['/api/factures/vehicules'].get").exists())
+            .andExpect(jsonPath("$.paths['/api/factures/vehicules/local'].get").exists())
+            .andExpect(jsonPath("$.paths['/api/vehicules']").doesNotExist());
+        mvc.perform(get("/api/factures/vehicules/local"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(7));
         mvc.perform(get("/swagger-ui.html"))
             .andExpect(status().isFound())
             .andExpect(redirectedUrl("/swagger-ui/index.html"));

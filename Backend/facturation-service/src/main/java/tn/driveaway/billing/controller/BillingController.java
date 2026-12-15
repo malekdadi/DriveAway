@@ -38,7 +38,7 @@ class BillingController {
     @GetMapping("/paiements/disponibilite")
     PaymentAvailability paymentAvailability() { return new PaymentAvailability(konnect.isConfigured(), documents.hasSender()); }
 
-    @GetMapping("/vehicules")
+    @GetMapping("/factures/vehicules/local")
     List<Vehicle> legacyVehicles() { return catalogue.localVehicles(); }
 
     @GetMapping("/factures/vehicules")
