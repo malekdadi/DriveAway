@@ -4,7 +4,7 @@
 > Tous les tests passent par le **PC central d'Achref (`100.78.116.80`)** :  
 > - **Eureka :** `http://100.78.116.80:8761` (`EUREKA_SERVER_URL=http://100.78.116.80:8761/eureka/`)  
 > - **API Gateway :** `http://100.78.116.80:8080`  
-> - **Keycloak :** `http://100.78.116.80:8089` (realm `driveaway`, `client`/`client123`, `admin`/`admin123`)  
+> - **Keycloak :** `http://100.78.116.80:8089` (realm `driveaway`, `client`/`client123`, `admin`/`admin123` — écoutant sur `0.0.0.0:8089` pour Tailscale ; console Admin navigateur sur `http://localhost:8089`)  
 > - **Swagger Unifié :** `http://100.78.116.80:8080/swagger-ui.html`  
 
 ---

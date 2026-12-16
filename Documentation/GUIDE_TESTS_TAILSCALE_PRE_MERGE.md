@@ -19,7 +19,7 @@
    ```powershell
    & "c:\Users\achre\Downloads\projet web distrubué\DriveAway\Documentation\keycloak\Run-Keycloak.cmd"
    ```
-   *(Keycloak sert uniquement à la sécurité JWT/RBAC `ADMIN` & `CLIENT` — auto-inscription et reset-password désactivés pour ne pas toucher au métier de Wissal).*
+   *(Lance Keycloak avec `--http-host=0.0.0.0 --hostname-strict=false` pour qu'il écoute sur Tailscale `100.78.116.80:8089` en plus de `localhost:8089`. Keycloak sert uniquement à la sécurité JWT/RBAC `ADMIN` & `CLIENT` — auto-inscription et reset-password désactivés pour ne pas toucher au métier de Wissal. Pour ouvrir la console Admin dans votre navigateur sur le PC d'Achref, utilisez `http://localhost:8089`; les coéquipiers appellent `http://100.78.116.80:8089/realms/driveaway/...` pour les tokens et la vérification JWT).*
 2. **Notification Common Service (`:8088`, Python Flask + MongoDB/mongomock + RabbitMQ consumer) :**
    ```powershell
    & "c:\Users\achre\Downloads\projet web distrubué\DriveAway\Backend\notification-service\Run-Notification.cmd"
