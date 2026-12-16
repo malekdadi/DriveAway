@@ -1,5 +1,6 @@
 package com.driveaway.reservation.dto;
 
+import com.driveaway.reservation.model.MotifAnnulation;
 import com.driveaway.reservation.model.Reservation;
 import com.driveaway.reservation.model.StatutReservation;
 
@@ -18,14 +19,22 @@ public record ReservationResponse(
         LocalDate dateFin,
         BigDecimal prixJournalier,
         BigDecimal montantEstime,
+        BigDecimal fraisAllerSimple,
+        /** Total des options, déjà inclus dans montantEstime (null = aucune option). */
+        BigDecimal montantOptions,
         BigDecimal fraisAnnulation,
-        StatutReservation statut
+        MotifAnnulation motifAnnulation,
+        StatutReservation statut,
+        /** Véhicule réservé à l'origine si la réservation a été surclassée / réaffectée, sinon null. */
+        Long vehiculeIdInitial,
+        LocalDateTime dateSurclassement
 ) {
     public static ReservationResponse from(Reservation r) {
         return new ReservationResponse(
                 r.getIdReservation(), r.getClientId(), r.getVehiculeId(),
                 r.getAgenceRetraitId(), r.getAgenceRetourId(), r.getDateReservation(),
                 r.getDateDebut(), r.getDateFin(), r.getPrixJournalier(),
-                r.getMontantEstime(), r.getFraisAnnulation(), r.getStatut());
+                r.getMontantEstime(), r.getFraisAllerSimple(), r.getMontantOptions(), r.getFraisAnnulation(), r.getMotifAnnulation(), r.getStatut(),
+                r.getVehiculeIdInitial(), r.getDateSurclassement());
     }
 }

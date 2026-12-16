@@ -7,6 +7,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.cloud.openfeign.FallbackFactory;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 /**
  * Mode dégradé si vehicule-service ne répond pas :
  * - véhicule inexistant (404) : on le signale au client (404) ;
@@ -27,6 +29,13 @@ public class VehiculeClientFallbackFactory implements FallbackFactory<VehiculeCl
                     throw new ResourceNotFoundException("Véhicule introuvable : " + id);
                 }
                 log.warn("vehicule-service indisponible, vérification du véhicule {} ignorée : {}", id, cause.toString());
+                return null;
+            }
+
+            /** null = liste inconnue (et non "flotte vide") : l'appelant décide quoi faire. */
+            @Override
+            public List<VehiculeDto> listerVehicules() {
+                log.warn("vehicule-service indisponible, liste des véhicules inconnue : {}", cause.toString());
                 return null;
             }
 

@@ -7,6 +7,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "contrat")
@@ -61,4 +62,36 @@ public class Contrat {
     @Enumerated(EnumType.STRING)
     @Column(name = "statut", nullable = false, length = 20)
     private StatutContrat statut;
+
+    // ---------- Signature électronique ----------
+
+    /** Empreinte SHA-256 du code OTP en attente (le code lui-même n'est jamais stocké). */
+    @Column(name = "signature_otp_hash", length = 64)
+    private String signatureOtpHash;
+
+    @Column(name = "signature_otp_expiration")
+    private LocalDateTime signatureOtpExpiration;
+
+    @Column(name = "signature_otp_tentatives")
+    private Integer signatureOtpTentatives;
+
+    /** Date et heure de la signature électronique (null = contrat pas encore signé). */
+    @Column(name = "signature_date_heure")
+    private LocalDateTime signatureDateHeure;
+
+    /** Sceau : empreinte SHA-256 des conditions du contrat au moment de la signature (ou du dernier avenant). */
+    @Column(name = "empreinte_signature", length = 64)
+    private String empreinteSignature;
+
+    /** Code aléatoire imprimé dans le QR code, qui permet de vérifier le contrat sans connaître son id. */
+    @Column(name = "code_verification", length = 32, unique = true)
+    private String codeVerification;
+
+    /** 1 à la signature, +1 à chaque avenant (ex. prolongation) qui modifie les conditions scellées. */
+    @Column(name = "version_contrat")
+    private Integer versionContrat;
+
+    public boolean estSigne() {
+        return signatureDateHeure != null;
+    }
 }

@@ -15,6 +15,7 @@ import com.driveaway.reservation.model.*;
 import com.driveaway.reservation.repository.ContratRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -141,15 +142,34 @@ public class ContratService {
         return new ChiffreAffairesResponse(debut, fin, nombre, total);
     }
 
+    /**
+     * Relance automatique : chaque jour à 9 h, un événement "contrat.retard" est publié pour chaque
+     * contrat EN_COURS dont la date de fin prévue est dépassée, avec les jours de retard et les
+     * frais déjà dus (ils augmentent chaque jour tant que le véhicule n'est pas rendu).
+     *
+     * @return le nombre de contrats en retard signalés
+     */
+    @Scheduled(cron = "0 0 9 * * *")
+    @Transactional(readOnly = true)
+    public int signalerContratsEnRetard() {
+        List<ContratEnRetardResponse> enRetard = listerEnRetard();
+        ApresCommit.executer(() -> enRetard.forEach(reservationProducer::publierContratRetard));
+        return enRetard.size();
+    }
+
     // ---------- UPDATE ----------
-    /** Signature + départ : date de signature, date réelle de départ, km de départ. */
+    /** Départ (contrat déjà signé électroniquement) : date réelle de départ, km de départ. */
     public ContratResponse enregistrerDepart(Long id, DepartRequest req) {
         Contrat c = trouver(id);
         exigerEnCours(c);
         if (c.getKilometrageDepart() != null) {
             throw new ConflictException("Le départ est déjà enregistré");
         }
-        c.setDateSignature(req.dateSignature() != null ? req.dateSignature() : LocalDate.now());
+        if (!c.estSigne()) {
+            throw new ConflictException("Le contrat doit être signé électroniquement avant le départ du véhicule "
+                    + "(POST /api/reservations/contrats/" + id + "/signature/code)");
+        }
+        // date_signature est fixée par la signature électronique (req.dateSignature est ignorée)
         c.setDateDebutEffective(req.dateDebutEffective() != null ? req.dateDebutEffective() : LocalDate.now());
         c.setKilometrageDepart(req.kilometrageDepart());
 
@@ -204,6 +224,10 @@ public class ContratService {
     public ContratResponse modifierCaution(Long id, BigDecimal caution) {
         Contrat c = trouver(id);
         exigerEnCours(c);
+        if (c.estSigne()) {
+            throw new ConflictException("La caution a été acceptée à la signature du contrat : elle ne peut plus "
+                    + "être modifiée");
+        }
         if (caution == null || caution.signum() < 0) {
             throw new BadRequestException("caution doit être >= 0");
         }
@@ -215,7 +239,10 @@ public class ContratService {
         Contrat c = trouver(id);
         exigerEnCours(c);
         c.setStatut(StatutContrat.RESILIE);
-        c.getReservation().setStatut(StatutReservation.ANNULEE);
+        Reservation r = c.getReservation();
+        r.setStatut(StatutReservation.ANNULEE);
+        r.setMotifAnnulation(MotifAnnulation.RESILIATION);
+        ApresCommit.executer(() -> reservationProducer.publierReservationAnnulee(r));
         return ContratResponse.from(c);
     }
 

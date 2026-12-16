@@ -21,6 +21,8 @@ public interface ContratRepository extends JpaRepository<Contrat, Long> {
 
     Optional<Contrat> findByNumeroContrat(String numeroContrat);
 
+    Optional<Contrat> findByCodeVerification(String codeVerification);
+
     Page<Contrat> findByStatut(StatutContrat statut, Pageable pageable);
 
     /** Contrats dans un statut donné dont la fin prévue est avant une date (réservation chargée, plus ancien retard d'abord). */
@@ -42,6 +44,35 @@ public interface ContratRepository extends JpaRepository<Contrat, Long> {
     BigDecimal sommeMontantFinal(@Param("statut") StatutContrat statut,
                                  @Param("debut") LocalDate debut,
                                  @Param("fin") LocalDate fin);
+
+    // ---------- Statistiques ----------
+
+    /** Contrats dans un statut donné dont le retour effectif est dans [debut, fin] (durée moyenne, CA mensuel). */
+    List<Contrat> findByStatutAndDateRetourEffectiveBetween(StatutContrat statut, LocalDate debut, LocalDate fin);
+
+    /** Chiffre d'affaires et nombre de locations par véhicule, du plus rentable au moins rentable. */
+    @Query("""
+            SELECT r.vehiculeId AS vehiculeId, COUNT(c) AS nombreLocations,
+                   COALESCE(SUM(c.montantFinal), 0) AS chiffreAffaires
+            FROM Contrat c JOIN c.reservation r
+            WHERE c.statut = :statut
+              AND c.dateRetourEffective BETWEEN :debut AND :fin
+            GROUP BY r.vehiculeId
+            ORDER BY COALESCE(SUM(c.montantFinal), 0) DESC
+            """)
+    List<ChiffreParVehicule> chiffreParVehicule(@Param("statut") StatutContrat statut,
+                                                @Param("debut") LocalDate debut,
+                                                @Param("fin") LocalDate fin,
+                                                Pageable pageable);
+
+    /** Projection : chiffre d'affaires d'un véhicule. */
+    interface ChiffreParVehicule {
+        Long getVehiculeId();
+
+        Long getNombreLocations();
+
+        BigDecimal getChiffreAffaires();
+    }
 
     /** Nombre de contrats pris en compte dans le chiffre d'affaires. */
     @Query("""

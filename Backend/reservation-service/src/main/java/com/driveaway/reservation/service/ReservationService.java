@@ -11,12 +11,17 @@ import com.driveaway.reservation.dto.ReservationResponse;
 import com.driveaway.reservation.exception.BadRequestException;
 import com.driveaway.reservation.exception.ConflictException;
 import com.driveaway.reservation.exception.ResourceNotFoundException;
+import com.driveaway.reservation.messaging.ReservationProducer;
+import com.driveaway.reservation.model.Contrat;
+import com.driveaway.reservation.model.MotifAnnulation;
 import com.driveaway.reservation.model.Reservation;
 import com.driveaway.reservation.model.StatutReservation;
 import com.driveaway.reservation.repository.ContratRepository;
+import com.driveaway.reservation.repository.DemandeAttenteRepository;
 import com.driveaway.reservation.repository.ReservationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -52,17 +57,35 @@ public class ReservationService {
     private final VehiculeClient vehiculeClient;
     private final UserClient userClient;
     private final AgenceClient agenceClient;
+    private final ReservationProducer reservationProducer;
+    private final FlotteService flotteService;
+    private final SignatureService signatureService;
+    private final DemandeAttenteRepository demandeAttenteRepository;
+    private final ApplicationEventPublisher evenementsInternes;
+    private final OptionService optionService;
 
     public ReservationService(ReservationRepository reservationRepository,
                               ContratRepository contratRepository,
                               VehiculeClient vehiculeClient,
                               UserClient userClient,
-                              AgenceClient agenceClient) {
+                              AgenceClient agenceClient,
+                              ReservationProducer reservationProducer,
+                              FlotteService flotteService,
+                              SignatureService signatureService,
+                              DemandeAttenteRepository demandeAttenteRepository,
+                              ApplicationEventPublisher evenementsInternes,
+                              OptionService optionService) {
         this.reservationRepository = reservationRepository;
         this.contratRepository = contratRepository;
         this.vehiculeClient = vehiculeClient;
         this.userClient = userClient;
         this.agenceClient = agenceClient;
+        this.reservationProducer = reservationProducer;
+        this.flotteService = flotteService;
+        this.signatureService = signatureService;
+        this.demandeAttenteRepository = demandeAttenteRepository;
+        this.evenementsInternes = evenementsInternes;
+        this.optionService = optionService;
     }
 
     // ---------- CREATE ----------
@@ -79,7 +102,7 @@ public class ReservationService {
         r.setDateDebut(req.dateDebut());
         r.setDateFin(req.dateFin());
         r.setPrixJournalier(req.prixJournalier());
-        r.setMontantEstime(calculerMontant(req.dateDebut(), req.dateFin(), req.prixJournalier()));
+        appliquerTarif(r, null);
         r.setStatut(StatutReservation.EN_ATTENTE);
         return ReservationResponse.from(reservationRepository.save(r));
     }
@@ -101,7 +124,8 @@ public class ReservationService {
     @Transactional(readOnly = true)
     public boolean estDisponible(Long vehiculeId, LocalDate debut, LocalDate fin) {
         verifierDates(debut, fin);
-        return !reservationRepository.existsChevauchement(vehiculeId, debut, fin, STATUTS_BLOQUANTS, null);
+        return !reservationRepository.existsChevauchement(vehiculeId, debut, fin, STATUTS_BLOQUANTS, null)
+                && !demandeAttenteRepository.existsOffreActive(vehiculeId, debut, fin, LocalDateTime.now());
     }
 
     /** Historique complet des réservations d'un client (tous statuts), paginé. */
@@ -143,6 +167,10 @@ public class ReservationService {
         if (r.getStatut() != StatutReservation.EN_ATTENTE && r.getStatut() != StatutReservation.CONFIRMEE) {
             throw new ConflictException("Une réservation " + r.getStatut() + " ne peut plus être modifiée");
         }
+        if (contratRepository.findByReservationIdReservation(id).map(Contrat::estSigne).orElse(false)) {
+            throw new ConflictException("Le contrat de cette réservation est signé : ses conditions ne peuvent plus "
+                    + "être modifiées (seule une prolongation, par avenant, est possible)");
+        }
         verifierDates(req.dateDebut(), req.dateFin());
         verifierDisponibilite(req.vehiculeId(), req.dateDebut(), req.dateFin(), id);
         verifierReferencesExternes(req);
@@ -154,7 +182,7 @@ public class ReservationService {
         r.setDateDebut(req.dateDebut());
         r.setDateFin(req.dateFin());
         r.setPrixJournalier(req.prixJournalier());
-        r.setMontantEstime(calculerMontant(req.dateDebut(), req.dateFin(), req.prixJournalier()));
+        appliquerTarif(r, id);
         return ReservationResponse.from(reservationRepository.save(r));
     }
 
@@ -176,12 +204,16 @@ public class ReservationService {
         verifierDisponibilite(r.getVehiculeId(), r.getDateFin().plusDays(1), nouvelleFin, id);
 
         r.setDateFin(nouvelleFin);
-        r.setMontantEstime(calculerMontant(r.getDateDebut(), nouvelleFin, r.getPrixJournalier()));
+        // Les frais d'aller simple fixés à la réservation sont conservés ; les options sont recomptées sur les jours ajoutés
+        r.setMontantEstime(calculerMontant(r.getDateDebut(), nouvelleFin, r.getPrixJournalier())
+                .add(fraisAllerSimple(r))
+                .add(optionService.recalculer(r)));
 
-        // Option A : le contrat existant suit la réservation
+        // Option A : le contrat existant suit la réservation ; s'il est signé, c'est un avenant (nouveau sceau)
         contratRepository.findByReservationIdReservation(id).ifPresent(c -> {
             c.setDateFinPrevue(nouvelleFin);
             c.setMontantTotal(r.getMontantEstime());
+            signatureService.sceller(c);
         });
         return ReservationResponse.from(reservationRepository.save(r));
     }
@@ -191,7 +223,9 @@ public class ReservationService {
         if (r.getStatut() != StatutReservation.EN_ATTENTE) {
             throw new ConflictException("Seule une réservation EN_ATTENTE peut être confirmée");
         }
+        optionService.verifierAvantConfirmation(r);   // ex. assurance tous risques obligatoire pour un SUV
         r.setStatut(StatutReservation.CONFIRMEE);
+        ApresCommit.executer(() -> reservationProducer.publierReservationConfirmee(r));
         return ReservationResponse.from(r);
     }
 
@@ -201,7 +235,10 @@ public class ReservationService {
             throw new ConflictException("La réservation est déjà " + r.getStatut());
         }
         r.setFraisAnnulation(calculerFraisAnnulation(r.getDateDebut(), r.getMontantEstime(), LocalDateTime.now()));
+        r.setMotifAnnulation(MotifAnnulation.CLIENT);
         r.setStatut(StatutReservation.ANNULEE);
+        ApresCommit.executer(() -> reservationProducer.publierReservationAnnulee(r));
+        signalerVehiculeLibere(r.getVehiculeId());
         return ReservationResponse.from(r);
     }
 
@@ -218,11 +255,34 @@ public class ReservationService {
         for (Reservation r : expirees) {
             r.setStatut(StatutReservation.ANNULEE);
             r.setFraisAnnulation(BigDecimal.ZERO.setScale(2));
+            r.setMotifAnnulation(MotifAnnulation.EXPIRATION);
+            ApresCommit.executer(() -> reservationProducer.publierReservationAnnulee(r));
+            signalerVehiculeLibere(r.getVehiculeId());
         }
         if (!expirees.isEmpty()) {
             log.info("{} réservation(s) EN_ATTENTE expirée(s) et annulée(s) : {}", expirees.size(),
                     expirees.stream().map(Reservation::getIdReservation).toList());
         }
+    }
+
+    /**
+     * Rappel automatique : chaque jour à 8 h, un événement "reservation.rappel" est publié pour
+     * chaque réservation CONFIRMEE qui commence le lendemain. La tâche ne tournant qu'une fois
+     * par jour et ne visant que "demain", chaque réservation reçoit un seul rappel.
+     *
+     * @return le nombre de rappels envoyés
+     */
+    @Scheduled(cron = "0 0 8 * * *")
+    public int envoyerRappelsVeilleDepart() {
+        LocalDate demain = LocalDate.now().plusDays(1);
+        List<Reservation> aRappeler = reservationRepository
+                .findByStatutAndDateDebut(StatutReservation.CONFIRMEE, demain);
+        ApresCommit.executer(() -> aRappeler.forEach(reservationProducer::publierRappel));
+        if (!aRappeler.isEmpty()) {
+            log.info("{} rappel(s) de départ envoyé(s) pour le {} : {}", aRappeler.size(), demain,
+                    aRappeler.stream().map(Reservation::getIdReservation).toList());
+        }
+        return aRappeler.size();
     }
 
     // ---------- DELETE ----------
@@ -234,13 +294,33 @@ public class ReservationService {
         if (r.getStatut() == StatutReservation.CONFIRMEE) {
             throw new ConflictException("Annulez d'abord la réservation confirmée");
         }
+        optionService.supprimerPour(id);
         reservationRepository.delete(r);
+        signalerVehiculeLibere(r.getVehiculeId());
     }
 
     // ---------- Helpers ----------
     Reservation trouver(Long id) {
         return reservationRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Réservation introuvable : " + id));
+    }
+
+    /**
+     * montant_estime = location (avec remise longue durée) + frais d'aller simple + options.
+     * Les frais d'aller simple dépendent de la situation de l'agence de retour le jour du retour
+     * (bonus si elle manque de véhicules, forfait majoré si elle en a trop).
+     */
+    private void appliquerTarif(Reservation r, Long reservationExclueId) {
+        BigDecimal location = calculerMontant(r.getDateDebut(), r.getDateFin(), r.getPrixJournalier());
+        BigDecimal frais = flotteService.tarifAllerSimple(r.getAgenceRetraitId(), r.getAgenceRetourId(),
+                r.getDateFin(), location, reservationExclueId).fraisAllerSimple();
+        r.setFraisAllerSimple(frais);
+        // Options : prix recompté sur les nouvelles dates, stock revérifié dans la (nouvelle) agence de retrait
+        r.setMontantEstime(location.add(frais).add(optionService.recalculer(r)));
+    }
+
+    private static BigDecimal fraisAllerSimple(Reservation r) {
+        return r.getFraisAllerSimple() != null ? r.getFraisAllerSimple() : BigDecimal.ZERO;
     }
 
     private void verifierDates(LocalDate debut, LocalDate fin) {
@@ -253,6 +333,15 @@ public class ReservationService {
         if (reservationRepository.existsChevauchement(vehiculeId, debut, fin, STATUTS_BLOQUANTS, excludeId)) {
             throw new ConflictException("Le véhicule " + vehiculeId + " est déjà réservé sur cette période");
         }
+        if (demandeAttenteRepository.existsOffreActive(vehiculeId, debut, fin, LocalDateTime.now())) {
+            throw new ConflictException("Le véhicule " + vehiculeId
+                    + " est réservé temporairement pour un client de la liste d'attente sur cette période");
+        }
+    }
+
+    /** Après validation en base : la liste d'attente regarde si un client attend ce véhicule. */
+    private void signalerVehiculeLibere(Long vehiculeId) {
+        ApresCommit.executer(() -> evenementsInternes.publishEvent(new VehiculeLibereEvent(vehiculeId)));
     }
 
     /**
