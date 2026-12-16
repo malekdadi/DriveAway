@@ -8,31 +8,32 @@
 ## 📌 Présentation du Projet
 
 DriveAway est une application Web complète conçue selon une architecture **microservices**. Elle modernise et sécurise l'ensemble de la chaîne de location de véhicules :
-* Consultation en temps réel du catalogue de véhicules disponibles par agence et catégorie.
-* Gestion des réservations sans double réservation (moteur anti-surbooking).
-* Automatisation des paiements, cautions et factures dématérialisées.
-* Gestion du réseau d'agences physiques, des points de retrait et de restitution.
-* Suivi des interventions techniques, révisions et immobilisation des véhicules en cas de panne.
+
+- Consultation en temps réel du catalogue de véhicules disponibles par agence et catégorie.
+- Gestion des réservations sans double réservation (moteur anti-surbooking).
+- Automatisation des paiements, cautions et factures dématérialisées.
+- Gestion du réseau d'agences physiques, des points de retrait et de restitution.
+- Suivi des interventions techniques, révisions et immobilisation des véhicules en cas de panne.
 
 ---
 
 ## 👥 Équipe du Projet
 
-* **Wissal Hamraoui** — `utilisateur-service`
-* **Achref Reguiai** — `vehicule-service`
-* **Malek Abdnbei Dadi** — `reservation-service`
-* **Nouha Bel Hadj Maouia** — `paiement-service`
-* **Farah Jemmali** — `agence-service`
-* **Mahmoud Arfaoui** — `maintenance-service`
+- **Wissal Hamraoui** — `utilisateur-service`
+- **Achref Reguiai** — `vehicule-service`
+- **Malek Abdnbei Dadi** — `paiement-service`
+- **Nouha Bel Hadj Maouia** — `reservation-service`
+- **Farah Jemmali** — `maintenance-service`
+- **Mahmoud Arfaoui** — `agence-service`
 
 ---
 
 ## 🏛️ Architecture Technique Globale
 
-* **Backend** : Java 17/21 · Spring Boot 3 · Spring Data · OpenFeign · RabbitMQ
-* **Infrastructure** : Spring Cloud Gateway · Netflix Eureka · Config Server · Keycloak (OAuth2/JWT) · Docker Compose
-* **Frontend** : Angular (Single Page Application)
-* **Bases de données** : Persistance polyglotte dédiée par microservice (MySQL, H2, MongoDB)
+- **Backend :** Java 17/21 · Spring Boot 3 · Spring Data · OpenFeign · RabbitMQ
+- **Infrastructure :** Spring Cloud Gateway · Netflix Eureka · Config Server · Keycloak (OAuth2/JWT) · Docker Compose
+- **Frontend :** Angular (Single Page Application)
+- **Bases de données :** Persistance polyglotte dédiée par microservice (MySQL, H2, MongoDB)
 
 ---
 

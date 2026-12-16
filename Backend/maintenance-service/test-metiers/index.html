@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Banc de Test — Maintenance Service (DriveAway)</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <!-- En-tête -->
+    <header class="topbar">
+      <div>
+        <span class="badge">DriveAway • maintenance-service (port 8086)</span>
+        <h1>Banc de Test Interactif — Métiers Simples, Avancés &amp; APIs</h1>
+      </div>
+      <div class="topbar-actions">
+        <div id="backend-status" class="health-pill unknown">
+          <span class="dot"></span>
+          <span>Backend : non vérifié</span>
+        </div>
+        <button id="btn-check-health" class="btn btn-secondary">Vérifier Santé</button>
+        <button id="btn-run-suite" class="btn btn-primary">▶ Lancer tous les tests auto</button>
+      </div>
+    </header>
+
+    <!-- Suite de tests automatisés -->
+    <section class="panel" id="suite-panel">
+      <div class="panel-header">
+        <h2>Suite de vérification automatique (Démonstration bout-en-bout)</h2>
+        <span id="suite-summary" class="muted">Cliquez sur « Lancer tous les tests auto » pour exécuter les tests réels sur le backend.</span>
+      </div>
+      <div id="suite-results" class="suite-grid"></div>
+    </section>
+
+    <!-- Onglets principaux -->
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="simples">1. Métiers Simples (CRUD)</button>
+      <button class="tab" data-tab="avances">2. Métiers Avancés</button>
+      <button class="tab" data-tab="apis">3. APIs &amp; Console HTTP</button>
+    </nav>
+
+    <!-- ONGLET 1 : MÉTIERS SIMPLES -->
+    <section class="tab-content active" id="tab-simples">
+      <div class="two-cols">
+        <!-- Créer une intervention -->
+        <div class="panel">
+          <h2>Créer une intervention (POST)</h2>
+          <form id="form-creer-intervention" class="form-grid">
+            <label>
+              ID Véhicule *
+              <input type="number" name="vehiculeId" value="1" min="1" required>
+            </label>
+            <label>
+              Type *
+              <select name="type">
+                <option value="VIDANGE">VIDANGE</option>
+                <option value="PREVENTIVE">PREVENTIVE</option>
+                <option value="CURATIVE">CURATIVE</option>
+                <option value="CORRECTIVE">CORRECTIVE</option>
+                <option value="FREINS">FREINS</option>
+                <option value="PNEUS">PNEUS</option>
+                <option value="MOTEUR">MOTEUR</option>
+              </select>
+            </label>
+            <label>
+              Statut
+              <select name="statut">
+                <option value="PLANIFIEE">PLANIFIEE (immobilise auto)</option>
+                <option value="EN_COURS">EN_COURS (immobilise auto)</option>
+                <option value="TERMINEE">TERMINEE</option>
+                <option value="ANNULEE">ANNULEE</option>
+              </select>
+            </label>
+            <label>
+              Kilométrage
+              <input type="number" name="kilometrage" value="45000" min="0">
+            </label>
+            <label class="full">
+              Garage
+              <input type="text" name="garageNom" value="Garage Express Charguia">
+            </label>
+            <label>
+              Pièce (référence)
+              <input type="text" name="pieceRef" value="FLT-01" placeholder="Optionnel">
+            </label>
+            <label>
+              Désignation pièce
+              <input type="text" name="pieceDes" value="Filtre à huile" placeholder="Optionnel">
+            </label>
+            <label>
+              Quantité
+              <input type="number" name="pieceQte" value="1" min="1">
+            </label>
+            <label>
+              Prix unitaire (DT)
+              <input type="number" name="piecePrix" value="45" step="0.5" min="0">
+            </label>
+            <div class="full form-actions">
+              <button type="submit" class="btn btn-primary">Créer l'intervention</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Immobilisations manuelles -->
+        <div class="panel">
+          <h2>Créer une immobilisation manuelle (POST)</h2>
+          <form id="form-creer-immob" class="form-grid">
+            <label>
+              ID Véhicule *
+              <input type="number" name="vehiculeId" value="2" min="1" required>
+            </label>
+            <label>
+              Date fin prévue
+              <input type="datetime-local" name="dateFinPrevue">
+            </label>
+            <label class="full">
+              Motif *
+              <input type="text" name="motif" value="Révision freins" required>
+            </label>
+            <div class="full form-actions">
+              <button type="submit" class="btn btn-primary">Immobiliser le véhicule</button>
+            </div>
+          </form>
+          <p class="hint">
+            Astuce métier : si le véhicule est déjà immobilisé, le backend renvoie <strong>409 Conflict</strong>.
+          </p>
+        </div>
+      </div>
+
+      <!-- Listes CRUD -->
+      <div class="two-cols">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Liste des interventions (GET)</h2>
+            <button id="btn-refresh-interventions" class="btn btn-secondary btn-sm">Rafraîchir</button>
+          </div>
+          <div id="list-interventions" class="table-wrap">
+            <p class="muted">Chargement...</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Liste des immobilisations (GET)</h2>
+            <button id="btn-refresh-immobs" class="btn btn-secondary btn-sm">Rafraîchir</button>
+          </div>
+          <div id="list-immobs" class="table-wrap">
+            <p class="muted">Chargement...</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ONGLET 2 : MÉTIERS AVANCÉS -->
+    <section class="tab-content" id="tab-avances">
+      <!-- Dashboard dynamique avec graphes -->
+      <div class="panel dashboard-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Dashboard Global Dynamique</h2>
+            <span id="dashboard-updated" class="muted">Mise à jour automatique activée</span>
+          </div>
+          <div class="topbar-actions">
+            <label class="toggle-label">
+              <input type="checkbox" id="toggle-auto-dashboard" checked>
+              <span>Auto-refresh (5s)</span>
+            </label>
+            <button id="btn-load-dashboard" class="btn btn-primary btn-sm">Actualiser</button>
+          </div>
+        </div>
+
+        <div id="dashboard-result" class="kpi-grid kpi-grid-6">
+          <p class="muted">Chargement des statistiques...</p>
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-card">
+            <h3>Répartition des interventions par statut</h3>
+            <div id="chart-statuts" class="chart-body">
+              <p class="muted">En attente de données...</p>
+            </div>
+          </div>
+          <div class="chart-card">
+            <h3>Coût total par type d'intervention (DT)</h3>
+            <div id="chart-couts" class="chart-body">
+              <p class="muted">En attente de données...</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="two-cols">
+        <!-- TCO Véhicule -->
+        <div class="panel">
+          <h2>Calcul TCO Véhicule</h2>
+          <form id="form-tco" class="inline-form">
+            <input type="number" name="vehiculeId" value="1" min="1" required aria-label="ID Véhicule">
+            <button type="submit" class="btn btn-primary btn-sm">Calculer TCO</button>
+          </form>
+          <p class="hint">Somme les coûts d'intervention. Alerte réforme si &ge; 3000 DT.</p>
+          <div id="tco-result" class="result-box muted">Aucun calcul lancé.</div>
+        </div>
+
+        <!-- Garages proches -->
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Garages Proches</h2>
+            <button id="btn-load-garages" class="btn btn-primary btn-sm">Charger</button>
+          </div>
+          <div id="garages-result" class="result-box muted">Cliquez sur Charger.</div>
+        </div>
+      </div>
+
+      <!-- Recherche multi-critères paginée -->
+      <div class="panel">
+        <h2>Recherche multi-critères paginée (GET /recherche)</h2>
+        <form id="form-recherche" class="inline-form wrap">
+          <input type="number" name="vehiculeId" placeholder="vehiculeId (opt.)" min="1">
+          <select name="statut">
+            <option value="">Tous statuts</option>
+            <option value="PLANIFIEE">PLANIFIEE</option>
+            <option value="EN_COURS">EN_COURS</option>
+            <option value="TERMINEE">TERMINEE</option>
+            <option value="ANNULEE">ANNULEE</option>
+          </select>
+          <select name="type">
+            <option value="">Tous types</option>
+            <option value="VIDANGE">VIDANGE</option>
+            <option value="PREVENTIVE">PREVENTIVE</option>
+            <option value="CURATIVE">CURATIVE</option>
+            <option value="CORRECTIVE">CORRECTIVE</option>
+            <option value="FREINS">FREINS</option>
+            <option value="PNEUS">PNEUS</option>
+            <option value="MOTEUR">MOTEUR</option>
+          </select>
+          <input type="number" name="page" value="0" min="0" style="width:80px" title="Page">
+          <input type="number" name="size" value="5" min="1" max="50" style="width:80px" title="Taille">
+          <button type="submit" class="btn btn-primary btn-sm">Rechercher</button>
+        </form>
+        <div id="recherche-result" class="table-wrap" style="margin-top: 1rem;">
+          <p class="muted">Lancez une recherche pour voir les résultats paginés.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ONGLET 3 : APIS & CONSOLE HTTP -->
+    <section class="tab-content" id="tab-apis">
+      <div class="panel">
+        <h2>Testeur direct d'APIs REST</h2>
+        <div class="api-presets">
+          <button class="btn btn-secondary btn-sm preset-btn" data-method="GET" data-url="/actuator/health">GET /actuator/health</button>
+          <button class="btn btn-secondary btn-sm preset-btn" data-method="GET" data-url="/actuator/info">GET /actuator/info</button>
+          <button class="btn btn-secondary btn-sm preset-btn" data-method="GET" data-url="/api/maintenance/interventions">GET /interventions</button>
+          <button class="btn btn-secondary btn-sm preset-btn" data-method="GET" data-url="/api/maintenance/interventions/dashboard">GET /dashboard</button>
+          <button class="btn btn-secondary btn-sm preset-btn" data-method="GET" data-url="/api/maintenance/interventions/tco/1">GET /tco/1</button>
+          <button class="btn btn-secondary btn-sm preset-btn" data-method="GET" data-url="/api/maintenance/interventions/garages-proches">GET /garages-proches</button>
+          <button class="btn btn-secondary btn-sm preset-btn" data-method="GET" data-url="/api/maintenance/immobilisations">GET /immobilisations</button>
+        </div>
+
+        <form id="form-api-tester" class="inline-form" style="margin-top: 1rem;">
+          <select name="method" style="width: 120px;">
+            <option value="GET">GET</option>
+            <option value="POST">POST</option>
+            <option value="PATCH">PATCH</option>
+            <option value="DELETE">DELETE</option>
+          </select>
+          <input type="text" name="url" value="/api/maintenance/interventions" style="flex: 1;" required>
+          <button type="submit" class="btn btn-primary">Envoyer</button>
+        </form>
+
+        <textarea id="api-body" rows="4" placeholder='Corps JSON (pour POST / PATCH), ex: {"vehiculeId":1,"type":"VIDANGE","statut":"PLANIFIEE"}'></textarea>
+
+        <div class="api-response-header">
+          <span>Réponse HTTP : <strong id="api-status">—</strong></span>
+          <span id="api-time" class="muted"></span>
+        </div>
+        <pre id="api-output" class="code-box">Aucune requête envoyée.</pre>
+      </div>
+    </section>
+
+    <!-- Journal en direct des requêtes -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Journal des appels API en direct</h2>
+        <button id="btn-clear-log" class="btn btn-secondary btn-sm">Vider</button>
+      </div>
+      <div id="http-log" class="log-list">
+        <p class="muted">Les appels effectués depuis la page apparaîtront ici avec leur statut HTTP et durée.</p>
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
