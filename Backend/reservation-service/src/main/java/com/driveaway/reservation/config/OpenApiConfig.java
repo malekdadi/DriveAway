@@ -32,6 +32,8 @@ public class OpenApiConfig {
                                 """)
                         .contact(new Contact().name("Nouha Bel Hadj Maouia")))
                 .servers(List.of(
+                        // URL relative : "Try it out" vise le serveur qui affiche le Swagger (Gateway 8080 ou direct 8082)
+                        new Server().url("/").description("Serveur courant (Gateway ou Direct)"),
                         new Server().url("http://localhost:" + port).description("Accès direct au service"),
                         new Server().url("http://100.78.116.80:8080").description("Via l'API Gateway (Tailscale)")));
     }

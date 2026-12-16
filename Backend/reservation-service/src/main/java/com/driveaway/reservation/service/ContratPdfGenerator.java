@@ -1,37 +1,61 @@
 package com.driveaway.reservation.service;
 
+import com.driveaway.reservation.config.SignatureProperties;
 import com.driveaway.reservation.model.Contrat;
 import com.driveaway.reservation.model.Reservation;
+import com.lowagie.text.BadElementException;
 import com.lowagie.text.Document;
 import com.lowagie.text.DocumentException;
 import com.lowagie.text.Element;
 import com.lowagie.text.Font;
 import com.lowagie.text.FontFactory;
+import com.lowagie.text.Image;
 import com.lowagie.text.PageSize;
 import com.lowagie.text.Paragraph;
 import com.lowagie.text.Phrase;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.EncodeHintType;
+import com.google.zxing.WriterException;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 import org.springframework.stereotype.Component;
 
 import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.Map;
 
 /** Construit le document PDF d'un contrat de location (OpenPDF). */
 @Component
 public class ContratPdfGenerator {
 
     private static final DateTimeFormatter FORMAT_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter FORMAT_DATE_HEURE = DateTimeFormatter.ofPattern("dd/MM/yyyy 'à' HH:mm");
+    private static final Color VERT = new Color(0, 120, 60);
+    private static final Color ROUGE = new Color(180, 30, 30);
+    /** Taille d'un module (petit carré) du QR code dans l'image, en pixels. */
+    private static final int PIXELS_PAR_MODULE = 6;
     private static final Color GRIS_CLAIR = new Color(235, 235, 235);
 
     private final Font titre = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 18);
     private final Font sousTitre = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12);
     private final Font normal = FontFactory.getFont(FontFactory.HELVETICA, 10);
     private final Font gras = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10);
+    private final Font mono = FontFactory.getFont(FontFactory.COURIER, 7);
+
+    private final SignatureProperties signatureProperties;
+
+    public ContratPdfGenerator(SignatureProperties signatureProperties) {
+        this.signatureProperties = signatureProperties;
+    }
 
     /** Le contrat et sa réservation doivent être chargés (appel dans une transaction). */
     public byte[] generer(Contrat c) {
@@ -86,6 +110,8 @@ public class ContratPdfGenerator {
             }
             doc.add(montants);
 
+            signature(doc, c);
+
             Paragraph pied = new Paragraph("Document généré le " + LocalDate.now().format(FORMAT_DATE), normal);
             pied.setSpacingBefore(30);
             pied.setAlignment(Element.ALIGN_RIGHT);
@@ -96,6 +122,84 @@ public class ContratPdfGenerator {
             doc.close();
         }
         return out.toByteArray();
+    }
+
+    /** Bloc "Signature électronique" : sceau SHA-256 + QR code de vérification (ou mention "non signé"). */
+    private void signature(Document doc, Contrat c) throws DocumentException {
+        doc.add(section("Signature électronique"));
+        if (!c.estSigne()) {
+            doc.add(new Paragraph("Contrat NON SIGNÉ : en attente de la signature électronique du client.",
+                    FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, ROUGE)));
+            return;
+        }
+
+        PdfPTable infos = tableau();
+        ligne(infos, "Signé électroniquement le", c.getSignatureDateHeure().format(FORMAT_DATE_HEURE));
+        ligne(infos, "Version", c.getVersionContrat() == 1
+                ? "1 (contrat original)" : c.getVersionContrat() + " (avenant)");
+        ligne(infos, "Code de vérification", groupes(c.getCodeVerification()));
+        PdfPCell libelle = new PdfPCell(new Phrase("Empreinte SHA-256 (sceau)", gras));
+        libelle.setBackgroundColor(GRIS_CLAIR);
+        libelle.setPadding(5);
+        PdfPCell valeur = new PdfPCell(new Phrase(c.getEmpreinteSignature(), mono));
+        valeur.setPadding(5);
+        infos.addCell(libelle);
+        infos.addCell(valeur);
+        doc.add(infos);
+
+        String url = signatureProperties.urlVerification() + c.getCodeVerification();
+        PdfPTable qr = new PdfPTable(new float[]{1, 3});
+        qr.setWidthPercentage(100);
+        qr.setSpacingBefore(10);
+        PdfPCell cImage = new PdfPCell(qrCode(url), false);
+        cImage.setBorder(PdfPCell.NO_BORDER);
+        cImage.setPadding(4);
+        PdfPCell cTexte = new PdfPCell();
+        cTexte.setBorder(PdfPCell.NO_BORDER);
+        cTexte.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cTexte.addElement(new Paragraph("Vérifier l'authenticité de ce contrat",
+                FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, VERT)));
+        cTexte.addElement(new Paragraph("Scannez ce QR code avec un téléphone : DriveAway confirme si le contrat "
+                + "est authentique et affiche les conditions signées, à comparer avec ce document.", normal));
+        cTexte.addElement(new Paragraph(url, mono));
+        qr.addCell(cImage);
+        qr.addCell(cTexte);
+        doc.add(qr);
+    }
+
+    /** QR code de l'URL, en image prête à insérer dans le PDF (environ 3,5 cm de côté). */
+    static Image qrCode(String contenu) {
+        try {
+            Image image = Image.getInstance(qrImage(contenu), null);
+            image.scaleAbsolute(100, 100);
+            return image;
+        } catch (IOException | BadElementException e) {
+            throw new IllegalStateException("Impossible d'insérer le QR code dans le PDF", e);
+        }
+    }
+
+    /** Image noir et blanc du QR code (marge d'un module, correction d'erreur moyenne). */
+    static BufferedImage qrImage(String contenu) {
+        try {
+            BitMatrix matrice = new QRCodeWriter().encode(contenu, BarcodeFormat.QR_CODE, 0, 0,
+                    Map.of(EncodeHintType.MARGIN, 1, EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M));
+            int taille = matrice.getWidth() * PIXELS_PAR_MODULE;
+            BufferedImage img = new BufferedImage(taille, taille, BufferedImage.TYPE_INT_RGB);
+            for (int x = 0; x < taille; x++) {
+                for (int y = 0; y < taille; y++) {
+                    boolean noir = matrice.get(x / PIXELS_PAR_MODULE, y / PIXELS_PAR_MODULE);
+                    img.setRGB(x, y, noir ? 0x000000 : 0xFFFFFF);
+                }
+            }
+            return img;
+        } catch (WriterException e) {
+            throw new IllegalStateException("Impossible de générer le QR code", e);
+        }
+    }
+
+    /** ABCDEFGHJKMNPQRS -> ABCD-EFGH-JKMN-PQRS (plus facile à lire et à recopier). */
+    private static String groupes(String code) {
+        return String.join("-", code.split("(?<=\\G.{4})"));
     }
 
     private Paragraph section(String texte) {

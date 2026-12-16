@@ -42,6 +42,42 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
 
+# --- Rééquilibrage de la flotte entre agences (frais d'aller simple adaptés, transferts) ---
+driveaway:
+  reequilibrage:
+    horizon-jours: 14          # jours à venir pris en compte (départs / retours prévus)
+    forfait-standard: 30       # DT : aller simple vers une agence EQUILIBRE
+    forfait-excedent: 60       # DT : aller simple vers une agence EXCEDENT
+    bonus-deficit-pourcent: 5  # % de remise : aller simple vers une agence en DEFICIT
+    seuil-excedent: 3          # 3 véhicules ou plus jamais utilisés sur l'horizon -> agence en EXCEDENT
+    delai-urgence-jours: 2     # transfert à faire dans 2 jours ou moins -> URGENT (alerte RabbitMQ)
+
+# --- Surclassement automatique : véhicule indisponible -> même catégorie, sinon catégorie supérieure, même prix ---
+  surclassement:
+    # Catégories de vehicule-service, de la moins chère à la plus haut de gamme (Utilitaire exclu volontairement)
+    ordre-categories: Citadine, Compacte, Berline, SUV
+    statuts-indisponibles: EN_MAINTENANCE, HORS_SERVICE
+    horizon-jours: 3           # le contrôle automatique traite les départs des 3 prochains jours
+
+# --- Liste d'attente : quand une place se libère, le premier inscrit a une offre limitée dans le temps ---
+  liste-attente:
+    duree-offre-minutes: 120   # 2 h pour accepter ; le véhicule lui est réservé pendant ce délai
+
+# --- Options et équipements (GPS, siège bébé...) : stock par agence + règles de validation ---
+  options:
+    age-minimum-conducteur: 21                 # conducteur supplémentaire, âge au début de la location
+    assurance-obligatoire: ASSURANCE_TOUS_RISQUES
+    categories-assurance-obligatoire: SUV      # liste séparée par des virgules
+
+# --- Signature électronique des contrats (code OTP + QR code de vérification) ---
+  signature:
+    duree-validite-code-minutes: 10
+    tentatives-max: 3
+    # Adresse ouverte en scannant le QR code (Gateway). Pour un téléphone, mettre l'IP Tailscale de la Gateway.
+    url-verification: ${SIGNATURE_URL_VERIFICATION:http://localhost:8080/api/reservations/contrats/verifier/}
+    # DÉMO UNIQUEMENT : renvoie le code OTP dans la réponse (pas encore de SMS). Mettre false en production.
+    afficher-code-demo: ${SIGNATURE_AFFICHER_CODE_DEMO:true}
+
 # --- Connexion à Eureka (Achref via Tailscale par défaut, surcharger avec EUREKA_SERVER_URL) ---
 eureka:
   client:

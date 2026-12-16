@@ -12,6 +12,10 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.H2Dialect
 
+driveaway:
+  signature:
+    afficher-code-demo: true
+
 eureka:
   client:
     enabled: false

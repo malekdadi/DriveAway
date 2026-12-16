@@ -5,6 +5,7 @@ import com.driveaway.reservation.model.StatutContrat;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 public record ContratResponse(
         Long idContrat,
@@ -21,7 +22,11 @@ public record ContratResponse(
         BigDecimal fraisRetard,
         BigDecimal montantFinal,
         BigDecimal caution,
-        StatutContrat statut
+        StatutContrat statut,
+        boolean signe,
+        LocalDateTime signeLe,
+        Integer versionContrat,
+        String codeVerification
 ) {
     public static ContratResponse from(Contrat c) {
         return new ContratResponse(
@@ -30,7 +35,8 @@ public record ContratResponse(
                 c.getDateRetourEffective(), c.getKilometrageDepart(), c.getKilometrageRetour(),
                 calculerKilometrageParcouru(c.getKilometrageDepart(), c.getKilometrageRetour()),
                 c.getMontantTotal(), c.getFraisRetard(), c.getMontantFinal(),
-                c.getCaution(), c.getStatut());
+                c.getCaution(), c.getStatut(),
+                c.estSigne(), c.getSignatureDateHeure(), c.getVersionContrat(), c.getCodeVerification());
     }
 
     /**

@@ -70,6 +70,7 @@ class ReservationFluxIntegrationTest {
                         .content("{\"reservationId\":%d,\"caution\":500}".formatted(reservationId)))
                 .andExpect(status().isCreated()), "idContrat");
 
+        signer(contratId);
         mvc.perform(patch("/api/reservations/contrats/{id}/depart", contratId).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"dateDebutEffective\":\"%s\",\"kilometrageDepart\":10000}".formatted(debut)))
                 .andExpect(status().isOk());
@@ -95,5 +96,14 @@ class ReservationFluxIntegrationTest {
     private long idDe(org.springframework.test.web.servlet.ResultActions res, String champ) throws Exception {
         JsonNode body = json.readTree(res.andReturn().getResponse().getContentAsString());
         return body.get(champ).asLong();
+    }
+
+    /** Signature électronique (mode démo : le code OTP est renvoyé dans la réponse). */
+    private void signer(long contratId) throws Exception {
+        String code = json.readTree(mvc.perform(post("/api/reservations/contrats/{id}/signature/code", contratId))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("codeDemo").asText();
+        mvc.perform(post("/api/reservations/contrats/{id}/signature", contratId).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"%s\"}".formatted(code)))
+                .andExpect(status().isOk());
     }
 }
