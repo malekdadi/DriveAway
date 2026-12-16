@@ -32,7 +32,7 @@ public class OpenApiConfig {
                                                                 | **Eureka Server** | Service Discovery | 8761 |
                                                                 | **API Gateway** | Point d'entrée unique | 8080 |
                                                                 | **maintenance-service** | Ce service | 8086 |
-                                                                | **notification-user** | Consumer RabbitMQ | 8088 |
+                                                                | **notification-service** | Consumer RabbitMQ | 8088 |
                                                                 | **vehicule-service** | Gestion des véhicules | 8087 |
                                                                 | **reservation-service** | Gestion des réservations | 8082 |
 
@@ -47,9 +47,9 @@ public class OpenApiConfig {
                                                                 ### 📨 Communication asynchrone (RabbitMQ)
                                                                 | Queue | Direction | Déclencheur |
                                                                 |---|---|---|
-                                                                | `vehicule.immobilise` | maintenance → notification-user | POST /interventions |
+                                                                | `vehicule.immobilise` | maintenance → notification-service | POST /interventions |
                                                                 | `location.terminee` | reservation → maintenance | Retour de location |
-                                                                | `notification.user` | maintenance → notification-user | Levée d'immobilisation |
+                                                                | `notification.user` | maintenance → notification-service | Levée d'immobilisation |
 
                                                                 ---
 
