@@ -1,0 +1,136 @@
+server:
+  port: ${SERVER_PORT:8085}
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: agence-service
+
+  # --- Resolution IP reseau Tailscale (evite localhost / adaptateurs virtuels) ---
+  cloud:
+    inetutils:
+      ignored-interfaces:
+        - 'VMnet.*'
+        - 'VMware.*'
+        - 'vEthernet.*'
+      preferred-networks:
+        - '100\.'
+    loadbalancer:
+      retry:
+        enabled: false
+    openfeign:
+      circuitbreaker:
+        enabled: true
+      client:
+        config:
+          default:
+            connect-timeout: 1200
+            read-timeout: 4000
+
+  # --- Base de donnees dediee (H2 par defaut, surchargeable par variables env Docker/MySQL) ---
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:h2:mem:agencedb;DB_CLOSE_DELAY=-1}
+    driver-class-name: ${SPRING_DATASOURCE_DRIVER:org.h2.Driver}
+    username: ${SPRING_DATASOURCE_USERNAME:sa}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  jpa:
+    database-platform: ${SPRING_JPA_DATABASE_PLATFORM:org.hibernate.dialect.H2Dialect}
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    show-sql: true
+    defer-datasource-initialization: true
+
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+
+  # --- RabbitMQ (messagerie asynchrone DriveAway) ---
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USER:guest}
+    password: ${SPRING_RABBITMQ_PASSWORD:guest}
+    connection-timeout: 3s
+    listener:
+      simple:
+        auto-startup: ${RABBITMQ_LISTENER_ENABLED:false}
+        missing-queues-fatal: false
+
+  # --- Erreurs normalisees RFC 9457 / 7807 Problem Details ---
+  mvc:
+    problemdetails:
+      enabled: true
+
+# --- CORS (desactive par defaut car l'API Gateway :8080 gere deja CORS) ---
+app:
+  cors:
+    enabled: ${APP_CORS_ENABLED:false}
+  gateway:
+    fallback-url: ${API_GATEWAY_URL:http://100.78.116.80:8080}
+  tracking:
+    osrm-url: ${OSRM_URL:https://router.project-osrm.org/route/v1/driving}
+
+# --- Resilience4j : delai adapte aux appels inter-PC via Tailscale ---
+resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 6s
+
+# --- Service Discovery : Netflix Eureka central (Achref sur Tailscale) ---
+eureka:
+  client:
+    enabled: ${EUREKA_CLIENT_ENABLED:true}
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://100.78.116.80:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+    healthcheck:
+      enabled: true
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+# --- Contrat OpenAPI 3 / Swagger UI (Chapitre 2) ---
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operationsSorter: method
+    tagsSorter: alpha
+  api-docs:
+    path: /v3/api-docs
+
+# --- Observabilite : Spring Boot Actuator (health, info, metrics, loggers ; env desactive) ---
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,loggers
+  endpoint:
+    health:
+      show-details: always
+  health:
+    rabbit:
+      enabled: false
+  info:
+    env:
+      enabled: true
+
+# --- Metadonnees publiees sur /actuator/info ---
+info:
+  app:
+    name: agence-service
+    version: 1.0.0
+    description: Microservice de gestion des agences et lieux de retrait pour DriveAway
+    author: Mahmoud Arfaoui
+    team: DriveAway - ESPRIT AWD 2026-2027

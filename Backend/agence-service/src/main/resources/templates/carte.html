@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+    <style>
+        #driveawayMap {
+            height: 550px;
+            width: 100%;
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+            background: #0d121f;
+            z-index: 1;
+        }
+        #driveawayMap.map-dark .leaflet-tile-pane {
+            filter: invert(95%) hue-rotate(180deg) brightness(95%) contrast(90%);
+        }
+        .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+            background: #131826;
+            color: #f1f5f9;
+            border: 1px solid rgba(99, 102, 241, 0.35);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+        }
+        .leaflet-popup-content { margin: 12px 14px; font-family: 'Inter', sans-serif; min-width: 225px; }
+        .map-sidebar-list { max-height: 465px; overflow-y: auto; }
+        .map-item {
+            background: var(--bg-input);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 10px 12px;
+            cursor: pointer;
+            transition: all 0.18s ease;
+        }
+        .map-item:hover {
+            border-color: var(--border-highlight);
+            background: var(--bg-card-hover);
+            transform: translateX(2px);
+        }
+        .map-legend-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            display: inline-block;
+            border: 2px solid rgba(255,255,255,0.85);
+        }
+        .custom-pin {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            color: #fff;
+            font-size: 13px;
+            font-weight: 700;
+            border: 2px solid #fff;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+        }
+        .tracker-pin-wrap {
+            position: relative;
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .tracker-pulse {
+            position: absolute;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            opacity: 0.45;
+            animation: trackerPing 1.8s infinite;
+        }
+        @keyframes trackerPing {
+            0% { transform: scale(0.8); opacity: 0.65; }
+            100% { transform: scale(1.65); opacity: 0; }
+        }
+        .tracker-car-badge {
+            position: relative;
+            z-index: 2;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-size: 13px;
+            border: 2px solid #fff;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+        }
+        .tracker-speed-tag {
+            position: absolute;
+            top: 32px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10, 13, 20, 0.92);
+            color: #f8fafc;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 6px;
+            padding: 1px 6px;
+            font-size: 10px;
+            font-weight: 700;
+            white-space: nowrap;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+        }
+    </style>
+
+    <div class="section-header">
+        <h2><i class="bi bi-broadcast-pin" style="color:var(--accent);"></i> Carte &amp; Live GPS Tracker</h2>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span id="liveStatusPill" class="badge-status badge-active">
+                <span class="badge-dot"></span>
+                <span id="liveStatusText">LIVE GPS &bull; Connecté</span>
+            </span>
+            <select id="speedSelect" class="form-select form-select-sm" style="width:auto;" onchange="changeTrackingSpeed()" title="Vitesse de simulation">
+                <option value="1">Vitesse 1x (Temps réel)</option>
+                <option value="2" selected>Vitesse 2x (Normal)</option>
+                <option value="5">Vitesse 5x (Démo)</option>
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" onclick="toggleTracking()" id="btnTrackingToggle">
+                <i class="bi bi-pause-fill"></i> Pause Tracker
+            </button>
+            <button type="button" class="btn btn-outline-warning btn-sm d-none" id="btnStopFollow" onclick="stopFollowCar()">
+                <i class="bi bi-x-circle"></i> Stop Suivi
+            </button>
+            <button type="button" class="btn btn-outline-info btn-sm d-none" id="btnOfflineDemo" onclick="toggleOfflineDemo()">
+                <i class="bi bi-car-front"></i> Simuler Flotte OSRM
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="toggleMapTheme()" id="btnTheme">
+                <i class="bi bi-sun"></i> Mode Clair
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="zoomRegion('tunis')">
+                <i class="bi bi-geo-alt"></i> Grand Tunis
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="zoomRegion('sahel')">
+                <i class="bi bi-geo-alt"></i> Sahel
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="fitAllMarkers()">
+                <i class="bi bi-fullscreen"></i> Centrer Tunisie
+            </button>
+        </div>
+    </div>
+
+    <!-- Compteurs -->
+    <div class="row g-3 mb-3">
+        <div class="col-md-3 col-sm-6">
+            <div class="stat-card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">Agences réseau</div>
+                        <div class="stat-value" th:text="${carte.totalAgences()}">0</div>
+                    </div>
+                    <i class="bi bi-buildings stat-icon" style="color:#6366f1;"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="stat-card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">Points de retrait</div>
+                        <div class="stat-value" style="color:var(--info);" th:text="${carte.totalPointsRetrait()}">0</div>
+                    </div>
+                    <i class="bi bi-pin-map stat-icon" style="color:var(--info);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="stat-card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">Voitures suivies</div>
+                        <div class="stat-value" style="color:var(--warning);" id="trackedCount" th:text="${carte.totalVehicules()}">0</div>
+                    </div>
+                    <i class="bi bi-car-front stat-icon" style="color:var(--warning);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="stat-card p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">En circulation</div>
+                        <div class="stat-value" style="color:var(--success);" id="movingCount">0</div>
+                    </div>
+                    <i class="bi bi-speedometer2 stat-icon" style="color:var(--success);"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Barre de couches et filtres -->
+    <div class="stat-card p-3 mb-3">
+        <div class="row g-3 align-items-center">
+            <div class="col-lg-7 d-flex flex-wrap gap-3 align-items-center">
+                <div class="form-check mb-0">
+                    <input class="form-check-input" type="checkbox" id="layerAgences" checked onchange="renderStaticLayers()">
+                    <label class="form-check-label small" for="layerAgences">
+                        <span class="map-legend-dot me-1" style="background:#6366f1;"></span>Agences
+                    </label>
+                </div>
+                <div class="form-check mb-0">
+                    <input class="form-check-input" type="checkbox" id="layerPoints" checked onchange="renderStaticLayers()">
+                    <label class="form-check-label small" for="layerPoints">
+                        <span class="map-legend-dot me-1" style="background:#0ea5e9;"></span>Points de retrait
+                    </label>
+                </div>
+                <div class="form-check mb-0">
+                    <input class="form-check-input" type="checkbox" id="layerVehicules" checked onchange="syncLiveMarkers()">
+                    <label class="form-check-label small" for="layerVehicules">
+                        <span class="map-legend-dot me-1" style="background:#10b981;"></span>Voitures Live
+                    </label>
+                </div>
+                <div class="form-check mb-0">
+                    <input class="form-check-input" type="checkbox" id="layerTrails" checked onchange="syncLiveMarkers()">
+                    <label class="form-check-label small" for="layerTrails">
+                        <span class="map-legend-dot me-1" style="background:#f59e0b;"></span>Tracés GPS
+                    </label>
+                </div>
+            </div>
+            <div class="col-lg-2 col-md-4">
+                <select id="filterVille" class="form-select form-select-sm" onchange="renderStaticLayers(); syncLiveMarkers();">
+                    <option value="">Toutes villes</option>
+                </select>
+            </div>
+            <div class="col-lg-3 col-md-8">
+                <select id="filterVehiculeStatut" class="form-select form-select-sm" onchange="syncLiveMarkers()">
+                    <option value="">Tous statuts véhicules</option>
+                    <option value="DISPONIBLE">DISPONIBLE</option>
+                    <option value="LOUE">LOUE</option>
+                    <option value="EN_MAINTENANCE">EN_MAINTENANCE</option>
+                    <option value="HORS_SERVICE">HORS_SERVICE</option>
+                </select>
+            </div>
+        </div>
+        <div class="small mt-2 d-flex justify-content-between flex-wrap gap-2" style="color:var(--text-muted);">
+            <span th:text="${carte.noteAffectation()}"></span>
+            <span id="lastTickLabel">Télémétrie GPS : initialisation...</span>
+        </div>
+    </div>
+
+    <!-- Carte + Liste synchronisée -->
+    <div class="row g-3">
+        <div class="col-lg-8">
+            <div id="driveawayMap" class="map-dark"></div>
+        </div>
+        <div class="col-lg-4">
+            <div class="stat-card p-3 h-100">
+                <ul class="nav nav-pills nav-fill gap-1 mb-3" role="tablist">
+                    <li class="nav-item">
+                        <button class="nav-link active py-1 px-2 small" data-bs-toggle="pill" data-bs-target="#tabVehicules" type="button">Voitures Live</button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link py-1 px-2 small" data-bs-toggle="pill" data-bs-target="#tabAgences" type="button">Agences</button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link py-1 px-2 small" data-bs-toggle="pill" data-bs-target="#tabPoints" type="button">Points</button>
+                    </li>
+                </ul>
+
+                <div class="tab-content map-sidebar-list">
+                    <div class="tab-pane fade show active" id="tabVehicules">
+                        <div id="listVehicules" class="d-flex flex-column gap-2"></div>
+                    </div>
+                    <div class="tab-pane fade" id="tabAgences">
+                        <div id="listAgences" class="d-flex flex-column gap-2"></div>
+                    </div>
+                    <div class="tab-pane fade" id="tabPoints">
+                        <div id="listPoints" class="d-flex flex-column gap-2"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script th:inline="javascript">
+        const carteData = /*[[${carte}]]*/ { agences: [], pointsRetrait: [], vehicules: [] };
+
+        const map = L.map('driveawayMap').setView([36.20, 10.45], 7);
+        const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+        const esriStreetLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri',
+            maxZoom: 19
+        });
+        const esriSatelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri',
+            maxZoom: 19
+        });
+        L.control.layers({
+            'OpenStreetMap': osmLayer,
+            'Esri Plan': esriStreetLayer,
+            'Esri Satellite': esriSatelliteLayer
+        }).addTo(map);
+
+        map.on('baselayerchange', function (e) {
+            const el = document.getElementById('driveawayMap');
+            if (e.name === 'Esri Satellite') {
+                el.classList.remove('map-dark');
+            }
+        });
+
+        function toggleMapTheme() {
+            const el = document.getElementById('driveawayMap');
+            const btn = document.getElementById('btnTheme');
+            const isDark = el.classList.toggle('map-dark');
+            btn.innerHTML = isDark
+                ? '<i class="bi bi-sun"></i> Mode Clair'
+                : '<i class="bi bi-moon-stars"></i> Mode Sombre';
+        }
+
+        const agenceLayer = L.layerGroup().addTo(map);
+        const pointLayer = L.layerGroup().addTo(map);
+        const trailLayer = L.layerGroup().addTo(map);
+        const vehiculeLayer = L.layerGroup().addTo(map);
+
+        const staticMarkerRegistry = new Map();
+        // idVehicule -> { marker, polyline, lat, lon, animFrame, data }
+        const liveVehiclesMap = new Map();
+        let latestTrackingData = null;
+        let trackingActive = true;
+        let followedVehicleId = null;
+
+        function populateCities() {
+            const sel = document.getElementById('filterVille');
+            const cities = [...new Set((carteData.agences || []).map(a => a.ville))].sort();
+            cities.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c;
+                opt.textContent = c;
+                sel.appendChild(opt);
+            });
+        }
+
+        function createPin(color, iconClass, size) {
+            return L.divIcon({
+                className: '',
+                html: `<div class="custom-pin" style="background:${color}; width:${size}px; height:${size}px;"><i class="bi ${iconClass}"></i></div>`,
+                iconSize: [size, size],
+                iconAnchor: [size / 2, size / 2],
+                popupAnchor: [0, -size / 2]
+            });
+        }
+
+        function createCarTrackerIcon(v) {
+            const color = vehiculeColor(v.statut);
+            const pulseHtml = v.enMouvement
+                ? `<div class="tracker-pulse" style="background:${color};"></div>`
+                : '';
+            const speedText = v.enMouvement ? `${v.vitesseKmh} km/h` : '0 km/h';
+            const arrowRot = v.enMouvement ? `transform: rotate(${v.capDegres - 90}deg);` : '';
+            const iconClass = v.enMouvement ? 'bi-send-fill' : 'bi-car-front-fill';
+            return L.divIcon({
+                className: '',
+                html: `
+                    <div class="tracker-pin-wrap">
+                        ${pulseHtml}
+                        <div class="tracker-car-badge" style="background:${color};">
+                            <i class="bi ${iconClass}" style="${arrowRot}"></i>
+                        </div>
+                        <div class="tracker-speed-tag">${escapeHtml(v.immatriculation)} &bull; ${speedText}</div>
+                    </div>`,
+                iconSize: [36, 48],
+                iconAnchor: [18, 18],
+                popupAnchor: [0, -18]
+            });
+        }
+
+        function vehiculeColor(statut) {
+            if (statut === 'DISPONIBLE') return '#10b981';
+            if (statut === 'LOUE') return '#0ea5e9';
+            if (statut === 'EN_MAINTENANCE') return '#f59e0b';
+            return '#f43f5e';
+        }
+
+        function escapeHtml(text) {
+            if (text === null || text === undefined) return '';
+            return String(text)
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;');
+        }
+
+        function focusStaticMarker(key, lat, lon) {
+            stopFollowCar();
+            map.flyTo([lat, lon], 14, { duration: 0.7 });
+            const marker = staticMarkerRegistry.get(key);
+            if (marker) {
+                setTimeout(() => marker.openPopup(), 350);
+            }
+        }
+
+        function focusLiveCar(idVehicule) {
+            const entry = liveVehiclesMap.get(idVehicule);
+            if (!entry) return;
+            map.flyTo([entry.lat, entry.lon], 15, { duration: 0.6 });
+            setTimeout(() => entry.marker.openPopup(), 320);
+        }
+
+        function followLiveCar(idVehicule) {
+            const entry = liveVehiclesMap.get(idVehicule);
+            if (!entry) return;
+            followedVehicleId = idVehicule;
+            const stopBtn = document.getElementById('btnStopFollow');
+            if (stopBtn) stopBtn.classList.remove('d-none');
+            map.flyTo([entry.lat, entry.lon], Math.max(map.getZoom(), 15), { duration: 0.5 });
+            setTimeout(() => entry.marker.openPopup(), 260);
+            syncLiveMarkers();
+        }
+
+        function stopFollowCar() {
+            if (followedVehicleId === null) return;
+            followedVehicleId = null;
+            const stopBtn = document.getElementById('btnStopFollow');
+            if (stopBtn) stopBtn.classList.add('d-none');
+            syncLiveMarkers();
+        }
+
+        function zoomRegion(region) {
+            stopFollowCar();
+            if (region === 'tunis') {
+                map.flyTo([36.845, 10.22], 12, { duration: 0.7 });
+            } else if (region === 'sahel') {
+                map.flyTo([35.80, 10.66], 11, { duration: 0.7 });
+            }
+        }
+
+        function renderStaticLayers() {
+            agenceLayer.clearLayers();
+            pointLayer.clearLayers();
+            staticMarkerRegistry.clear();
+
+            const showAgences = document.getElementById('layerAgences').checked;
+            const showPoints = document.getElementById('layerPoints').checked;
+            const ville = document.getElementById('filterVille').value;
+
+            const listAgences = document.getElementById('listAgences');
+            const listPoints = document.getElementById('listPoints');
+            listAgences.innerHTML = '';
+            listPoints.innerHTML = '';
+
+            (carteData.agences || [])
+                .filter(a => !ville || a.ville === ville)
+                .forEach(a => {
+                    const key = 'agence-' + a.id;
+                    const color = a.statut === 'ACTIVE' ? '#6366f1' : '#f43f5e';
+                    const popup = `
+                        <div>
+                            <div style="font-weight:700; font-size:1rem; margin-bottom:4px;">${escapeHtml(a.nom)}</div>
+                            <div style="color:#94a3b8; font-size:0.8rem; margin-bottom:6px;">${escapeHtml(a.adresse)} (${escapeHtml(a.ville)})</div>
+                            <div style="font-size:0.8rem;">Statut : <strong>${escapeHtml(a.statut)}</strong></div>
+                            <div style="font-size:0.8rem;">Points : <strong>${a.nombrePointsRetrait}</strong></div>
+                            <div style="font-size:0.8rem; color:#94a3b8;">Tél : ${escapeHtml(a.telephone)}</div>
+                        </div>`;
+                    if (showAgences) {
+                        const marker = L.marker([a.latitude, a.longitude], {
+                            icon: createPin(color, 'bi-buildings-fill', 30)
+                        }).bindPopup(popup).addTo(agenceLayer);
+                        staticMarkerRegistry.set(key, marker);
+                    }
+                    listAgences.insertAdjacentHTML('beforeend', `
+                        <div class="map-item" onclick="focusStaticMarker('${key}', ${a.latitude}, ${a.longitude})">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <strong class="small">${escapeHtml(a.nom)}</strong>
+                                <span class="badge-status ${a.statut === 'ACTIVE' ? 'badge-active' : 'badge-temp'}" style="font-size:0.68rem;">${escapeHtml(a.statut)}</span>
+                            </div>
+                            <div class="small" style="color:var(--text-muted);">${escapeHtml(a.ville)} &bull; ${a.nombrePointsRetrait} pt(s)</div>
+                        </div>`);
+                });
+
+            (carteData.pointsRetrait || [])
+                .filter(p => !ville || p.agenceVille === ville)
+                .forEach(p => {
+                    const key = 'point-' + p.id;
+                    const popup = `
+                        <div>
+                            <div style="font-weight:700; font-size:0.95rem;">${escapeHtml(p.nom)}</div>
+                            <div style="color:#38bdf8; font-size:0.78rem; margin-bottom:4px;">${escapeHtml(p.typePoint)} &bull; ${escapeHtml(p.agenceNom)}</div>
+                            <div style="color:#94a3b8; font-size:0.78rem; margin-bottom:6px;">${escapeHtml(p.adresse)}</div>
+                            <div style="font-size:0.78rem;">Retrait : <strong>${p.retraitAutorise ? 'Oui' : 'Non'}</strong> &bull; Retour : <strong>${p.retourAutorise ? 'Oui' : 'Non'}</strong></div>
+                            <div style="font-size:0.78rem;">Inter-villes : <strong>${p.autreVilleAutorise ? 'Oui' : 'Non'}</strong> &bull; Capacité : <strong>${p.capaciteMax}</strong></div>
+                        </div>`;
+                    if (showPoints) {
+                        const marker = L.marker([p.latitude, p.longitude], {
+                            icon: createPin('#0ea5e9', 'bi-pin-map-fill', 24)
+                        }).bindPopup(popup).addTo(pointLayer);
+                        staticMarkerRegistry.set(key, marker);
+                    }
+                    listPoints.insertAdjacentHTML('beforeend', `
+                        <div class="map-item" onclick="focusStaticMarker('${key}', ${p.latitude}, ${p.longitude})">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <strong class="small">${escapeHtml(p.nom)}</strong>
+                                <span class="badge-status badge-info-soft" style="font-size:0.68rem;">${escapeHtml(p.typePoint)}</span>
+                            </div>
+                            <div class="small" style="color:var(--text-muted);">${escapeHtml(p.agenceNom)} (${escapeHtml(p.agenceVille)})</div>
+                        </div>`);
+                });
+        }
+
+        function buildCarPopup(v) {
+            const color = vehiculeColor(v.statut);
+            const imgHtml = v.imageUrl
+                ? `<img src="${escapeHtml(v.imageUrl)}" alt="car" style="width:100%; height:92px; object-fit:cover; border-radius:8px; margin-bottom:8px;">`
+                : '';
+            const stateBadge = v.enMouvement
+                ? `<span style="color:#10b981; font-weight:700;">${v.vitesseKmh} km/h &bull; Cap ${v.capDegres}&deg;</span>`
+                : `<span style="color:#f59e0b; font-weight:700;">À l'arrêt (0 km/h)</span>`;
+            const routingLabel = v.routingMode ? escapeHtml(v.routingMode) : 'Stationnaire';
+            const isFollowed = followedVehicleId === v.idVehicule;
+            const followBtn = isFollowed
+                ? `<button type="button" class="btn btn-warning btn-sm w-100 mt-2" onclick="stopFollowCar()"><i class="bi bi-pause-circle"></i> Arrêter le suivi</button>`
+                : `<button type="button" class="btn btn-primary btn-sm w-100 mt-2" onclick="followLiveCar(${v.idVehicule})"><i class="bi bi-crosshair"></i> Suivre sur rue</button>`;
+            return `
+                <div>
+                    ${imgHtml}
+                    <div style="font-weight:700; font-size:0.95rem;">${escapeHtml(v.marque)} ${escapeHtml(v.modele)}</div>
+                    <div style="color:#a5b4fc; font-size:0.8rem; margin-bottom:4px;">${escapeHtml(v.immatriculation)} &bull; ${escapeHtml(v.categorieNom)}</div>
+                    <div style="font-size:0.78rem;">Statut : <strong style="color:${color};">${escapeHtml(v.statut)}</strong> &bull; ${v.kilometrage ?? 0} km</div>
+                    <div style="font-size:0.78rem; margin-top:4px;">Vitesse : ${stateBadge}</div>
+                    <div style="font-size:0.78rem; color:#94a3b8; margin-top:3px;">Trajet : <strong>${escapeHtml(v.trajet)}</strong></div>
+                    <div style="font-size:0.74rem; color:#38bdf8; margin-top:3px;">Routage : <strong>${routingLabel}</strong></div>
+                    ${followBtn}
+                </div>`;
+        }
+
+        function animateMarker(entry, targetLat, targetLon, durationMs) {
+            if (entry.animFrame) {
+                cancelAnimationFrame(entry.animFrame);
+            }
+            const startLat = entry.lat;
+            const startLon = entry.lon;
+            const startTime = performance.now();
+
+            function step(now) {
+                const elapsed = now - startTime;
+                const t = Math.min(1, elapsed / durationMs);
+                const lat = startLat + (targetLat - startLat) * t;
+                const lon = startLon + (targetLon - startLon) * t;
+                entry.lat = lat;
+                entry.lon = lon;
+                entry.marker.setLatLng([lat, lon]);
+                if (followedVehicleId === entry.idVehicule) {
+                    map.panTo([lat, lon], { animate: false });
+                }
+                if (t < 1) {
+                    entry.animFrame = requestAnimationFrame(step);
+                } else {
+                    entry.animFrame = null;
+                }
+            }
+            entry.animFrame = requestAnimationFrame(step);
+        }
+
+        function syncLiveMarkers() {
+            if (!latestTrackingData) return;
+
+            const showVehicules = document.getElementById('layerVehicules').checked;
+            const showTrails = document.getElementById('layerTrails').checked;
+            const ville = document.getElementById('filterVille').value;
+            const vStatut = document.getElementById('filterVehiculeStatut').value;
+
+            const filteredCars = (latestTrackingData.vehicules || [])
+                .filter(v => !ville || v.agenceVille === ville)
+                .filter(v => !vStatut || v.statut === vStatut);
+
+            const visibleIds = new Set(filteredCars.map(v => v.idVehicule));
+
+            // Remove hidden/stale markers
+            for (const [id, entry] of liveVehiclesMap.entries()) {
+                if (!showVehicules || !visibleIds.has(id)) {
+                    if (entry.animFrame) cancelAnimationFrame(entry.animFrame);
+                    vehiculeLayer.removeLayer(entry.marker);
+                    trailLayer.removeLayer(entry.polyline);
+                    liveVehiclesMap.delete(id);
+                    if (followedVehicleId === id) {
+                        followedVehicleId = null;
+                        const stopBtn = document.getElementById('btnStopFollow');
+                        if (stopBtn) stopBtn.classList.add('d-none');
+                    }
+                }
+            }
+
+            const listVehicules = document.getElementById('listVehicules');
+            listVehicules.innerHTML = '';
+
+            if (filteredCars.length === 0) {
+                const offlineBtn = latestTrackingData.modeDegrade && !latestTrackingData.demoWhenOffline
+                    ? `<button type="button" class="btn btn-primary btn-sm w-100 mt-2" onclick="toggleOfflineDemo()"><i class="bi bi-play-circle"></i> Simuler flotte sur rues (OSRM)</button>`
+                    : '';
+                listVehicules.innerHTML = `
+                    <div class="small p-2" style="color:var(--text-muted);">
+                        Aucun véhicule à afficher (${latestTrackingData.modeDegrade ? 'vehicule-service hors ligne' : 'aucun résultat'}).
+                        ${offlineBtn}
+                    </div>`;
+                return;
+            }
+
+            filteredCars.forEach(v => {
+                const color = vehiculeColor(v.statut);
+                const speedLabel = v.enMouvement ? `${v.vitesseKmh} km/h` : 'Arrêt';
+                const activeBorder = followedVehicleId === v.idVehicule ? ' style="border-color:#6366f1; background:rgba(99,102,241,0.14);"' : '';
+                const followTag = followedVehicleId === v.idVehicule ? ' <span class="badge bg-primary" style="font-size:0.65rem;">Suivi</span>' : '';
+                listVehicules.insertAdjacentHTML('beforeend', `
+                    <div class="map-item"${activeBorder} onclick="followLiveCar(${v.idVehicule})">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <strong class="small">${escapeHtml(v.marque)} ${escapeHtml(v.modele)}${followTag}</strong>
+                            <code style="font-size:0.72rem; color:#a5b4fc;">${escapeHtml(v.immatriculation)}</code>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center small mt-1">
+                            <span style="color:var(--text-muted);">${escapeHtml(v.trajet)}</span>
+                            <span style="color:${color}; font-weight:700;">${speedLabel}</span>
+                        </div>
+                    </div>`);
+
+                if (!showVehicules) return;
+
+                let entry = liveVehiclesMap.get(v.idVehicule);
+                const trailCoords = (v.trail || []).map(pt => [pt[0], pt[1]]);
+                if (!entry) {
+                    const marker = L.marker([v.latitude, v.longitude], {
+                        icon: createCarTrackerIcon(v)
+                    }).bindPopup(buildCarPopup(v)).addTo(vehiculeLayer);
+
+                    const polyline = L.polyline(trailCoords, {
+                        color: color,
+                        weight: 3,
+                        opacity: 0.72,
+                        dashArray: '6, 6'
+                    });
+                    if (showTrails) polyline.addTo(trailLayer);
+
+                    liveVehiclesMap.set(v.idVehicule, {
+                        idVehicule: v.idVehicule,
+                        marker: marker,
+                        polyline: polyline,
+                        lat: v.latitude,
+                        lon: v.longitude,
+                        animFrame: null,
+                        data: v
+                    });
+                } else {
+                    entry.marker.setIcon(createCarTrackerIcon(v));
+                    entry.marker.setPopupContent(buildCarPopup(v));
+                    animateMarker(entry, v.latitude, v.longitude, 950);
+                    entry.polyline.setLatLngs(trailCoords);
+                    if (showTrails && !trailLayer.hasLayer(entry.polyline)) {
+                        entry.polyline.addTo(trailLayer);
+                    } else if (!showTrails && trailLayer.hasLayer(entry.polyline)) {
+                        trailLayer.removeLayer(entry.polyline);
+                    }
+                    entry.data = v;
+                }
+            });
+        }
+
+        function updateTrackingHeader(data) {
+            trackingActive = data.running;
+            document.getElementById('trackedCount').textContent = data.totalTracked;
+            document.getElementById('movingCount').textContent = data.activeMovingCount;
+            document.getElementById('lastTickLabel').textContent =
+                `Télémétrie GPS (${data.sourceService}) • ${data.timestamp ? data.timestamp.replace('T', ' ').slice(0, 19) : 'Live'}`;
+
+            const speedSel = document.getElementById('speedSelect');
+            if (speedSel && data.speedMultiplier) {
+                speedSel.value = String(data.speedMultiplier);
+            }
+
+            const pill = document.getElementById('liveStatusPill');
+            const text = document.getElementById('liveStatusText');
+            const btn = document.getElementById('btnTrackingToggle');
+            const demoBtn = document.getElementById('btnOfflineDemo');
+            if (demoBtn) {
+                if (data.modeDegrade) {
+                    demoBtn.classList.remove('d-none');
+                    demoBtn.innerHTML = data.demoWhenOffline
+                        ? '<i class="bi bi-stop-circle"></i> Arrêter Démo'
+                        : '<i class="bi bi-car-front"></i> Simuler Flotte OSRM';
+                } else {
+                    demoBtn.classList.add('d-none');
+                }
+            }
+            if (data.modeDegrade && !data.demoWhenOffline) {
+                pill.className = 'badge-status badge-temp';
+                text.textContent = 'Flotte : mode dégradé';
+            } else if (data.running) {
+                pill.className = 'badge-status badge-active';
+                const prefix = data.demoWhenOffline ? 'DÉMO OSRM' : 'LIVE GPS';
+                text.textContent = `${prefix} • ${data.activeMovingCount} en route (${data.speedMultiplier || 2}x)`;
+            } else {
+                pill.className = 'badge-status badge-temp';
+                text.textContent = 'LIVE GPS • En pause';
+            }
+            btn.innerHTML = data.running
+                ? '<i class="bi bi-pause-fill"></i> Pause Tracker'
+                : '<i class="bi bi-play-fill"></i> Reprendre Tracker';
+        }
+
+        async function pollTracking() {
+            try {
+                const resp = await fetch('/api/agences/carte/tracking');
+                if (!resp.ok) return;
+                latestTrackingData = await resp.json();
+                updateTrackingHeader(latestTrackingData);
+                syncLiveMarkers();
+            } catch (e) {
+                console.warn('Erreur polling GPS:', e);
+            }
+        }
+
+        async function toggleTracking() {
+            try {
+                const next = !trackingActive;
+                const resp = await fetch(`/api/agences/carte/tracking?running=${next}`, { method: 'PATCH' });
+                if (!resp.ok) return;
+                latestTrackingData = await resp.json();
+                updateTrackingHeader(latestTrackingData);
+                syncLiveMarkers();
+            } catch (e) {
+                console.warn('Erreur bascule tracker:', e);
+            }
+        }
+
+        async function changeTrackingSpeed() {
+            const sel = document.getElementById('speedSelect');
+            if (!sel) return;
+            try {
+                const resp = await fetch(`/api/agences/carte/tracking?speedMultiplier=${sel.value}`, { method: 'PATCH' });
+                if (!resp.ok) return;
+                latestTrackingData = await resp.json();
+                updateTrackingHeader(latestTrackingData);
+                syncLiveMarkers();
+            } catch (e) {
+                console.warn('Erreur changement vitesse:', e);
+            }
+        }
+
+        async function toggleOfflineDemo() {
+            const next = !(latestTrackingData && latestTrackingData.demoWhenOffline);
+            try {
+                const resp = await fetch(`/api/agences/carte/tracking?demoWhenOffline=${next}`, { method: 'PATCH' });
+                if (!resp.ok) return;
+                latestTrackingData = await resp.json();
+                updateTrackingHeader(latestTrackingData);
+                syncLiveMarkers();
+            } catch (e) {
+                console.warn('Erreur bascule démo hors-ligne:', e);
+            }
+        }
+
+        function fitAllMarkers() {
+            stopFollowCar();
+            const pts = [];
+            (carteData.agences || []).forEach(a => pts.push([a.latitude, a.longitude]));
+            (carteData.pointsRetrait || []).forEach(p => pts.push([p.latitude, p.longitude]));
+            for (const entry of liveVehiclesMap.values()) {
+                pts.push([entry.lat, entry.lon]);
+            }
+            if (pts.length > 0) {
+                map.fitBounds(pts, { padding: [35, 35] });
+            } else {
+                map.setView([36.20, 10.45], 7);
+            }
+        }
+
+        populateCities();
+        renderStaticLayers();
+        pollTracking().then(() => {
+            fitAllMarkers();
+            setInterval(pollTracking, 1000);
+        });
+    </script>
+</div>
+</body>
+</html>
