@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
  * Thymeleaf Backoffice UI controller aligned with vehicule-service Backoffice architecture.
  */
 @Controller
-@RequestMapping("/backoffice")
+@RequestMapping("/agence-backoffice")
 public class BackofficeController {
 
     private final AgenceService agenceService;
@@ -121,7 +121,7 @@ public class BackofficeController {
             return "layout";
         } catch (Exception ex) {
             ra.addFlashAttribute("error", ex.getMessage());
-            return "redirect:/backoffice/agences";
+            return "redirect:/agence-backoffice/agences";
         }
     }
 
@@ -153,8 +153,8 @@ public class BackofficeController {
             if (validationError != null) {
                 ra.addFlashAttribute("error", validationError);
                 return form.getId() != null
-                        ? "redirect:/backoffice/agences/edit/" + form.getId()
-                        : "redirect:/backoffice/agences/new";
+                        ? "redirect:/agence-backoffice/agences/edit/" + form.getId()
+                        : "redirect:/agence-backoffice/agences/new";
             }
 
             if (form.getId() != null) {
@@ -167,7 +167,7 @@ public class BackofficeController {
         } catch (Exception ex) {
             ra.addFlashAttribute("error", ex.getMessage());
         }
-        return "redirect:/backoffice/agences";
+        return "redirect:/agence-backoffice/agences";
     }
 
     @PostMapping("/agences/statut/{id}")
@@ -180,7 +180,7 @@ public class BackofficeController {
         } catch (Exception ex) {
             ra.addFlashAttribute("error", ex.getMessage());
         }
-        return "redirect:/backoffice/agences";
+        return "redirect:/agence-backoffice/agences";
     }
 
     @PostMapping("/agences/delete/{id}")
@@ -191,7 +191,7 @@ public class BackofficeController {
         } catch (Exception ex) {
             ra.addFlashAttribute("error", ex.getMessage());
         }
-        return "redirect:/backoffice/agences";
+        return "redirect:/agence-backoffice/agences";
     }
 
     // ==================== Points de retrait ====================
@@ -270,7 +270,7 @@ public class BackofficeController {
             return "layout";
         } catch (Exception ex) {
             ra.addFlashAttribute("error", ex.getMessage());
-            return "redirect:/backoffice/points";
+            return "redirect:/agence-backoffice/points";
         }
     }
 
@@ -279,7 +279,7 @@ public class BackofficeController {
         try {
             if (form.getAgenceId() == null) {
                 ra.addFlashAttribute("error", "Veuillez sélectionner une agence de rattachement.");
-                return "redirect:/backoffice/points/new";
+                return "redirect:/agence-backoffice/points/new";
             }
 
             PointRetraitRequest request = new PointRetraitRequest(
@@ -300,8 +300,8 @@ public class BackofficeController {
             if (validationError != null) {
                 ra.addFlashAttribute("error", validationError);
                 return form.getId() != null
-                        ? "redirect:/backoffice/points/edit/" + form.getAgenceId() + "/" + form.getId()
-                        : "redirect:/backoffice/points/new?agenceId=" + form.getAgenceId();
+                        ? "redirect:/agence-backoffice/points/edit/" + form.getAgenceId() + "/" + form.getId()
+                        : "redirect:/agence-backoffice/points/new?agenceId=" + form.getAgenceId();
             }
 
             if (form.getId() != null) {
@@ -314,7 +314,7 @@ public class BackofficeController {
         } catch (Exception ex) {
             ra.addFlashAttribute("error", ex.getMessage());
         }
-        return "redirect:/backoffice/points";
+        return "redirect:/agence-backoffice/points";
     }
 
     @PostMapping("/points/delete/{agenceId}/{pointId}")
@@ -327,7 +327,7 @@ public class BackofficeController {
         } catch (Exception ex) {
             ra.addFlashAttribute("error", ex.getMessage());
         }
-        return "redirect:/backoffice/points";
+        return "redirect:/agence-backoffice/points";
     }
 
     // ==================== Carte & Mapping ====================

@@ -7,7 +7,7 @@
             <i class="bi bi-pin-map" style="color:var(--accent);"></i>
             <span th:text="${point.id != null} ? 'Modifier le point de retrait' : 'Nouveau point de retrait'">Point</span>
         </h2>
-        <a th:href="@{/backoffice/points}" class="btn btn-secondary">
+        <a th:href="@{/agence-backoffice/points}" class="btn btn-secondary">
             <i class="bi bi-arrow-left"></i> Retour
         </a>
     </div>
@@ -18,7 +18,7 @@
     </div>
 
     <div class="stat-card p-4">
-        <form th:action="@{/backoffice/points/save}" th:object="${point}" method="post">
+        <form th:action="@{/agence-backoffice/points/save}" th:object="${point}" method="post">
             <input type="hidden" th:field="*{id}"/>
 
             <div class="row g-3">
@@ -91,7 +91,7 @@
                 <button type="submit" class="btn btn-primary">
                     <i class="bi bi-check-lg"></i> Enregistrer
                 </button>
-                <a th:href="@{/backoffice/points}" class="btn btn-secondary">Annuler</a>
+                <a th:href="@{/agence-backoffice/points}" class="btn btn-secondary">Annuler</a>
             </div>
         </form>
     </div>

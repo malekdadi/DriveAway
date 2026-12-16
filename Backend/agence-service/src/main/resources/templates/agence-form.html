@@ -7,7 +7,7 @@
             <i class="bi bi-buildings" style="color:var(--accent);"></i>
             <span th:text="${agence.id != null} ? 'Modifier l\'agence' : 'Nouvelle agence'">Agence</span>
         </h2>
-        <a th:href="@{/backoffice/agences}" class="btn btn-secondary">
+        <a th:href="@{/agence-backoffice/agences}" class="btn btn-secondary">
             <i class="bi bi-arrow-left"></i> Retour
         </a>
     </div>
@@ -18,7 +18,7 @@
     </div>
 
     <div class="stat-card p-4">
-        <form th:action="@{/backoffice/agences/save}" th:object="${agence}" method="post" id="agenceForm">
+        <form th:action="@{/agence-backoffice/agences/save}" th:object="${agence}" method="post" id="agenceForm">
             <input type="hidden" th:field="*{id}"/>
 
             <div class="row g-3">
@@ -91,7 +91,7 @@
                 <button type="submit" class="btn btn-primary">
                     <i class="bi bi-check-lg"></i> Enregistrer
                 </button>
-                <a th:href="@{/backoffice/agences}" class="btn btn-secondary">Annuler</a>
+                <a th:href="@{/agence-backoffice/agences}" class="btn btn-secondary">Annuler</a>
             </div>
         </form>
     </div>

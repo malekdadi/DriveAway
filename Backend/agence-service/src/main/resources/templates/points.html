@@ -4,7 +4,7 @@
 <div th:fragment="content">
     <div class="section-header">
         <h2><i class="bi bi-pin-map" style="color:var(--accent);"></i> Points de retrait &amp; restitution</h2>
-        <a th:href="@{/backoffice/points/new(agenceId=${selectedAgenceId})}" class="btn btn-primary">
+        <a th:href="@{/agence-backoffice/points/new(agenceId=${selectedAgenceId})}" class="btn btn-primary">
             <i class="bi bi-plus-lg"></i> Nouveau point
         </a>
     </div>
@@ -20,7 +20,7 @@
 
     <!-- Filtre par agence -->
     <div class="stat-card p-3 mb-4">
-        <form th:action="@{/backoffice/points}" method="get" class="row g-3 align-items-end">
+        <form th:action="@{/agence-backoffice/points}" method="get" class="row g-3 align-items-end">
             <div class="col-md-6">
                 <label class="form-label" for="agenceFilter">Filtrer par agence</label>
                 <select id="agenceFilter" name="agenceId" class="form-select" onchange="this.form.submit()">
@@ -37,7 +37,7 @@
                 </div>
             </div>
             <div class="col-md-2">
-                <a th:href="@{/backoffice/points}" class="btn btn-secondary w-100">Réinitialiser</a>
+                <a th:href="@{/agence-backoffice/points}" class="btn btn-secondary w-100">Réinitialiser</a>
             </div>
         </form>
     </div>
@@ -86,9 +86,9 @@
                     </td>
                     <td>
                         <div class="d-flex gap-1">
-                            <a th:href="@{/backoffice/points/edit/{aId}/{pId}(aId=${p.agenceId()}, pId=${p.id()})}"
+                            <a th:href="@{/agence-backoffice/points/edit/{aId}/{pId}(aId=${p.agenceId()}, pId=${p.id()})}"
                                class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i></a>
-                            <form th:action="@{/backoffice/points/delete/{aId}/{pId}(aId=${p.agenceId()}, pId=${p.id()})}"
+                            <form th:action="@{/agence-backoffice/points/delete/{aId}/{pId}(aId=${p.agenceId()}, pId=${p.id()})}"
                                   method="post" onsubmit="return confirm('Supprimer ce point de retrait ?');">
                                 <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i></button>
                             </form>

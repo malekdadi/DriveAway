@@ -311,23 +311,23 @@ class AgenceServiceIntegrationTest {
 
     @Test
     void shouldRenderThymeleafBackofficeAdminPagesAndHandleCrudForms() throws Exception {
-        mockMvc.perform(get("/backoffice"))
+        mockMvc.perform(get("/agence-backoffice"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Tableau de bord Réseau")));
 
-        mockMvc.perform(get("/backoffice/agences"))
+        mockMvc.perform(get("/agence-backoffice/agences"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Tunis-Carthage")));
 
-        mockMvc.perform(get("/backoffice/points"))
+        mockMvc.perform(get("/agence-backoffice/points"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Points de retrait")));
 
-        mockMvc.perform(get("/backoffice/outils"))
+        mockMvc.perform(get("/agence-backoffice/outils"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Outils Métier")));
 
-        mockMvc.perform(get("/backoffice/carte"))
+        mockMvc.perform(get("/agence-backoffice/carte"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Carte &amp; Mapping")));
 
@@ -369,7 +369,7 @@ class AgenceServiceIntegrationTest {
                 .andExpect(jsonPath("$.speedMultiplier").value(2))
                 .andExpect(jsonPath("$.demoWhenOffline").value(false));
 
-        mockMvc.perform(post("/backoffice/agences/save")
+        mockMvc.perform(post("/agence-backoffice/agences/save")
                         .param("nom", "Nabeul Plage")
                         .param("ville", "Nabeul")
                         .param("adresse", "Avenue Habib Thameur, Nabeul")
@@ -379,6 +379,6 @@ class AgenceServiceIntegrationTest {
                         .param("joursOuverture", "LUN,MAR,MER,JEU,VEN,SAM")
                         .param("statut", "ACTIVE"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/backoffice/agences"));
+                .andExpect(redirectedUrl("/agence-backoffice/agences"));
     }
 }
