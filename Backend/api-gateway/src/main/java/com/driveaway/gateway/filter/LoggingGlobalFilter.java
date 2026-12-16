@@ -78,12 +78,14 @@ public class LoggingGlobalFilter implements GlobalFilter, Ordered {
             return "FACTURATION-SERVICE";
         } else if (path.startsWith("/api/reservations")) {
             return "RESERVATION-SERVICE";
-        } else if (path.startsWith("/api/agences")) {
+        } else if (path.startsWith("/api/agences") || path.startsWith("/agence-backoffice")) {
             return "AGENCE-SERVICE";
         } else if (path.startsWith("/api/utilisateurs") || path.startsWith("/api/users") || path.startsWith("/api/profils") || path.startsWith("/api/auth")) {
             return "UTILISATEUR-SERVICE";
         } else if (path.startsWith("/api/maintenance")) {
             return "MAINTENANCE-SERVICE";
+        } else if (path.startsWith("/api/notifications")) {
+            return "NOTIFICATION-SERVICE";
         }
         return "API-GATEWAY";
     }

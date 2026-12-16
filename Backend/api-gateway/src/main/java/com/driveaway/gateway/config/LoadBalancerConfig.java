@@ -10,9 +10,12 @@ import org.springframework.context.annotation.Configuration;
  * while all other microservices continue using the default RoundRobinLoadBalancer.
  */
 @Configuration
-@LoadBalancerClients({
-        @LoadBalancerClient(name = "VEHICULE-SERVICE", configuration = VehiculeLoadBalancerConfig.class),
-        @LoadBalancerClient(name = "vehicule-service", configuration = VehiculeLoadBalancerConfig.class)
-})
+@LoadBalancerClients(
+        value = {
+                @LoadBalancerClient(name = "VEHICULE-SERVICE", configuration = VehiculeLoadBalancerConfig.class),
+                @LoadBalancerClient(name = "vehicule-service", configuration = VehiculeLoadBalancerConfig.class)
+        },
+        defaultConfiguration = DefaultRoundRobinLoadBalancerConfig.class
+)
 public class LoadBalancerConfig {
 }

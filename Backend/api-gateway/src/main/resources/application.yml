@@ -5,6 +5,12 @@ spring:
   application:
     name: api-gateway
 
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8089/realms/driveaway/protocol/openid-connect/certs}
+
   cloud:
     loadbalancer:
       # Faster refresh (10s instead of 35s default) for multi-instance demos
@@ -82,7 +88,7 @@ spring:
         - id: agence-service-routes
           uri: lb://AGENCE-SERVICE
           predicates:
-            - Path=/api/agences/**
+            - Path=/api/agences/**, /agence-backoffice/**, /agence-backoffice
 
         # 4. Facturation & Paiement Service (Malek - registers as facturation-service)
         - id: facturation-service-routes
@@ -106,6 +112,12 @@ spring:
           uri: lb://MAINTENANCE-SERVICE
           predicates:
             - Path=/api/maintenance/**
+
+        # 7. Notification Common Service (Flask + MongoDB)
+        - id: notification-service-routes
+          uri: lb://NOTIFICATION-SERVICE
+          predicates:
+            - Path=/api/notifications/**
 
 # ===================================================================
 # Dynamic Eureka Discovery Configuration (Multi-PC Network Ready)
@@ -150,6 +162,10 @@ info:
     description: DriveAway - Central Spring Cloud API Gateway
     team: DriveAway - Achref Reguiai
 
+app:
+  security:
+    enabled: ${SECURITY_ENABLED:true}
+
 # ===================================================================
 # Resilience4j Circuit Breaker & TimeLimiter (Atelier 6 Bonus)
 # ===================================================================
@@ -186,6 +202,8 @@ springdoc:
         url: /reservation-service/v3/api-docs
       - name: utilisateur-service (Wissal)
         url: /utilisateur-service/v3/api-docs
+      - name: notification-service (Commun Flask/MongoDB)
+        url: /notification-service/v3/api-docs
 
 # Logging level for live monitoring of gateway traffic & LoadBalancer routing (Atelier 6)
 logging:
