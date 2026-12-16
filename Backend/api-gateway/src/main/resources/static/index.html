@@ -78,11 +78,11 @@
             <div class="p-5 rounded-2xl bg-slate-900/50 border border-slate-800 backdrop-blur hover:border-slate-700 transition">
                 <div class="text-xs font-medium uppercase tracking-wider text-slate-400 mb-2">Active Dynamic Routes</div>
                 <div class="flex items-baseline gap-2">
-                    <span class="text-3xl font-extrabold text-violet-400">6</span>
+                    <span class="text-3xl font-extrabold text-violet-400">8</span>
                     <span class="text-xs text-slate-400">Microservices</span>
                 </div>
                 <div class="mt-3 text-xs text-slate-400 truncate">
-                    Vehicule, Facture, Resa, Agence...
+                    Vehicule, Facture, Resa, Agence, Notif...
                 </div>
             </div>
 
@@ -96,6 +96,20 @@
                     Random on <code class="text-indigo-300 font-mono">vehicule</code> • CORS deduped
                 </div>
             </div>
+        </div>
+
+        <!-- Keycloak Admin Unlock Banner (shown only when Gateway /api/gateway/** returns 401/403) -->
+        <div id="auth-banner" class="hidden p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <div class="text-xs font-bold text-amber-300 uppercase tracking-wider">Keycloak ADMIN Required</div>
+                <div class="text-xs text-slate-300" id="auth-status-text">Protected by OAuth2 JWT. Sign in with an ADMIN user on Keycloak (:8089) or paste an ADMIN Bearer token to unlock live Gateway stats &amp; logs.</div>
+            </div>
+            <form id="auth-form" class="flex flex-wrap items-center gap-2" onsubmit="unlockDashboard(event)">
+                <input id="kc-user" type="text" placeholder="Username" value="admin" class="px-2.5 py-1.5 rounded-lg text-xs bg-slate-900 border border-slate-700 text-white w-28" required>
+                <input id="kc-pass" type="password" placeholder="Password" class="px-2.5 py-1.5 rounded-lg text-xs bg-slate-900 border border-slate-700 text-white w-28" required>
+                <button type="submit" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition">Unlock</button>
+                <button type="button" onclick="pasteBearerToken()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">Paste JWT</button>
+            </form>
         </div>
 
         <!-- Interactive Quick Test Controls -->
@@ -167,10 +181,76 @@
     </footer>
 
     <script>
+        function authHeaders() {
+            const token = sessionStorage.getItem('driveaway_admin_jwt');
+            return token ? { 'Authorization': 'Bearer ' + token } : {};
+        }
+
+        function setAuthLocked(locked, reason) {
+            const banner = document.getElementById('auth-banner');
+            const tags = document.getElementById('service-tags');
+            if (locked) {
+                banner.classList.remove('hidden');
+                if (reason) document.getElementById('auth-status-text').textContent = reason;
+                tags.innerHTML = `<span class="text-xs px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">ADMIN token required</span>`;
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        async function unlockDashboard(event) {
+            event.preventDefault();
+            const username = document.getElementById('kc-user').value.trim();
+            const password = document.getElementById('kc-pass').value;
+            const kcUrl = window.location.protocol + '//' + window.location.hostname + ':8089/realms/driveaway/protocol/openid-connect/token';
+            try {
+                const body = new URLSearchParams({
+                    grant_type: 'password',
+                    client_id: 'driveaway-gateway',
+                    client_secret: 'driveaway-gateway-secret',
+                    username,
+                    password
+                });
+                const res = await fetch(kcUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body
+                });
+                if (!res.ok) {
+                    setAuthLocked(true, 'Keycloak login failed (HTTP ' + res.status + '). Check admin credentials.');
+                    return;
+                }
+                const data = await res.json();
+                if (data.access_token) {
+                    sessionStorage.setItem('driveaway_admin_jwt', data.access_token);
+                    setAuthLocked(false);
+                    fetchStatus();
+                    fetchLogs();
+                }
+            } catch (e) {
+                setAuthLocked(true, 'Cannot reach Keycloak (:8089). Use "Paste JWT" from Postman or check Run-Keycloak.cmd.');
+            }
+        }
+
+        function pasteBearerToken() {
+            const raw = window.prompt('Paste Keycloak ADMIN Bearer token (without "Bearer "):');
+            if (raw && raw.trim()) {
+                sessionStorage.setItem('driveaway_admin_jwt', raw.trim().replace(/^Bearer\s+/i, ''));
+                setAuthLocked(false);
+                fetchStatus();
+                fetchLogs();
+            }
+        }
+
         async function fetchStatus() {
             try {
-                const res = await fetch('/api/gateway/status');
+                const res = await fetch('/api/gateway/status', { headers: authHeaders() });
+                if (res.status === 401 || res.status === 403) {
+                    setAuthLocked(true);
+                    return;
+                }
                 if (res.ok) {
+                    setAuthLocked(false);
                     const data = await res.json();
                     document.getElementById('service-count').textContent = data.servicesCount || 0;
                     document.getElementById('total-requests').textContent = data.totalLogs || 0;
@@ -191,7 +271,11 @@
 
         async function fetchLogs() {
             try {
-                const res = await fetch('/api/gateway/logs');
+                const res = await fetch('/api/gateway/logs', { headers: authHeaders() });
+                if (res.status === 401 || res.status === 403) {
+                    setAuthLocked(true);
+                    return;
+                }
                 if (res.ok) {
                     const logs = await res.json();
                     const tbody = document.getElementById('logs-tbody');
@@ -238,7 +322,7 @@
 
         async function testRoute(path) {
             try {
-                await fetch(path);
+                await fetch(path, { headers: authHeaders() });
                 fetchLogs();
             } catch (e) {
                 fetchLogs();
