@@ -38,9 +38,9 @@ copy /Y "%REALM_FILE%" "%REALM_IMPORT_DIR%\driveaway-realm.json" >nul
 set KC_BOOTSTRAP_ADMIN_USERNAME=admin
 set KC_BOOTSTRAP_ADMIN_PASSWORD=admin
 
-echo Starting Keycloak 26.8.2 on http://localhost:8089 (realm: driveaway)...
+echo Starting Keycloak 26.8.2 on http://0.0.0.0:8089 (realm: driveaway)...
 if "%1"=="--check" (
   call "%KC_BIN%" --version
   exit /b %errorlevel%
 )
-call "%KC_BIN%" start-dev --http-port=8089 --import-realm
+call "%KC_BIN%" start-dev --http-port=8089 --http-host=0.0.0.0 --hostname-strict=false --import-realm
