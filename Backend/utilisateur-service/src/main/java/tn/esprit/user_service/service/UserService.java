@@ -17,10 +17,14 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final RabbitTemplate rabbitTemplate;
+    private final EmailNotificationService emailNotificationService;
 
-    public UserService(UserRepository userRepository, RabbitTemplate rabbitTemplate) {
+    public UserService(UserRepository userRepository,
+                       RabbitTemplate rabbitTemplate,
+                       EmailNotificationService emailNotificationService) {
         this.userRepository = userRepository;
         this.rabbitTemplate = rabbitTemplate;
+        this.emailNotificationService = emailNotificationService;
     }
 
     // CREATE
@@ -47,6 +51,7 @@ public class UserService {
                 savedUser.getRole()
         );
         rabbitTemplate.convertAndSend(NOTIFICATION_QUEUE, eventMessage);
+        emailNotificationService.envoyerEmailBienvenue(savedUser);
 
         return savedUser;
     }
@@ -72,6 +77,12 @@ public class UserService {
     // UPDATE
     public User modifierUser(Long id, User nouveauUser) {
         User user = afficherUser(id);
+
+        if (nouveauUser.getEmail() != null
+                && !nouveauUser.getEmail().equalsIgnoreCase(user.getEmail())
+                && userRepository.existsByEmail(nouveauUser.getEmail())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email déjà utilisé");
+        }
 
         user.setNom(nouveauUser.getNom());
         user.setPrenom(nouveauUser.getPrenom());
@@ -104,6 +115,7 @@ public class UserService {
                 NOTIFICATION_QUEUE,
                 String.format("USER_BLOCKED | idUser=%d | email=%s", updatedUser.getIdUser(), updatedUser.getEmail())
         );
+        emailNotificationService.envoyerAlerteStatutCompte(updatedUser, "Votre compte a été bloqué.");
         return updatedUser;
     }
 
@@ -117,6 +129,7 @@ public class UserService {
                 NOTIFICATION_QUEUE,
                 String.format("USER_ACTIVATED | idUser=%d | email=%s", updatedUser.getIdUser(), updatedUser.getEmail())
         );
+        emailNotificationService.envoyerAlerteStatutCompte(updatedUser, "Votre compte est actif.");
         return updatedUser;
     }
 
