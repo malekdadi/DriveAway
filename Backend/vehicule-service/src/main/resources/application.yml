@@ -6,6 +6,12 @@ spring:
   application:
     name: vehicule-service
 
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8089/realms/driveaway/protocol/openid-connect/certs}
+
   cloud:
     inetutils:
       ignored-interfaces:
@@ -100,3 +106,7 @@ info:
     version: 1.0.0
     description: Microservice de gestion des véhicules et catégories
     team: DriveAway - Achref Reguiai
+
+app:
+  security:
+    enabled: ${SECURITY_ENABLED:true}
