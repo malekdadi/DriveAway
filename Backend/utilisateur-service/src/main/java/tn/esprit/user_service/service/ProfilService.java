@@ -1,5 +1,8 @@
 package tn.esprit.user_service.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 import tn.esprit.user_service.entity.Profil;
@@ -18,6 +21,7 @@ import java.util.List;
 @Service
 public class ProfilService {
 
+    private static final Logger log = LoggerFactory.getLogger(ProfilService.class);
     private static final String NOTIFICATION_QUEUE = "notification.user";
 
     private final ProfilRepository profilRepository;
@@ -132,7 +136,7 @@ public class ProfilService {
                 savedProfil.getStatutVerification(),
                 savedProfil.getMotifRejet() != null ? savedProfil.getMotifRejet() : "OK"
         );
-        rabbitTemplate.convertAndSend(NOTIFICATION_QUEUE, eventMessage);
+        safeNotify(eventMessage);
 
         return savedProfil;
     }
@@ -179,7 +183,7 @@ public class ProfilService {
                 score,
                 motif
         );
-        rabbitTemplate.convertAndSend(NOTIFICATION_QUEUE, eventMessage);
+        safeNotify(eventMessage);
 
         return new tn.esprit.user_service.dto.EligibiliteLocationResponse(
                 user != null ? user.getIdUser() : null,
@@ -223,7 +227,7 @@ public class ProfilService {
                         "PERMIS_EXPIRE_SUSPENDED | idProfil=%d | idUser=%d | dateExpiration=%s",
                         profil.getIdProfil(), userId, exp
                 );
-                rabbitTemplate.convertAndSend(NOTIFICATION_QUEUE, msg);
+                safeNotify(msg);
                 details.add("Profil #" + profil.getIdProfil() + " (User #" + userId + ") : permis expire -> KYC passe a REJECTED");
             } else if (!exp.isAfter(dateLimiteAlerte)) {
                 expirationProche++;
@@ -233,7 +237,7 @@ public class ProfilService {
                         "PERMIS_EXPIRATION_PROCHE | idProfil=%d | idUser=%d | joursRestants=%d | dateExpiration=%s",
                         profil.getIdProfil(), userId, joursRestants, exp
                 );
-                rabbitTemplate.convertAndSend(NOTIFICATION_QUEUE, msg);
+                safeNotify(msg);
                 details.add("Profil #" + profil.getIdProfil() + " (User #" + userId + ") : expire dans " + joursRestants + " jour(s) -> alerte envoyee");
             } else {
                 valides++;
@@ -249,5 +253,13 @@ public class ProfilService {
                 valides,
                 details
         );
+    }
+
+    private void safeNotify(String message) {
+        try {
+            rabbitTemplate.convertAndSend(NOTIFICATION_QUEUE, message);
+        } catch (AmqpException ex) {
+            log.warn("RabbitMQ indisponible, notification ignoree [{}] : {}", NOTIFICATION_QUEUE, ex.getMessage());
+        }
     }
 }

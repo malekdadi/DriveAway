@@ -16,7 +16,9 @@ import tn.esprit.user_service.service.UserService;
 import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
@@ -60,6 +62,32 @@ class UserServiceApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk());
+
+        // Duplicate email over HTTP must return 409 Conflict (handled by GlobalExceptionHandler)
+        mockMvc.perform(post("/api/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isConflict());
+
+        // Keycloak ID lookup over HTTP
+        mockMvc.perform(get("/api/users/keycloak/kc-test-123"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("test.premerge@esprit.tn"));
+
+        // Captcha, domain chatbot & OpenAPI Gateway server "/"
+        mockMvc.perform(get("/api/users/captcha/generate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.captchaId").exists());
+
+        mockMvc.perform(post("/api/users/chatbot/ask")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"bonjour\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.intent").value("GREETING"));
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.servers[0].url").value("/"));
 
         User duplicate = new User();
         duplicate.setNom("Hamraoui");

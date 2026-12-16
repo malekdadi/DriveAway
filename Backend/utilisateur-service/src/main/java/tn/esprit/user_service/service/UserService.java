@@ -1,5 +1,8 @@
 package tn.esprit.user_service.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -13,6 +16,7 @@ import java.util.List;
 @Service
 public class UserService {
 
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
     private static final String NOTIFICATION_QUEUE = "notification.user";
 
     private final UserRepository userRepository;
@@ -50,7 +54,7 @@ public class UserService {
                 savedUser.getStatut(),
                 savedUser.getRole()
         );
-        rabbitTemplate.convertAndSend(NOTIFICATION_QUEUE, eventMessage);
+        safeNotify(eventMessage);
         emailNotificationService.envoyerEmailBienvenue(savedUser);
 
         return savedUser;
@@ -111,10 +115,7 @@ public class UserService {
         user.setStatut("BLOCKED");
 
         User updatedUser = userRepository.save(user);
-        rabbitTemplate.convertAndSend(
-                NOTIFICATION_QUEUE,
-                String.format("USER_BLOCKED | idUser=%d | email=%s", updatedUser.getIdUser(), updatedUser.getEmail())
-        );
+        safeNotify(String.format("USER_BLOCKED | idUser=%d | email=%s", updatedUser.getIdUser(), updatedUser.getEmail()));
         emailNotificationService.envoyerAlerteStatutCompte(updatedUser, "Votre compte a été bloqué.");
         return updatedUser;
     }
@@ -125,12 +126,17 @@ public class UserService {
         user.setStatut("ACTIVE");
 
         User updatedUser = userRepository.save(user);
-        rabbitTemplate.convertAndSend(
-                NOTIFICATION_QUEUE,
-                String.format("USER_ACTIVATED | idUser=%d | email=%s", updatedUser.getIdUser(), updatedUser.getEmail())
-        );
+        safeNotify(String.format("USER_ACTIVATED | idUser=%d | email=%s", updatedUser.getIdUser(), updatedUser.getEmail()));
         emailNotificationService.envoyerAlerteStatutCompte(updatedUser, "Votre compte est actif.");
         return updatedUser;
+    }
+
+    private void safeNotify(String message) {
+        try {
+            rabbitTemplate.convertAndSend(NOTIFICATION_QUEUE, message);
+        } catch (AmqpException ex) {
+            log.warn("RabbitMQ indisponible, notification ignoree [{}] : {}", NOTIFICATION_QUEUE, ex.getMessage());
+        }
     }
 
     // SEARCH BY NOM
