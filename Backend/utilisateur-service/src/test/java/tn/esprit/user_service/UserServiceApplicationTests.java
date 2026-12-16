@@ -89,6 +89,10 @@ class UserServiceApplicationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.servers[0].url").value("/"));
 
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+
         User duplicate = new User();
         duplicate.setNom("Hamraoui");
         duplicate.setPrenom("Wissal");
