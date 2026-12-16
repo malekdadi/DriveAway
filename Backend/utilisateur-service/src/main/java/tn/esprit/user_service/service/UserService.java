@@ -1,8 +1,11 @@
 package tn.esprit.user_service.service;
 
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import tn.esprit.user_service.entity.User;
 import tn.esprit.user_service.repository.UserRepository;
-import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -10,22 +13,42 @@ import java.util.List;
 @Service
 public class UserService {
 
-    private final UserRepository userRepository;
+    private static final String NOTIFICATION_QUEUE = "notification.user";
 
-    public UserService(UserRepository userRepository) {
+    private final UserRepository userRepository;
+    private final RabbitTemplate rabbitTemplate;
+
+    public UserService(UserRepository userRepository, RabbitTemplate rabbitTemplate) {
         this.userRepository = userRepository;
+        this.rabbitTemplate = rabbitTemplate;
     }
 
     // CREATE
     public User ajouterUser(User user) {
         if (userRepository.existsByEmail(user.getEmail())) {
-            throw new RuntimeException("Email déjà utilisé");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email déjà utilisé");
         }
 
         user.setDateInscription(LocalDateTime.now());
         user.setStatut("ACTIVE");
+        if (user.getRole() == null || user.getRole().isBlank()) {
+            user.setRole("CLIENT");
+        }
 
-        return userRepository.save(user);
+        User savedUser = userRepository.save(user);
+
+        String eventMessage = String.format(
+                "USER_CREATED | idUser=%d | nom=%s | prenom=%s | email=%s | statut=%s | role=%s",
+                savedUser.getIdUser(),
+                savedUser.getNom(),
+                savedUser.getPrenom(),
+                savedUser.getEmail(),
+                savedUser.getStatut(),
+                savedUser.getRole()
+        );
+        rabbitTemplate.convertAndSend(NOTIFICATION_QUEUE, eventMessage);
+
+        return savedUser;
     }
 
     // READ ALL
@@ -36,7 +59,14 @@ public class UserService {
     // READ ONE
     public User afficherUser(Long id) {
         return userRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("User introuvable"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User introuvable"));
+    }
+
+    // READ BY KEYCLOAK ID
+    public User afficherUserParKeycloakId(String keycloakId) {
+        return userRepository.findByKeycloakId(keycloakId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Utilisateur introuvable pour keycloakId : " + keycloakId));
     }
 
     // UPDATE
@@ -48,6 +78,12 @@ public class UserService {
         user.setEmail(nouveauUser.getEmail());
         user.setTelephone(nouveauUser.getTelephone());
         user.setAdresse(nouveauUser.getAdresse());
+        if (nouveauUser.getRole() != null && !nouveauUser.getRole().isBlank()) {
+            user.setRole(nouveauUser.getRole());
+        }
+        if (nouveauUser.getKeycloakId() != null) {
+            user.setKeycloakId(nouveauUser.getKeycloakId());
+        }
 
         return userRepository.save(user);
     }
@@ -63,7 +99,12 @@ public class UserService {
         User user = afficherUser(id);
         user.setStatut("BLOCKED");
 
-        return userRepository.save(user);
+        User updatedUser = userRepository.save(user);
+        rabbitTemplate.convertAndSend(
+                NOTIFICATION_QUEUE,
+                String.format("USER_BLOCKED | idUser=%d | email=%s", updatedUser.getIdUser(), updatedUser.getEmail())
+        );
+        return updatedUser;
     }
 
     // MÉTIER SIMPLE : ACTIVATE USER
@@ -71,7 +112,12 @@ public class UserService {
         User user = afficherUser(id);
         user.setStatut("ACTIVE");
 
-        return userRepository.save(user);
+        User updatedUser = userRepository.save(user);
+        rabbitTemplate.convertAndSend(
+                NOTIFICATION_QUEUE,
+                String.format("USER_ACTIVATED | idUser=%d | email=%s", updatedUser.getIdUser(), updatedUser.getEmail())
+        );
+        return updatedUser;
     }
 
     // SEARCH BY NOM

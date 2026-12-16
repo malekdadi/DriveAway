@@ -11,8 +11,8 @@ public class UserNotificationListener {
 
     private static final Logger log = LoggerFactory.getLogger(UserNotificationListener.class);
 
-    @RabbitListener(queuesToDeclare = @Queue(name = "notification.user", durable = "true"))
+    @RabbitListener(queuesToDeclare = @Queue(name = "utilisateur.queue", durable = "true"))
     public void receiveUserNotification(String message) {
-        log.info("Notification utilisateur recue sur [notification.user] : {}", message);
+        log.info("Notification utilisateur recue sur [utilisateur.queue] : {}", message);
     }
 }

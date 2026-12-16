@@ -6,6 +6,8 @@ import tn.esprit.user_service.entity.User;
 import java.util.List;
 import java.util.Optional;
 
+
+
 public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmail(String email);
@@ -13,4 +15,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<User> findByNomContainingIgnoreCase(String nom);
 
     Optional<User> findByEmailIgnoreCase(String email);
+    Optional<User> findByKeycloakId(String keycloakId);
+
 }

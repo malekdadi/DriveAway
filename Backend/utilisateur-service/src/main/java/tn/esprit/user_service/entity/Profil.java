@@ -6,6 +6,7 @@ import lombok.*;
 
 import java.time.LocalDate;
 
+
 @Entity
 @Table(name = "profils")
 @Getter
@@ -28,4 +29,7 @@ public class Profil {
     private LocalDate dateObtentionPermis;
     private LocalDate dateExpirationPermis;
     private String paysDelivrance;
+    private String statutVerification = "PENDING"; // PENDING, VERIFIED, REJECTED
+    private String motifRejet;
+    private LocalDate dateVerification;
 }

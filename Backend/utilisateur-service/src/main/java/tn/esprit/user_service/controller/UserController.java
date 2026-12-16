@@ -1,10 +1,11 @@
 package tn.esprit.user_service.controller;
 
 import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
 import tn.esprit.user_service.entity.User;
 import tn.esprit.user_service.service.UserService;
 
-import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
@@ -71,5 +72,11 @@ public class UserController {
             return userService.rechercherParEmail(email);
         }
         return userService.afficherUsers();
+    }
+
+    // KEYCLOAK LOOKUP
+    @GetMapping("/keycloak/{keycloakId}")
+    public ResponseEntity<User> getUserByKeycloakId(@PathVariable String keycloakId) {
+        return ResponseEntity.ok(userService.afficherUserParKeycloakId(keycloakId));
     }
 }
