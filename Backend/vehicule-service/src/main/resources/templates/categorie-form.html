@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="content">
+    <div class="section-header">
+        <h2>
+            <i class="bi bi-tags"></i>
+            <span th:text="${categorie.idCategorie != null} ? 'Modifier la catégorie' : 'Nouvelle catégorie'"></span>
+        </h2>
+        <a th:href="@{/backoffice/categories}" class="btn btn-secondary">
+            <i class="bi bi-arrow-left me-1"></i> Retour
+        </a>
+    </div>
+
+    <div class="row">
+        <div class="col-md-8">
+            <div class="stat-card">
+                <div class="p-4">
+                    <form th:action="@{/backoffice/categories/save}" method="post" enctype="multipart/form-data" th:object="${categorie}"
+                          id="catForm" novalidate onsubmit="return validateCatForm()">
+                        <input type="hidden" th:field="*{idCategorie}">
+                        <input type="hidden" th:field="*{imageUrl}" id="catImageUrl">
+
+                        <div class="mb-4">
+                            <label class="form-label">Nom de la catégorie *</label>
+                            <input type="text" class="form-control" th:field="*{nom}" id="catNom"
+                                   maxlength="100" placeholder="Ex: SUV, Berline, Citadine...">
+                            <div class="invalid-feedback" id="catNomError">Le nom est obligatoire</div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="form-label">Description</label>
+                            <textarea class="form-control" th:field="*{description}" id="catDesc" rows="3" maxlength="500"
+                                      placeholder="Description de la catégorie..."></textarea>
+                            <div class="d-flex justify-content-between mt-1">
+                                <div class="invalid-feedback" id="catDescError"></div>
+                                <small class="form-text" id="catDescCount">0/500</small>
+                            </div>
+                        </div>
+
+                        <!-- Image File Upload (< 2.5 MB) -->
+                        <div class="mb-4">
+                            <label class="form-label">Image de la catégorie (Upload &lt; 2.5 Mo)</label>
+                            <div class="input-group">
+                                <input type="file" class="form-control" name="imageFile" id="catImageFile"
+                                       accept="image/*" onchange="handleCatFileSelect(this)">
+                                <button class="btn btn-outline-secondary" type="button" id="clearFileBtn" style="display:none;" onclick="clearCatFile()">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </div>
+                            <div class="invalid-feedback d-block" id="catFileError" style="display:none !important;"></div>
+                            <div class="form-text">Formats acceptés : JPG, PNG, WEBP. Taille max : 2.5 Mo.</div>
+
+                            <!-- Image Preview Area -->
+                            <div id="catPreviewArea" class="mt-3">
+                                <!-- Existing image if edit -->
+                                <div th:if="${categorie.imageUrl != null and !categorie.imageUrl.isEmpty()}" id="catExistingPreview" class="d-flex align-items-center gap-3 p-2 stat-card">
+                                    <img th:src="${categorie.imageUrl}" alt="Catégorie actuelle"
+                                         style="height:80px; width:120px; object-fit:cover; border-radius:8px; border:1px solid var(--border-color);">
+                                    <div>
+                                        <div class="small fw-bold">Image actuelle</div>
+                                        <div class="text-muted small">Sélectionnez un nouveau fichier pour la remplacer</div>
+                                    </div>
+                                </div>
+                                <!-- New uploaded preview -->
+                                <div id="catNewPreview" style="display:none;" class="d-flex align-items-center gap-3 p-2 stat-card">
+                                    <img id="catNewPreviewImg" alt="Aperçu upload"
+                                         style="height:80px; width:120px; object-fit:cover; border-radius:8px; border:2px solid var(--accent);">
+                                    <div>
+                                        <div class="small fw-bold text-success"><i class="bi bi-check2-circle me-1"></i>Nouveau fichier prêt</div>
+                                        <div class="small text-muted" id="catNewFileInfo"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" th:field="*{statut}" id="statutSwitch">
+                                <label class="form-check-label" for="statutSwitch">Catégorie active</label>
+                            </div>
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-primary" id="catSubmitBtn">
+                                <i class="bi bi-check-lg me-1"></i> Enregistrer
+                            </button>
+                            <a th:href="@{/backoffice/categories}" class="btn btn-secondary">Annuler</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Side help & Contrôle de saisie -->
+        <div class="col-md-4">
+            <div class="stat-card mb-3">
+                <div class="p-4">
+                    <h6 style="font-weight:700; color:var(--accent); margin-bottom:12px;">
+                        <i class="bi bi-shield-check me-1"></i> Contrôle de saisie
+                    </h6>
+                    <ul style="color:var(--text-secondary); font-size:0.85rem; padding-left:18px; line-height:2;">
+                        <li><strong>Nom</strong> : obligatoire, 2 à 100 caractères, unique.</li>
+                        <li><strong>Description</strong> : max 500 caractères.</li>
+                        <li><strong>Image</strong> : fichier image &lt; 2.5 Mo.</li>
+                        <li><strong>Statut</strong> : actif / inactif.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const MAX_SIZE_BYTES = 2.5 * 1024 * 1024; // 2.5 MB = 2,621,440 bytes
+        let isCatFileValid = true;
+
+        // Character count for description
+        const descField = document.getElementById('catDesc');
+        const descCount = document.getElementById('catDescCount');
+        function updateDescCount() {
+            descCount.textContent = descField.value.length + '/500';
+        }
+        descField.addEventListener('input', updateDescCount);
+        updateDescCount();
+
+        // Handle File Selection with 2.5MB validation
+        function handleCatFileSelect(input) {
+            const fileError = document.getElementById('catFileError');
+            const clearBtn = document.getElementById('clearFileBtn');
+            const newPreview = document.getElementById('catNewPreview');
+            const newImg = document.getElementById('catNewPreviewImg');
+            const newInfo = document.getElementById('catNewFileInfo');
+            const existingPreview = document.getElementById('catExistingPreview');
+
+            input.classList.remove('is-invalid');
+            fileError.style.display = 'none';
+            fileError.textContent = '';
+
+            if (!input.files || input.files.length === 0) {
+                newPreview.style.display = 'none';
+                clearBtn.style.display = 'none';
+                if (existingPreview) existingPreview.style.display = '';
+                isCatFileValid = true;
+                return;
+            }
+
+            const file = input.files[0];
+            clearBtn.style.display = '';
+
+            // Check file type
+            if (!file.type.startsWith('image/')) {
+                input.classList.add('is-invalid');
+                fileError.textContent = 'Erreur : Seuls les fichiers de type image (JPG, PNG, WEBP) sont autorisés.';
+                fileError.style.display = 'block';
+                newPreview.style.display = 'none';
+                isCatFileValid = false;
+                return;
+            }
+
+            // Check file size (< 2.5 MB)
+            if (file.size > MAX_SIZE_BYTES) {
+                const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+                input.classList.add('is-invalid');
+                fileError.textContent = `Erreur : Le fichier dépasse 2.5 Mo (taille actuelle : ${sizeMb} Mo). Veuillez choisir une image plus légère.`;
+                fileError.style.display = 'block';
+                newPreview.style.display = 'none';
+                isCatFileValid = false;
+                return;
+            }
+
+            // Valid file -> show preview
+            isCatFileValid = true;
+            const sizeKb = (file.size / 1024).toFixed(1);
+            newInfo.textContent = `${file.name} (${sizeKb} Ko)`;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                newImg.src = e.target.result;
+                newPreview.style.display = 'flex';
+                if (existingPreview) existingPreview.style.display = 'none';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearCatFile() {
+            const input = document.getElementById('catImageFile');
+            input.value = '';
+            handleCatFileSelect(input);
+        }
+
+        // Form Validation on Submit
+        function validateCatForm() {
+            let valid = true;
+            const nom = document.getElementById('catNom');
+
+            nom.classList.remove('is-invalid');
+
+            // Nom validation: required, 2 to 100 chars
+            const nomVal = nom.value.trim();
+            if (!nomVal) {
+                nom.classList.add('is-invalid');
+                document.getElementById('catNomError').textContent = 'Le nom de la catégorie est obligatoire.';
+                valid = false;
+            } else if (nomVal.length < 2) {
+                nom.classList.add('is-invalid');
+                document.getElementById('catNomError').textContent = 'Le nom doit comporter au moins 2 caractères.';
+                valid = false;
+            } else if (nomVal.length > 100) {
+                nom.classList.add('is-invalid');
+                document.getElementById('catNomError').textContent = 'Le nom ne doit pas dépasser 100 caractères.';
+                valid = false;
+            }
+
+            // File size validation check
+            if (!isCatFileValid) {
+                valid = false;
+            }
+
+            return valid;
+        }
+
+        document.getElementById('catNom').addEventListener('input', function() {
+            this.classList.remove('is-invalid');
+        });
+    </script>
+</div>
+</body>
+</html>

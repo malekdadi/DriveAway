@@ -1,0 +1,102 @@
+{
+  "realm": "driveaway",
+  "enabled": true,
+  "displayName": "DriveAway Identity & Access",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "ADMIN",
+        "description": "Administrateur global / Backoffice DriveAway"
+      },
+      {
+        "name": "CLIENT",
+        "description": "Client Front-Office DriveAway (reservations, factures, profil)"
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "admin",
+      "email": "admin@driveaway.tn",
+      "firstName": "Achref",
+      "lastName": "Admin",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "admin123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["ADMIN"]
+    },
+    {
+      "username": "client",
+      "email": "client@driveaway.tn",
+      "firstName": "Sami",
+      "lastName": "Client",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "client123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["CLIENT"]
+    },
+    {
+      "username": "service-account-driveaway-gateway",
+      "enabled": true,
+      "serviceAccountClientId": "driveaway-gateway",
+      "realmRoles": ["ADMIN"]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "driveaway-gateway",
+      "name": "DriveAway API Gateway Client",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "driveaway-gateway-secret",
+      "publicClient": false,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "redirectUris": [
+        "http://localhost:8080/*",
+        "http://100.78.116.80:8080/*"
+      ],
+      "webOrigins": ["*"]
+    },
+    {
+      "clientId": "driveaway-frontend",
+      "name": "DriveAway Angular Frontend",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "redirectUris": [
+        "http://localhost:4200/*",
+        "http://localhost:8080/*"
+      ],
+      "webOrigins": [
+        "http://localhost:4200",
+        "http://localhost:8080",
+        "+"
+      ]
+    }
+  ]
+}

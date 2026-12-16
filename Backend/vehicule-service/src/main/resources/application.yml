@@ -1,0 +1,112 @@
+server:
+  port: 8087
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: vehicule-service
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8089/realms/driveaway/protocol/openid-connect/certs}
+
+  cloud:
+    inetutils:
+      ignored-interfaces:
+        - 'VMnet.*'
+        - 'VMware.*'
+        - 'vEthernet.*'
+      preferred-networks:
+        - '100\.'
+
+  # --- H2 Database Configuration ---
+  datasource:
+    url: jdbc:h2:mem:vehiculedb
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  # --- Multipart File Upload Limits ---
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 10MB
+      max-request-size: 25MB
+
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    defer-datasource-initialization: true
+
+  sql:
+    init:
+      mode: always
+
+  # --- RabbitMQ (Asynchronous Messaging - Atelier RabbitMQ) ---
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASS:guest}
+    connection-timeout: 3s
+    listener:
+      simple:
+        missing-queues-fatal: false
+
+# --- Eureka Registration ---
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+    enabled: true           # Enabled: registers with Eureka server
+    register-with-eureka: true
+    fetch-registry: true
+    healthcheck:
+      enabled: true         # Propagates Actuator health (/health) to Eureka!
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+
+# --- Swagger ---
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
+# --- Actuator & Observability (Health, Info, Metrics, Loggers) ---
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, loggers
+  endpoint:
+    health:
+      show-details: always
+  health:
+    rabbit:
+      enabled: false
+  info:
+    env:
+      enabled: true
+
+# --- App Info published to /actuator/info (Eureka dashboard link) ---
+info:
+  app:
+    name: vehicule-service
+    version: 1.0.0
+    description: Microservice de gestion des véhicules et catégories
+    team: DriveAway - Achref Reguiai
+
+app:
+  security:
+    enabled: ${SECURITY_ENABLED:true}

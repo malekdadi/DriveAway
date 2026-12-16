@@ -1,0 +1,880 @@
+{
+  "info": {
+    "name": "DriveAway - Complete API Gateway Collection (All 6 Microservices)",
+    "_postman_id": "d8e9c1b2-4f5a-4d3e-9a1b-driveaway2026",
+    "description": "Complete Postman collection routed through the central Spring Cloud API Gateway (:8080) to test all 6 DriveAway microservices, Actuator observability, Unified Swagger specs, OpenFeign sync calls, and RabbitMQ async triggers.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "gatewayUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "vehiculeDirectUrl",
+      "value": "http://localhost:8087",
+      "type": "string"
+    },
+    {
+      "key": "keycloakUrl",
+      "value": "http://localhost:8089",
+      "type": "string"
+    },
+    {
+      "key": "adminToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "clientToken",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Observability, Gateway & Actuator",
+      "item": [
+        {
+          "name": "GET Gateway Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "GET Gateway Active Routes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/actuator/gateway/routes"
+          }
+        },
+        {
+          "name": "GET Gateway Live Dashboard Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/gateway/status"
+          }
+        },
+        {
+          "name": "GET Gateway Live Audit Logs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/gateway/logs"
+          }
+        },
+        {
+          "name": "GET Vehicule Custom HealthIndicator (vehiculeFleet)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{vehiculeDirectUrl}}/actuator/health"
+          }
+        },
+        {
+          "name": "GET Vehicule Info & Metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{vehiculeDirectUrl}}/actuator/info"
+          }
+        },
+        {
+          "name": "POST Vehicule Logger Level -> DEBUG (Live)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"configuredLevel\": \"DEBUG\"\n}"
+            },
+            "url": "{{vehiculeDirectUrl}}/actuator/loggers/com.driveaway.vehicule"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Vehicule & Categorie (Achref - :8087)",
+      "item": [
+        {
+          "name": "GET All Vehicules",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/vehicules"
+          }
+        },
+        {
+          "name": "GET Vehicule by ID (1)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/vehicules/1"
+          }
+        },
+        {
+          "name": "GET Vehicules Disponibles",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/vehicules/disponibles"
+          }
+        },
+        {
+          "name": "GET All Categories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/categories"
+          }
+        },
+        {
+          "name": "POST Create Vehicule (Triggers RabbitMQ vehicule.queue)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"immatriculation\": \"TU-9988-RM\",\n  \"marque\": \"Peugeot\",\n  \"modele\": \"208\",\n  \"annee\": 2024,\n  \"kilometrage\": 12000,\n  \"statut\": \"DISPONIBLE\",\n  \"idCategorie\": 1\n}"
+            },
+            "url": "{{gatewayUrl}}/api/vehicules"
+          }
+        },
+        {
+          "name": "PATCH Update Vehicule Statut",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/vehicules/1/statut?statut=DISPONIBLE"
+          }
+        },
+        {
+          "name": "PATCH Update Vehicule Kilometrage",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/vehicules/1/kilometrage?kilometrage=16500"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Facturation & Paiement (Malek - :8083)",
+      "item": [
+        {
+          "name": "GET All Factures",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/factures"
+          }
+        },
+        {
+          "name": "GET Factures Stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/factures/stats"
+          }
+        },
+        {
+          "name": "GET Facturation Vehicules (OpenFeign -> VEHICULE-SERVICE)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/factures/vehicules"
+          }
+        },
+        {
+          "name": "GET Cautions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/cautions"
+          }
+        },
+        {
+          "name": "GET Konnect Availability",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/paiements/disponibilite"
+          }
+        },
+        {
+          "name": "POST Register Caution",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicule\": \"clio\",\n  \"montant\": 250.00\n}"
+            },
+            "url": "{{gatewayUrl}}/api/cautions"
+          }
+        },
+        {
+          "name": "POST Create Facture",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"test-gateway@driveaway.tn\",\n  \"vehicule\": \"clio\",\n  \"jours\": 3\n}"
+            },
+            "url": "{{gatewayUrl}}/api/factures"
+          }
+        },
+        {
+          "name": "POST Cash Payment on Facture 1 (UUID + RabbitMQ paiementQueue)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"montant\": 50.00,\n  \"reference\": \"{{$guid}}\"\n}"
+            },
+            "url": "{{gatewayUrl}}/api/factures/1/paiements/especes"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Reservation & Contrat (Nouha - :8082)",
+      "item": [
+        {
+          "name": "GET All Reservations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/reservations"
+          }
+        },
+        {
+          "name": "GET Conflits for Vehicule 1 (Used by Maintenance OpenFeign)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/reservations/conflits?vehiculeId=1"
+          }
+        },
+        {
+          "name": "GET All Contrats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/reservations/contrats"
+          }
+        },
+        {
+          "name": "GET Contrats En Retard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/reservations/contrats/en-retard"
+          }
+        },
+        {
+          "name": "POST Create Reservation (OpenFeign -> Vehicule, User, Agence)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientId\": 1,\n  \"vehiculeId\": 1,\n  \"agenceRetraitId\": 1,\n  \"agenceRetourId\": 1,\n  \"dateDebut\": \"2026-12-20\",\n  \"dateFin\": \"2026-12-23\",\n  \"prixJournalier\": 145.00\n}"
+            },
+            "url": "{{gatewayUrl}}/api/reservations"
+          }
+        },
+        {
+          "name": "PATCH Confirm Reservation 1",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/reservations/1/confirmation"
+          }
+        },
+        {
+          "name": "POST Create Contrat for Reservation 1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reservationId\": 1,\n  \"caution\": 500.00\n}"
+            },
+            "url": "{{gatewayUrl}}/api/reservations/contrats"
+          }
+        },
+        {
+          "name": "PATCH Contrat 1 Depart",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kilometrageDepart\": 10000\n}"
+            },
+            "url": "{{gatewayUrl}}/api/reservations/contrats/1/depart"
+          }
+        },
+        {
+          "name": "PATCH Contrat 1 Retour (Triggers RabbitMQ location.terminee 1:10200)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kilometrageRetour\": 10200\n}"
+            },
+            "url": "{{gatewayUrl}}/api/reservations/contrats/1/retour"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Maintenance & Immobilisation (Farah - :8086)",
+      "item": [
+        {
+          "name": "GET All Interventions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/maintenance/interventions"
+          }
+        },
+        {
+          "name": "GET Maintenance Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/maintenance/interventions/dashboard"
+          }
+        },
+        {
+          "name": "GET TCO for Vehicule 1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/maintenance/interventions/tco/1"
+          }
+        },
+        {
+          "name": "GET Garages Proches",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/maintenance/interventions/garages-proches"
+          }
+        },
+        {
+          "name": "GET All Immobilisations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/maintenance/immobilisations"
+          }
+        },
+        {
+          "name": "POST Create Intervention (OpenFeign -> Vehicule)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehiculeId\": 1,\n  \"type\": \"VIDANGE\",\n  \"statut\": \"PLANIFIEE\",\n  \"kilometrage\": 15000,\n  \"coutTotal\": 180.0,\n  \"garageNom\": \"Garage Express Charguia\"\n}"
+            },
+            "url": "{{gatewayUrl}}/api/maintenance/interventions"
+          }
+        },
+        {
+          "name": "POST Create Immobilisation (Feign Vehicule + Conflits + RabbitMQ vehicule.immobilise)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehiculeId\": 1,\n  \"motif\": \"Revision freins (test Postman)\",\n  \"dateFinPrevue\": \"2026-12-22T18:00:00\"\n}"
+            },
+            "url": "{{gatewayUrl}}/api/maintenance/immobilisations"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Utilisateur & Profil (Wissal - :8081)",
+      "item": [
+        {
+          "name": "GET All Users",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/users"
+          }
+        },
+        {
+          "name": "GET User 1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/users/1"
+          }
+        },
+        {
+          "name": "POST Create User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Ben Ali\",\n  \"prenom\": \"Sami\",\n  \"email\": \"sami.benali@driveaway.tn\",\n  \"telephone\": \"+216 55 123 456\",\n  \"adresse\": \"Tunis\",\n  \"statut\": \"ACTIF\",\n  \"role\": \"CLIENT\"\n}"
+            },
+            "url": "{{gatewayUrl}}/api/users"
+          }
+        },
+        {
+          "name": "GET All Profils",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/profils"
+          }
+        },
+        {
+          "name": "GET Profil 1 Permis Valide",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/profils/1/permis-valide"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Agence & Points de Retrait (Mahmoud - :8085)",
+      "item": [
+        {
+          "name": "GET All Agences",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/agences"
+          }
+        },
+        {
+          "name": "GET Agence 1 Ouverture",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/agences/1/ouverture"
+          }
+        },
+        {
+          "name": "GET Agence 1 Retour Autorise",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/agences/1/retour-autorise"
+          }
+        },
+        {
+          "name": "GET Agence 1 Vehicules Disponibles (OpenFeign -> VEHICULE-SERVICE)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/agences/1/vehicules-disponibles"
+          }
+        },
+        {
+          "name": "GET Agences Proximite",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/agences/proximite?latitude=36.85&longitude=10.22"
+          }
+        },
+        {
+          "name": "GET Carte Reseau JSON",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/agences/carte"
+          }
+        },
+        {
+          "name": "GET All Points de Retrait",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/agences/points"
+          }
+        },
+        {
+          "name": "POST Create Agence",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Tunis Centre Test\",\n  \"adresse\": \"Avenue Habib Bourguiba\",\n  \"ville\": \"Tunis\",\n  \"telephone\": \"+216 71 100 200\",\n  \"heureOuverture\": \"08:00:00\",\n  \"heureFermeture\": \"20:00:00\",\n  \"ouvert24h\": false,\n  \"joursOuverture\": \"LUN,MAR,MER,JEU,VEN,SAM\",\n  \"statut\": \"ACTIVE\",\n  \"latitude\": 36.8002,\n  \"longitude\": 10.1800\n}"
+            },
+            "url": "{{gatewayUrl}}/api/agences"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Unified OpenAPI / Swagger Specs (via Gateway)",
+      "item": [
+        {
+          "name": "GET vehicule-service OpenAPI",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/vehicule-service/v3/api-docs"
+          }
+        },
+        {
+          "name": "GET facturation-service OpenAPI",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/facturation-service/v3/api-docs"
+          }
+        },
+        {
+          "name": "GET reservation-service OpenAPI",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/reservation-service/v3/api-docs"
+          }
+        },
+        {
+          "name": "GET maintenance-service OpenAPI",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/maintenance-service/v3/api-docs"
+          }
+        },
+        {
+          "name": "GET utilisateur-service OpenAPI",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/utilisateur-service/v3/api-docs"
+          }
+        },
+        {
+          "name": "GET agence-service OpenAPI",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/agence-service/v3/api-docs"
+          }
+        },
+        {
+          "name": "GET notification-user OpenAPI",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/notification-user/v3/api-docs"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Notification Common Service (Flask + MongoDB - :8088)",
+      "item": [
+        {
+          "name": "GET Hello Notification (Atelier Eureka Python)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/notifications/hello"
+          }
+        },
+        {
+          "name": "GET Notification Status, MongoDB & Queues",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/notifications/status"
+          }
+        },
+        {
+          "name": "GET All Notifications (MongoDB)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/notifications"
+          }
+        },
+        {
+          "name": "GET Notification Stats (MongoDB Aggregation)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/notifications/stats"
+          }
+        },
+        {
+          "name": "POST Create Notification (Persist to MongoDB)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"destinataire\": \"client@driveaway.tn\",\n  \"titre\": \"Test Notification Postman\",\n  \"message\": \"Confirmation de reservation enregistree dans MongoDB\",\n  \"type\": \"INFO\",\n  \"canal\": \"EMAIL\",\n  \"sourceService\": \"reservation-service\"\n}"
+            },
+            "url": "{{gatewayUrl}}/api/notifications"
+          }
+        },
+        {
+          "name": "GET Notification Actuator Health (via Discovery Locator)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/notification-service/actuator/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Keycloak Security & Roles (ADMIN vs CLIENT)",
+      "item": [
+        {
+          "name": "POST Get ADMIN Token (admin / admin123)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.access_token) { pm.collectionVariables.set('adminToken', data.access_token); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password", "type": "text" },
+                { "key": "client_id", "value": "driveaway-gateway", "type": "text" },
+                { "key": "client_secret", "value": "driveaway-gateway-secret", "type": "text" },
+                { "key": "username", "value": "admin", "type": "text" },
+                { "key": "password", "value": "admin123", "type": "text" }
+              ]
+            },
+            "url": "{{keycloakUrl}}/realms/driveaway/protocol/openid-connect/token"
+          }
+        },
+        {
+          "name": "POST Get CLIENT Token (client / client123)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.access_token) { pm.collectionVariables.set('clientToken', data.access_token); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password", "type": "text" },
+                { "key": "client_id", "value": "driveaway-gateway", "type": "text" },
+                { "key": "client_secret", "value": "driveaway-gateway-secret", "type": "text" },
+                { "key": "username", "value": "client", "type": "text" },
+                { "key": "password", "value": "client123", "type": "text" }
+              ]
+            },
+            "url": "{{keycloakUrl}}/realms/driveaway/protocol/openid-connect/token"
+          }
+        },
+        {
+          "name": "POST Get Gateway Service Account Token (Client Credentials)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "client_credentials", "type": "text" },
+                { "key": "client_id", "value": "driveaway-gateway", "type": "text" },
+                { "key": "client_secret", "value": "driveaway-gateway-secret", "type": "text" }
+              ]
+            },
+            "url": "{{keycloakUrl}}/realms/driveaway/protocol/openid-connect/token"
+          }
+        },
+        {
+          "name": "TEST 1 (No Token -> Expect 401) GET Gateway Admin Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/gateway/status"
+          }
+        },
+        {
+          "name": "TEST 2 (CLIENT Token -> Expect 403 Forbidden) GET Backoffice",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                { "key": "token", "value": "{{clientToken}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/backoffice"
+          }
+        },
+        {
+          "name": "TEST 3 (CLIENT Token -> Expect 403 Forbidden) GET Admin Dashboard",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                { "key": "token", "value": "{{clientToken}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/gateway/status"
+          }
+        },
+        {
+          "name": "TEST 4 (ADMIN Token -> Expect 200 OK) GET Admin Dashboard",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                { "key": "token", "value": "{{adminToken}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/gateway/status"
+          }
+        },
+        {
+          "name": "TEST 5 (CLIENT Token -> Front-Office Allowed) GET Reservations",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                { "key": "token", "value": "{{clientToken}}", "type": "string" }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{gatewayUrl}}/api/reservations"
+          }
+        }
+      ]
+    }
+  ]
+}

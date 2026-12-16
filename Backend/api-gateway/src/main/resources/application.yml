@@ -1,0 +1,216 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8089/realms/driveaway/protocol/openid-connect/certs}
+
+  cloud:
+    loadbalancer:
+      # Faster refresh (10s instead of 35s default) for multi-instance demos
+      cache:
+        ttl: 10s
+    inetutils:
+      ignored-interfaces:
+        - 'VMnet.*'
+        - 'VMware.*'
+        - 'vEthernet.*'
+      preferred-networks:
+        - '100\.'
+    gateway:
+      # Prevent duplicate CORS headers when downstream services also set @CrossOrigin
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin, RETAIN_FIRST
+
+      # ===================================================================
+      # Centralized Global CORS (Permits Frontend on any laptop/IP)
+      # ===================================================================
+      globalcors:
+        add-to-simple-url-handler-mapping: true
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - PATCH
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+            maxAge: 3600
+
+      # ===================================================================
+      # Dynamic Service Discovery Locator (Auto-routes ANY service in Eureka)
+      # e.g., http://gateway:8080/vehicule-service/api/vehicules
+      # ===================================================================
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+
+      # ===================================================================
+      # Explicit Route Mapping (Clean REST URLs for Angular Frontend)
+      # ===================================================================
+      routes:
+        # 1. Vehicule & Categorie Service (Achref) - API with Circuit Breaker + UI Backoffice
+        - id: vehicule-service-routes
+          uri: lb://VEHICULE-SERVICE
+          predicates:
+            - Path=/api/vehicules/**, /api/categories/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: vehiculeCB
+                fallbackUri: forward:/fallback/vehicules
+
+        - id: vehicule-service-ui-routes
+          uri: lb://VEHICULE-SERVICE
+          predicates:
+            - Path=/uploads/**, /backoffice/**, /backoffice
+          filters:
+            - RewriteLocationResponseHeader=AS_IN_REQUEST, Location, ,
+
+        # 2. Reservation Service
+        - id: reservation-service-routes
+          uri: lb://RESERVATION-SERVICE
+          predicates:
+            - Path=/api/reservations/**
+
+        # 3. Agence Service
+        - id: agence-service-routes
+          uri: lb://AGENCE-SERVICE
+          predicates:
+            - Path=/api/agences/**, /agence-backoffice/**, /agence-backoffice
+
+        # 4. Facturation & Paiement Service (Malek - registers as facturation-service)
+        - id: facturation-service-routes
+          uri: lb://FACTURATION-SERVICE
+          predicates:
+            - Path=/api/factures/**, /api/paiements/**, /api/cautions/**, /api/konnect/**, /factures/**, /paiements/**
+
+        # 5. Utilisateur & Auth Service
+        - id: utilisateur-service-routes
+          uri: lb://UTILISATEUR-SERVICE
+          predicates:
+            - Path=/api/utilisateurs/**, /api/users/**, /api/profils/**, /api/auth/**
+
+        - id: user-service-routes
+          uri: lb://USER-SERVICE
+          predicates:
+            - Path=/api/users/**, /api/profils/**, /api/utilisateurs/**, /api/auth/**
+
+        # 6. Maintenance Service
+        - id: maintenance-service-routes
+          uri: lb://MAINTENANCE-SERVICE
+          predicates:
+            - Path=/api/maintenance/**
+
+        # 7. Notification Common Service (Flask + MongoDB)
+        - id: notification-service-routes
+          uri: lb://NOTIFICATION-SERVICE
+          predicates:
+            - Path=/api/notifications/**
+
+# ===================================================================
+# Dynamic Eureka Discovery Configuration (Multi-PC Network Ready)
+# ===================================================================
+eureka:
+  client:
+    service-url:
+      # Defaults to localhost:8761, but dynamically overridable by env variable:
+      # EUREKA_SERVER_URL=http://<EUREKA_HOST_IP>:8761/eureka/
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    # Dynamically broadcasts real IP (Tailscale or local Wi-Fi) ignoring virtual VMware cards
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+    # Faster heartbeat & eviction for dynamic lab/Wi-Fi environments
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+# ===================================================================
+# Observability & Monitoring (Spring Boot Actuator)
+# ===================================================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,gateway
+  endpoint:
+    health:
+      show-details: always
+    gateway:
+      enabled: true
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: api-gateway
+    version: 1.0.0
+    description: DriveAway - Central Spring Cloud API Gateway
+    team: DriveAway - Achref Reguiai
+
+app:
+  security:
+    enabled: ${SECURITY_ENABLED:true}
+
+# ===================================================================
+# Resilience4j Circuit Breaker & TimeLimiter (Atelier 6 Bonus)
+# ===================================================================
+resilience4j:
+  circuitbreaker:
+    instances:
+      vehiculeCB:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 5s
+
+# ===================================================================
+# Unified Swagger UI Portal (Atelier 6 Partie 4)
+# Accessible at: http://localhost:8080/swagger-ui.html
+# ===================================================================
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    urls:
+      - name: vehicule-service (Achref)
+        url: /vehicule-service/v3/api-docs
+      - name: agence-service (Mahmoud)
+        url: /agence-service/v3/api-docs
+      - name: maintenance-service (Farah)
+        url: /maintenance-service/v3/api-docs
+      - name: facturation-service (Malek)
+        url: /facturation-service/v3/api-docs
+      - name: reservation-service (Nouha)
+        url: /reservation-service/v3/api-docs
+      - name: utilisateur-service (Wissal)
+        url: /utilisateur-service/v3/api-docs
+      - name: notification-service (Commun Flask/MongoDB)
+        url: /notification-service/v3/api-docs
+
+# Logging level for live monitoring of gateway traffic & LoadBalancer routing (Atelier 6)
+logging:
+  level:
+    root: INFO
+    org.springframework.cloud.gateway: DEBUG
+    org.springframework.cloud.loadbalancer: DEBUG
+    reactor.netty.http.client: DEBUG
+    com.driveaway.gateway: DEBUG
+    reactor.netty: INFO
