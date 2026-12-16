@@ -3,10 +3,10 @@
   "enabled": true,
   "displayName": "DriveAway Identity & Access",
   "sslRequired": "none",
-  "registrationAllowed": true,
+  "registrationAllowed": false,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
-  "resetPasswordAllowed": true,
+  "resetPasswordAllowed": false,
   "roles": {
     "realm": [
       {
