@@ -93,7 +93,7 @@ Importez [`Documentation/DriveAway_API_Gateway.postman_collection.json`](DriveAw
 ### Test 2 — Appels Synchrones Inter-Services (OpenFeign + Circuit Breaker)
 1. **Facturation -> Véhicules :** `GET http://100.78.116.80:8080/api/factures/vehicules` (avec `clientJwt`) -> doit retourner les **7 véhicules d'Achref** (`vehicule-1`, immatriculation `TU-1234-AB`, etc.).
 2. **Test CircuitBreaker :** arrêter temporairement `vehicule-service` chez Achref -> rappeler `GET /api/factures/vehicules` -> doit répondre **`200 OK` avec le catalogue fallback local** (jamais `500`), puis relancer `vehicule-service`.
-3. **Agence -> Véhicules :** `GET http://100.78.116.80:8080/api/agences/1/flotte` (ou dans `/agence-backoffice/outils`) -> vérifie le retour OpenFeign sans erreur.
+3. **Agence -> Véhicules :** `GET http://100.78.116.80:8080/api/agences/1/vehicules-disponibles` (ou dans `/agence-backoffice/outils`) -> vérifie le retour OpenFeign sans erreur.
 4. **Maintenance -> Véhicules + Réservations :** `POST /api/maintenance/interventions` (avec `adminJwt`) sur un véhicule existant (`idVehicule: 1`) -> vérifie l'appel Feign sans 500.
 5. **⚠️ TEST CRITIQUE Réservation -> Véhicules (`PATCH /statut` & `/kilometrage`) :**
    - Testez le cycle complet de Nouha (`POST /api/reservations` -> `PATCH /confirmation` -> `POST /api/reservations/contrats` -> `PATCH /depart` -> `PATCH /retour`) **d'abord avec `clientJwt`**, puis avec **`adminJwt`**.
@@ -152,7 +152,7 @@ Importez [`Documentation/DriveAway_API_Gateway.postman_collection.json`](DriveAw
 
 - [ ] Les **8 services** sont `UP` simultanément dans `http://100.78.116.80:8761` avec IP `100.x`.
 - [ ] Keycloak `401` (anonyme) / `403` (`CLIENT` sur admin) / `200` (`ADMIN`) vérifié sur les endpoints principaux.
-- [ ] `GET /api/factures/vehicules`, `/api/agences/1/flotte` (ou `/agence-backoffice`), `/api/maintenance/interventions/dashboard`, `/api/reservations` répondent sans `500`.
+- [ ] `GET /api/factures/vehicules`, `/api/agences/1/vehicules-disponibles` (et `/agence-backoffice`), `/api/maintenance/interventions/dashboard`, `/api/reservations` répondent sans `500`.
 - [ ] `notification-service` (`:8088`) reçoit un message RabbitMQ et le renvoie dans `GET /api/notifications`.
 - [ ] Wissal corrige **Bug #1 (`GlobalExceptionHandler` `ResponseStatusException`)** et **Bug #2 (`try/catch AmqpException`)** + `OpenApiConfig` sur `origin/user` *(ou Achref l'applique juste avant/au moment du merge)*.
 - [ ] **Feu vert -> On merge les 8 branches sur `main`, on re-teste sur 1 seul PC + Angular `ng build`, puis on passe à Docker (`docker-compose.yml`) !**
