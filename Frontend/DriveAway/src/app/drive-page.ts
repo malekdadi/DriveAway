@@ -1,3 +1,8 @@
+import {Auth} from './auth/auth';
+import {FacturationModule} from './facturation/facturation-module';
+import {ReservationsModule} from './reservations/reservations-module';
+import {UtilisateursModule} from './utilisateurs/utilisateurs-module';
+import {VehiculesModule} from './vehicules/vehicules-module';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -6,14 +11,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import macanStudio from '../../public/media/macan-studio.jpg';
 import { AgencesModule } from './agences/agences-module';
 
-export const services = [
-  { path: 'utilisateurs', icon: 'person', title: 'Espace client', description: 'Créez votre compte client.' },
-  { path: 'vehicules', icon: 'directions_car', title: 'Notre flotte', description: 'Comparez les modèles et les tarifs à la journée.' },
-  { path: 'reservations', icon: 'calendar_month', title: 'Mes réservations', description: 'Choisissez vos dates et préparez votre contrat.' },
-  { path: 'facturation', icon: 'receipt_long', title: 'Mes factures', description: 'Retrouvez le récapitulatif de votre réservation.' },
-  { path: 'agences', icon: 'location_on', title: 'Nos agences', description: 'Choisissez votre point de retrait en Tunisie.' },
-  { path: 'maintenance', icon: 'build', title: 'Service entretien', description: 'Planifiez un rendez-vous pour votre véhicule.' },
-];
+import {services} from './services';
 
 const featuredVehicle = { name: 'Porsche Macan', category: 'SUV', price: 850, image: 'macan', transmission: 'Automatique', seats: 5, premium: true };
 
@@ -54,10 +52,11 @@ function parseRentalDate(value: string): number {
 }
 
 @Component({
-  imports: [RouterLink, FormsModule, NgTemplateOutlet, AgencesModule],
+  imports: [RouterLink, FormsModule, NgTemplateOutlet, AgencesModule, FacturationModule, ReservationsModule, UtilisateursModule, VehiculesModule],
   templateUrl: './drive-page.html',
 })
 export class DrivePage {
+  protected readonly auth=inject(Auth);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   protected readonly page = this.route.snapshot.data['page'] as string;

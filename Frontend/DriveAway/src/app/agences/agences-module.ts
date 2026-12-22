@@ -1,3 +1,5 @@
+import { input } from '@angular/core';
+import { AgencyMap, AvailableFleet } from './agency-map';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -127,7 +129,7 @@ const FALLBACK_AGENCES: AgenceResponse[] = [
 
 @Component({
   selector: 'app-agences-module',
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, AgencyMap, AvailableFleet],
   templateUrl: './agences-module.html',
   styleUrl: './agences-module.css',
 })
@@ -138,7 +140,7 @@ export class AgencesModule implements OnInit {
   protected readonly stats = signal<ReseauStatistiquesResponse | null>(null);
   protected readonly backendConnected = signal(false);
   protected readonly loading = signal(false);
-  protected readonly activeTab = signal<'client' | 'admin'>('client');
+  readonly admin = input(false);
 
   protected readonly problem = signal<ProblemDetail | null>(null);
   protected readonly successMessage = signal('');
@@ -161,7 +163,7 @@ export class AgencesModule implements OnInit {
   protected readonly proximiteActive = signal(false);
 
   // Verifications metiers simples par agence
-  protected checkDateHeure = '2026-11-25T14:30';
+  protected checkDateHeure = new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
   protected readonly ouvertureResults = signal<Record<number, OuvertureResponse>>({});
   protected readonly retourResults = signal<Record<number, RetourAutoriseResponse>>({});
 
@@ -233,7 +235,7 @@ export class AgencesModule implements OnInit {
       error: err => {
         this.loading.set(false);
         this.backendConnected.set(false);
-        this.agences.set(this.filterFallback());
+        this.agences.set(this.admin() ? [] : this.filterFallback());
         const pd = this.api.extractProblem(err);
         if (pd.status !== 0) {
           this.problem.set(pd);
@@ -337,7 +339,6 @@ export class AgencesModule implements OnInit {
       latitude: agence.latitude,
       longitude: agence.longitude,
     };
-    this.activeTab.set('admin');
   }
 
   protected cancelEditAgence(): void {
@@ -417,6 +418,7 @@ export class AgencesModule implements OnInit {
   }
 
   protected removeAgence(agence: AgenceResponse): void {
+    if(!confirm('Supprimer '+agence.nom+' ?'))return;
     if (!this.api.isHttpAvailable) return;
     this.clearMessages();
     this.api.deleteAgence(agence.id).subscribe({
@@ -497,6 +499,7 @@ export class AgencesModule implements OnInit {
   }
 
   protected removePoint(point: PointRetraitResponse): void {
+    if(!confirm('Supprimer '+point.nom+' ?'))return;
     if (!this.api.isHttpAvailable) return;
     this.clearMessages();
     this.api.deletePoint(point.agenceId, point.id).subscribe({

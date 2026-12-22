@@ -1,0 +1,38 @@
+<button
+  class="mini bell"
+  (click)="drawer.showModal()"
+  [attr.aria-label]="'Notifications, ' + count() + ' non lues'"
+>
+  <span class="icon">notifications</span>
+  @if (count()) {
+    <b>{{ count() }}</b>
+  }
+</button>
+<dialog #drawer class="drawer" aria-label="Notifications">
+  <div class="line">
+    <h2>Notifications</h2>
+    <button class="mini" aria-label="Fermer" (click)="drawer.close()">×</button>
+  </div>
+  @if (error()) {
+    <p role="alert" class="feedback">{{ error() }}</p>
+  }
+  @for (n of items(); track n.id) {
+    <article class="stack surface">
+      <div>
+        <span
+          class="badge"
+          [class.good]="n.type === 'PAIEMENT'"
+          [class.danger]="n.type === 'ALERTE_MAINTENANCE'"
+          >{{ n.type }}</span
+        >
+      </div>
+      <strong>{{ n.titre }}</strong>
+      <p>{{ n.message }}</p>
+      @if (n.statut === 'NON_LUE') {
+        <button class="mini" (click)="read(n)">Marquer comme lue</button>
+      }
+    </article>
+  } @empty {
+    <p>Aucune notification.</p>
+  }
+</dialog>
