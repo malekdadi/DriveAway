@@ -44,7 +44,7 @@ export class FacturationModule {
   readonly warnings = signal<string[]>([]);
   readonly selected = signal<Invoice | null>(null);
   private searchRequest?: Subscription;
-  private cashAttempt?: { id: number; amount: number; reference: string };
+  private readonly cashAttempts = new Map<number, { amount: number; reference: string }>();
   query = '';
   mode: 'invoice' | 'deposit' | 'pay' | 'detail' = 'invoice';
   draft: FactureInput = { email: '', vehicule: '' };
@@ -73,7 +73,9 @@ export class FacturationModule {
     this.searchRequest = forkJoin({
       rows: this.api.invoices(this.admin() ? this.query.trim() : this.email()),
       cars: optional(this.api.vehicles(), 'Catalogue indisponible.', []),
-      advances: optional(this.api.advances(), 'Cautions indisponibles.', []),
+      advances: this.admin()
+        ? optional(this.api.advances(), 'Cautions indisponibles.', [])
+        : of(this.advances()),
       stats: this.admin()
         ? optional(this.api.stats(), 'Indicateurs indisponibles.', null)
         : of(null),
@@ -116,15 +118,12 @@ export class FacturationModule {
     return this.days >= 1 && this.days <= 365 ? this.days * (this.car?.prix ?? 0) : 0;
   }
   get available() {
-    return this.advances().filter(
-      (a) =>
-        a.factureId == null &&
-        a.modele === this.car?.modele &&
-        (this.admin() || a.id === this.myDeposit),
-    );
+    return this.advances().filter((a) => a.factureId == null && a.modele === this.car?.modele);
   }
-  // The API exposes no deposit owner. Never offer the global pool to clients.
-  myDeposit?: number;
+  photo(row: Invoice) {
+    const image = this.vehicles().find((v) => v.modele === row.modele)?.image;
+    return image && /^[a-z0-9-]+$/i.test(image) ? 'media/' + image + '.jpg' : '';
+  }
   open(mode: FacturationModule['mode'], row?: Invoice) {
     this.error.set('');
     this.notice.set('');
@@ -153,7 +152,8 @@ export class FacturationModule {
     if (this.mode === 'deposit') {
       if (!this.amount || this.amount <= 0) return;
       this.run(this.api.deposit(vehicule, this.amount), (a) => {
-        this.myDeposit = a.id;
+        // Advance records have no owner. Only administrators fetch the global list.
+        if (!this.admin()) this.advances.update((items) => [a, ...items]);
         this.done('Caution n° ' + a.id + ' enregistrée. Vous pouvez la rattacher à une facture.');
       });
       return;
@@ -171,9 +171,10 @@ export class FacturationModule {
       }
       body.cautionId = cautionId;
     }
-    this.run(row ? this.api.update(row.id, body) : this.api.create(body), (r) =>
-      this.done('Facture ' + r.numero + ' enregistrée.'),
-    );
+    this.run(row ? this.api.update(row.id, body) : this.api.create(body), (r) => {
+      if (cautionId) this.advances.update((items) => items.filter((a) => a.id !== cautionId));
+      this.done('Facture ' + r.numero + ' enregistrée.');
+    });
   }
   remove(row: Invoice) {
     if (
@@ -188,11 +189,13 @@ export class FacturationModule {
     const amount = this.amount;
     if (!amount || amount <= 0 || amount > row.solde || this.busy()) return;
     // Keep the same idempotency key after a timeout or a lost response.
-    if (this.cashAttempt?.id !== row.id || this.cashAttempt.amount !== amount) {
-      this.cashAttempt = { id: row.id, amount, reference: crypto.randomUUID() };
+    let attempt = this.cashAttempts.get(row.id);
+    if (!attempt || attempt.amount !== amount) {
+      attempt = { amount, reference: crypto.randomUUID() };
+      this.cashAttempts.set(row.id, attempt);
     }
-    this.run(this.api.cash(row.id, amount, this.cashAttempt.reference), (result) => {
-      this.cashAttempt = undefined;
+    this.run(this.api.cash(row.id, amount, attempt.reference), (result) => {
+      this.cashAttempts.delete(row.id);
       this.done('Espèces enregistrées. Solde restant de ' + result.solde + ' DT.');
     });
   }

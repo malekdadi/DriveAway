@@ -16,7 +16,7 @@
     </div>
   }
   <div class="actions">
-    <form class="actions" (ngSubmit)="load()">
+    <form class="actions search" (ngSubmit)="load()">
       <input
         type="search"
         name="query"
@@ -32,6 +32,13 @@
       + Nouvelle facture
     </button>
   </div>
+  @if (!admin() && advances().length) {
+    <div class="actions">
+      @for (a of advances(); track a.id) {
+        <span class="badge good">Caution #{{ a.id }} · {{ a.modele }} · {{ a.montant }} DT</span>
+      }
+    </div>
+  }
   @if (notice()) {
     <p role="status" class="success">{{ notice() }}</p>
   }
@@ -58,14 +65,13 @@
         <tbody>
           @for (row of visible; track row.id) {
             <tr>
-              <td>
-                <code>{{ row.numero }}</code
-                ><br />{{ row.email }}
+              <td data-label="Facture / Client">
+                <code>{{ row.numero }}</code><br />{{ row.email }}
               </td>
-              <td>{{ row.modele }}</td>
-              <td>{{ row.total }} DT</td>
-              <td>{{ row.solde }} DT</td>
-              <td>
+              <td data-label="Véhicule">{{ row.modele }}</td>
+              <td data-label="Total">{{ row.total }} DT</td>
+              <td data-label="Solde">{{ row.solde }} DT</td>
+              <td data-label="Actions">
                 <div class="actions">
                   <button class="mini" (click)="detail(row)">Détails</button>
                   <button class="mini" (click)="download(row)">PDF</button>
@@ -99,27 +105,31 @@
       }
     </details>
   } @else {
-    <div class="tiles">
+    <div class="tiles invoices">
       @for (row of visible; track row.id) {
-        <article class="surface stack">
-          <div class="line">
-            <span class="badge" [class.good]="!row.solde">{{
-              row.solde ? 'À régler' : 'Réglée'
-            }}</span
-            >{{ row.date | date: 'dd/MM/yyyy' }}
-          </div>
-          <h3>{{ row.modele }}</h3>
-          <code>{{ row.numero }}</code>
-          <div class="line">
-            {{ row.jours }} j · {{ row.total }} DT
-            <strong>Solde {{ row.solde | number: '1.2-2' }} DT</strong>
-          </div>
-          <div class="actions">
-            <button class="mini" (click)="detail(row)">Détails</button
-            ><button class="mini" (click)="download(row)">↓ PDF</button>
-            @if (row.solde > 0) {
-              <button class="button" (click)="open('pay', row)">Payer</button>
-            }
+        <article class="surface invoice">
+          @if (photo(row); as src) {
+            <img [src]="src" alt="" loading="lazy" />
+          }
+          <div class="stack">
+            <div class="line">
+              <span class="badge" [class.good]="!row.solde" [class.danger]="row.solde > 0">{{
+                row.solde ? 'À régler' : 'Réglée'
+              }}</span>{{ row.date | date: 'dd/MM/yyyy' }}
+            </div>
+            <h3>{{ row.modele }}</h3>
+            <code>{{ row.numero }}</code>
+            <div class="line">
+              {{ row.jours }} j · {{ row.total }} DT
+              <strong>Solde {{ row.solde | number: '1.2-2' }} DT</strong>
+            </div>
+            <div class="actions">
+              <button class="mini" (click)="detail(row)">Détails</button
+              ><button class="mini" (click)="download(row)">↓ PDF</button>
+              @if (row.solde > 0) {
+                <button class="button" (click)="open('pay', row)">Payer</button>
+              }
+            </div>
           </div>
         </article>
       } @empty {
@@ -134,7 +144,7 @@
 <dialog
   #dialog
   aria-labelledby="billing-title"
-  (cancel)="busy() && $event.preventDefault()"
+  (cancel)="busy() ? $event.preventDefault() : true"
   (close)="error.set('')"
 >
   @let row = selected();

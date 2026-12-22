@@ -32,3 +32,45 @@ details .line {
   border-top: 1px solid var(--line);
   padding: 12px 0;
 }
+.search {
+  flex-wrap: nowrap;
+  margin-right: auto;
+}
+.stack .search input[type='search'] {
+  flex: 1;
+  width: 215px;
+  min-width: 0;
+}
+.invoices {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr));
+}
+.invoice {
+  overflow: hidden;
+  padding: 0;
+}
+.invoice img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2.45;
+  object-fit: cover;
+}
+.invoice > .stack {
+  padding: 22px;
+  gap: 13px;
+}
+.invoice .actions {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.invoice .button {
+  margin-left: auto;
+  min-height: 40px;
+}
+@media (max-width: 600px) {
+  .search {
+    width: 100%;
+  }
+  .search button {
+    padding-inline: 10px;
+  }
+}

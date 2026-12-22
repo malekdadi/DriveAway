@@ -40,18 +40,17 @@ describe('Facturation', () => {
     http
       .expectOne((r) => r.url === '/api/factures' && r.params.get('q') === (admin ? '' : email))
       .flush([row, { ...row, id: 5, email: 'other@example.test' }]);
-    http
-      .expectOne('/api/factures/vehicules')
-      .flush(
-        Array.from({ length: 7 }, (_, i) => ({
-          id: 'vehicule-' + (i + 1),
-          modele: row.modele,
-          prix: 145,
-        })),
-      );
-    http
-      .expectOne('/api/cautions')
-      .flush([{ id: 5, modele: row.modele, montant: 50, factureId: null }]);
+    http.expectOne('/api/factures/vehicules').flush(
+      Array.from({ length: 7 }, (_, i) => ({
+        id: 'vehicule-' + (i + 1),
+        modele: row.modele,
+        prix: 145,
+      })),
+    );
+    if (admin)
+      http
+        .expectOne('/api/cautions')
+        .flush([{ id: 5, modele: row.modele, montant: 50, factureId: null }]);
     http.expectOne('/api/paiements/disponibilite').flush({ konnectConfigured: true });
     if (admin)
       http
@@ -105,5 +104,39 @@ describe('Facturation', () => {
     req.flush(new Blob(['%PDF'], { type: 'application/pdf' }));
     expect(konnectLink('https://pay.konnect.network/pay')).toBe(true);
     expect(konnectLink('https://konnect.network.invalid')).toBe(false);
+  });
+
+  it('sends a numeric deposit ID on eligible admin edits and does not submit an excessive advance', () => {
+    const c = load(true);
+    c.selected.set(row);
+    c.dates = false;
+    c.draft = { email, vehicule: 'vehicule-1', jours: 2, cautionId: 5 };
+    c.save();
+    const edit = http.expectOne('/api/factures/4');
+    expect(edit.request.method).toBe('PUT');
+    expect(edit.request.body).toEqual(c.draft);
+    edit.flush({}, { status: 409, statusText: 'Conflict' });
+    c.advances.set([
+      { id: 5, modele: row.modele, date: '2027-01-01', montant: 300, factureId: null },
+    ]);
+    c.save();
+    expect(c.error()).toContain('ne dépasse pas');
+  });
+  it('preserves the API methods for deposit, retrieval, checkout, reconciliation and delete', () => {
+    const api = TestBed.inject(FacturationApiService);
+    api.deposit('vehicule-1', 50).subscribe();
+    const deposit = http.expectOne({ method: 'POST', url: '/api/cautions' });
+    expect(deposit.request.body).toEqual({ vehicule: 'vehicule-1', montant: 50 });
+    deposit.flush({ id: 1 }, { status: 201, statusText: 'Created' });
+    api.invoice(4).subscribe();
+    http.expectOne({ method: 'GET', url: '/api/factures/4' }).flush(row);
+    api.checkout(4).subscribe();
+    http.expectOne({ method: 'POST', url: '/api/factures/4/checkout' }).flush({ url: null });
+    api.verify(4).subscribe();
+    http.expectOne({ method: 'POST', url: '/api/factures/4/paiements/verifier' }).flush(row);
+    api.delete(4).subscribe();
+    http
+      .expectOne({ method: 'DELETE', url: '/api/factures/4' })
+      .flush(null, { status: 204, statusText: 'No Content' });
   });
 });
