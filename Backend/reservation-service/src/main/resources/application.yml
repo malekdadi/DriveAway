@@ -82,15 +82,15 @@ driveaway:
 eureka:
   client:
     service-url:
-      defaultZone: ${EUREKA_SERVER_URL:http://100.78.116.80:8761/eureka/}
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
     register-with-eureka: true
     fetch-registry: true
     healthcheck:
       enabled: true
   instance:
     prefer-ip-address: true
-    # IP annoncée à Eureka : surcharger avec INSTANCE_IP sur un autre PC
-    ip-address: ${INSTANCE_IP:100.94.170.81}
+    # IP annoncée à Eureka : surcharger avec INSTANCE_IP sur un autre PC ou en Docker
+    ip-address: ${INSTANCE_IP:${spring.cloud.client.ip-address}}
     lease-renewal-interval-in-seconds: 10
     lease-expiration-duration-in-seconds: 30
 

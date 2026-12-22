@@ -74,7 +74,7 @@ app:
   cors:
     enabled: ${APP_CORS_ENABLED:false}
   gateway:
-    fallback-url: ${API_GATEWAY_URL:http://100.78.116.80:8080}
+    fallback-url: ${API_GATEWAY_URL:http://localhost:8080}
   tracking:
     osrm-url: ${OSRM_URL:https://router.project-osrm.org/route/v1/driving}
 
@@ -90,7 +90,7 @@ eureka:
   client:
     enabled: ${EUREKA_CLIENT_ENABLED:true}
     service-url:
-      defaultZone: ${EUREKA_SERVER_URL:http://100.78.116.80:8761/eureka/}
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
     register-with-eureka: true
     fetch-registry: true
     healthcheck:
