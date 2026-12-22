@@ -1,0 +1,314 @@
+services:
+  # ===================================================================
+  # 1. INFRASTRUCTURE SERVICES (MySQL, MongoDB, RabbitMQ, Keycloak)
+  # ===================================================================
+  mysql:
+    image: mysql:8.0
+    container_name: driveaway-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: driveaway
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./Docker/mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pdriveaway"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - driveaway-net
+
+  mongodb:
+    image: mongo:7
+    container_name: driveaway-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - driveaway-net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: driveaway-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - driveaway-net
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    container_name: driveaway-keycloak
+    command: ["start-dev", "--http-port=8089", "--http-host=0.0.0.0", "--hostname-strict=false", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8089:8089"
+    volumes:
+      - ./Documentation/keycloak/driveaway-realm.json:/opt/keycloak/data/import/driveaway-realm.json:ro
+    networks:
+      - driveaway-net
+
+  # ===================================================================
+  # 2. SERVICE DISCOVERY (Netflix Eureka Server)
+  # ===================================================================
+  eureka-server:
+    build:
+      context: ./Backend/eureka-server
+    container_name: driveaway-eureka
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: eureka-server
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8761/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+    networks:
+      - driveaway-net
+
+  # ===================================================================
+  # 3. DOMAIN MICROSERVICES (Spring Boot Java 17 + Python Flask)
+  # ===================================================================
+  vehicule-service:
+    build:
+      context: ./Backend/vehicule-service
+    container_name: driveaway-vehicule
+    environment:
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8089/realms/driveaway/protocol/openid-connect/certs
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
+      SECURITY_ENABLED: "true"
+    ports:
+      - "8087:8087"
+    volumes:
+      - ./Backend/vehicule-service/uploads:/app/uploads
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    networks:
+      - driveaway-net
+
+  utilisateur-service:
+    build:
+      context: ./Backend/utilisateur-service
+    container_name: driveaway-utilisateur
+    environment:
+      PORT: 8081
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USER: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+    ports:
+      - "8081:8081"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - driveaway-net
+
+  reservation-service:
+    build:
+      context: ./Backend/reservation-service
+    container_name: driveaway-reservation
+    environment:
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/reservation_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: driveaway
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USER: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+      SIGNATURE_URL_VERIFICATION: http://localhost:8080/api/reservations/contrats/verifier/
+    ports:
+      - "8082:8082"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - driveaway-net
+
+  facturation-service:
+    build:
+      context: ./Backend/facturation-service
+    container_name: driveaway-facturation
+    environment:
+      PORT: 8083
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8089/realms/driveaway/protocol/openid-connect/certs
+      DB_URL: jdbc:mysql://mysql:3306/driveaway?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USER: root
+      DB_PASSWORD: driveaway
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USER: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
+      SECURITY_ENABLED: "true"
+    ports:
+      - "8083:8083"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    networks:
+      - driveaway-net
+
+  agence-service:
+    build:
+      context: ./Backend/agence-service
+    container_name: driveaway-agence
+    environment:
+      SERVER_PORT: 8085
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      API_GATEWAY_URL: http://api-gateway:8080
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USER: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+    ports:
+      - "8085:8085"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - driveaway-net
+
+  maintenance-service:
+    build:
+      context: ./Backend/maintenance-service
+    container_name: driveaway-maintenance
+    environment:
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USER: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+    ports:
+      - "8086:8086"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - driveaway-net
+
+  notification-service:
+    build:
+      context: ./Backend/notification-service
+    container_name: driveaway-notification
+    environment:
+      PORT: 8088
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_ENABLED: "true"
+      MONGO_URI: mongodb://mongodb:27017/
+      MONGO_DB: driveaway_notifications
+      MONGO_REQUIRED: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
+      RABBITMQ_ENABLED: "true"
+    ports:
+      - "8088:8088"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - driveaway-net
+
+  # ===================================================================
+  # 4. EDGE ENTRYPOINT & FRONTEND (API Gateway + Angular Nginx)
+  # ===================================================================
+  api-gateway:
+    build:
+      context: ./Backend/api-gateway
+    container_name: driveaway-gateway
+    environment:
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8089/realms/driveaway/protocol/openid-connect/certs
+      SECURITY_ENABLED: "true"
+    ports:
+      - "8080:8080"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    networks:
+      - driveaway-net
+
+  frontend:
+    build:
+      context: ./Frontend/DriveAway
+    container_name: driveaway-frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks:
+      - driveaway-net
+
+volumes:
+  mysql-data:
+  mongo-data:
+  rabbitmq-data:
+
+networks:
+  driveaway-net:
+    driver: bridge
