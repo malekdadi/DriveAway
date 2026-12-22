@@ -44,12 +44,26 @@
 
 Replace the need for any scattered legacy HTML test pages (`test-facturation.html`, `vehicule-service/templates/*.html`, `agence-service/templates/*.html`, `api-gateway/index.html`, `maintenance-service/test-metiers/index.html`) by delivering **one cohesive, production-grade Angular 21 application**:
 
-1. **Public & Client Front-Office (`http://localhost:4200`)**
+1. **Public Guest Experience vs. Authenticated User Logic (Standard Website Flow):**
+   - **Homepage (`/`):** Works as a welcoming public landing page for guests — presents DriveAway clearly (editorial Porsche Macan hero, services overview, public fleet showcase, public agencies preview, rental guide steps, fleet stats, FAQ) and lets guests **browse & inspect** public catalog views (`/vehicules`, `/agences`).
+   - **Protected Actions Require Sign-In (Keycloak):** Guests can **see** the navigation links, vehicles, agencies, and action buttons (e.g., *"Réserver"*, *"Mes factures"*, *"Espace client"*), **but cannot use transactional/personal features unless they sign in** (`CLIENT` or `ADMIN` via Keycloak).
+   - If a guest navigates to `/reservations`, `/facturation`, or `/utilisateurs` (or clicks a protected booking/billing/profile action), display a clean, inviting **"Connexion requise"** gate/card with a 1-click **"Se connecter avec Keycloak"** button (`authService.login()`), instead of showing broken empty forms or raw `401` errors!
+   - **Admin Backoffice (`/backoffice`):** Strictly reserved for **`ADMIN`** via `adminGuard` (hidden from guests and `CLIENT` users).
+
+2. **Public & Client Front-Office (`http://localhost:4200`)**
    - Preserve and elevate the existing DriveAway visual language already in `Frontend/DriveAway/src/styles.css` (and preserve `.night-mode` support!):
      - **Palette:** Navy Ink `--ink: #071e3a`, Brand Red `--brand-red: #e60026`, Action Red `--action-red: #ce0023`, Dark Red `--red-dark: #a9001d`, Paper `--paper: #f5f8fc`, Border `--line: #d9e3ee`.
      - **Fonts & Icons:** `Manrope` + `Material Symbols Outlined` (+ optional `JetBrains Mono` in Backoffice for IDs, plates, invoice numbers, and Gateway logs).
-   - Keep the Porsche Macan editorial hero, quick booking bar, fleet showcase, rental guide, fleet stats, FAQ, and polished **6 Front-Office routes** (`/vehicules`, `/agences`, `/reservations`, `/facturation`, `/utilisateurs`, `/maintenance`), upgraded with smooth loading skeletons, inline/toast alerts, modals/drawers, and clean responsive cards.
-2. **Universal Admin Backoffice (`/backoffice` — Keycloak Role `ADMIN` Only)**
+   - Upgrade **all 6 Front-Office routes** (`/vehicules`, `/agences`, `/reservations`, `/facturation`, `/utilisateurs`, `/maintenance`) with smooth loading skeletons, inline/toast alerts, modals/drawers, and clean responsive cards.
+
+3. **Dedicated Notification Service Interface (Side Bell Icon + Slide-Over Drawer):**
+   - When the user is signed in (`CLIENT` or `ADMIN`), display a dedicated **Notification Bell Icon** on the **side of the header bar** (next to the user profile/auth button) with a live unread badge count (`statut !== 'LUE'`).
+   - Clicking the icon opens a dedicated **side slide-over Notification Interface / Drawer** connected to the Python/Flask + MongoDB `notification-service`:
+     - Status filter pills (`Toutes`, `Non lues`, `Lues`) and source badges (`reservation-service`, `facturation-service`, `maintenance-service`, `utilisateur-service`).
+     - Rich cards showing title, message, type color pill (`INFO`, `PAIEMENT`, `ALERTE_MAINTENANCE`), date/time, and read state.
+     - Actions: **"Marquer comme lue"** (`PATCH /api/notifications/{id}/lue`), **"Rafraîchir"** (`GET /api/notifications`), and for `ADMIN` **"Supprimer"** (`DELETE /api/notifications/{id}`).
+
+4. **Universal Admin Backoffice (`/backoffice` — Keycloak Role `ADMIN` Only)**
    - Protected by `adminGuard`; the nav/header button to `/backoffice` MUST only appear when logged in as `ADMIN`.
    - Clean sidebar + KPI header workspace combining the clarity of `vehicule-service` Backoffice, `test-facturation.html` summary cards, and the live dark/navy telemetry look of `api-gateway/index.html`.
    - Includes **7 Admin Tabs** + a quick external button to **Unified Swagger (`http://localhost:8080/swagger-ui.html`)** & **Eureka (`http://localhost:8761`)**.
@@ -78,8 +92,8 @@ Replace the need for any scattered legacy HTML test pages (`test-facturation.htm
    - Applied to `/backoffice` route in `app.routes.ts`. Redirects unauthenticated or non-`ADMIN` users safely to `/` with a clear notice.
 4. **Header Additions (`app.html` + `app.ts`):**
    - Keep Logo, 6 module links, and existing Day/Night toggle.
-   - Add **Notification Bell Dropdown** (visible when logged in — consumes MongoDB `/api/notifications`, shows unread badge `statut !== 'LUE'`, click to mark read via `PATCH /api/notifications/{id}/lue`).
-   - Add **Auth Controls**: `"Se connecter"` button when logged out; user pill (`username` + `CLIENT`/`ADMIN` badge + **"Backoffice"** link if `ADMIN` + **"Déconnexion"** button) when logged in.
+   - Add **Auth Controls on the right**: `"Se connecter"` button when logged out; user pill (`username` + `CLIENT`/`ADMIN` badge + **"Backoffice"** link ONLY if `ADMIN` + **"Déconnexion"** button) when logged in.
+   - Add **Dedicated Notification Side Icon + Slide-Over Drawer** next to the user auth controls (visible ONLY when logged in — consumes MongoDB `/api/notifications`, shows unread badge `statut !== 'LUE'`, opens a clean side panel on click with status filters and `PATCH /api/notifications/{id}/lue`).
 
 ---
 
