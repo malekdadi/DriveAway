@@ -202,14 +202,46 @@ Every call goes through `API Gateway` (`:8080` -> relative `/api/...`):
 
 ---
 
-## 6. Mandatory Astra Self-Review Checklist Before Malek Pushes
+## 6. Complete Team Module Matrix (Everything Astra Must Cover Across All 6 Members)
+
+Because Astra is building the unified Frontend for the entire team at once, verify that **every teammate's module** is wired into BOTH the Front-Office and the Universal `/backoffice` (or Admin-only where required):
+
+| Owner | Backend Service | Front-Office (`/` & module route) | Universal Backoffice (`/backoffice` tab — `ADMIN` only) |
+|---|---|---|---|
+| **Achref** | `vehicule-service` + `api-gateway` + `keycloak` | Shared Auth (`keycloak-js`, `authInterceptor`, `adminGuard`), Guest-vs-Signed-In UX, live public Fleet & Categories (`/vehicules` + homepage) | **Tab 1:** `Gateway & Eureka Live` (`/api/gateway/status`, `/api/gateway/logs`, Swagger/Eureka links)<br>**Tab 2:** `Flotte & Catégories` CRUD + upload |
+| **Mahmoud** | `agence-service` | Clean public `/agences` view (list, filters, OSRM map, `GET /api/agences/{id}/vehicules-disponibles`) — hide/move Admin CRUD buttons out of public UI | **Tab 3:** `Agences & Points` (`GET /api/agences/statistiques` + Agency & Pickup Point CRUD moved cleanly here) |
+| **Wissal** | `utilisateur-service` | Sign-In Gate + `/utilisateurs` (`POST /api/users`, `Profil` + license/KYC check, Math Captcha, Eligibility, Chatbot — separate from Keycloak login!) | **Tab 4:** `Utilisateurs & KYC` (Search, `Bloquer`, `Activer`, `Supprimer`, `controler-expirations`) |
+| **Nouha** | `reservation-service` | Sign-In Gate + `/reservations` (real booking `POST /api/reservations`, availability check, client history, cancel/extend, options, waiting list, contract + PDF download + OTP e-signature) | **Tab 5:** `Réservations & Contrats` (`confirmer`, `DELETE`, `contrats/en-retard`, `chiffre-affaires`, `flotte/agences`, `flotte/transferts`, `statistiques/resume`) |
+| **Malek** | `facturation-service` | Sign-In Gate + `/facturation` (replacing `test-facturation.html` in Angular: create invoice from `/api/factures/vehicules`, view balance `solde`, cash payment with UUID + Konnect checkout, Cautions, PDF download) | **Tab 6:** `Facturation & Paiements` (`GET /api/factures/stats` 4-KPI strip + Invoices edit/delete + Cautions table) |
+| **Farah** | `maintenance-service` | Clean informational `/maintenance` card prompting/linking `ADMIN` users to `/backoffice` (no broken public forms calling `ADMIN`-only routes) | **Tab 7:** `Maintenance & Immobilisations` (Interventions CRUD, Dashboard/TCO + Immobilizations with **"Lever l'immobilisation"** button) |
+| **Common** | `notification-service` (Flask + MongoDB) | **Side Notification Bell Icon** in header (visible when signed in) + **Slide-Over Side Drawer** (`GET /api/notifications`, filter by read/source, `PATCH /{id}/lue`, `DELETE` for `ADMIN`) | *(Also accessible globally from header side drawer while inside `/backoffice`)* |
+
+---
+
+## 7. Mandatory Astra Self-Review Checklist Before Malek Pushes
 
 Before telling Malek "we are done", Astra MUST verify **every single item below**:
 1. **API Contract Audit:** Compare every TypeScript model & HTTP call against Section 5 above (especially `idVehicule`, `idUser`, `idReservation`, `montantEstime`, `Invoice.total` / `Invoice.solde`, `Input.vehicule = "vehicule-1"`, `CashPayment.reference` UUID, and `ADMIN` guards on restricted routes).
-2. **No Hardcoded Hosts:** Grep `Frontend/DriveAway/src` for `localhost:808` / `127.0.0.1:808` -> **0 matches** in API services (only `/api/...` and `/uploads/...`; Keycloak auth URL is cleanly isolated in `auth` config `http://localhost:8089`).
-3. **Resilience Offline (No Docker on Malek's PC):** Verify that `ng serve` / `npm start` renders the home page, vehicles, agencies, and night-mode cleanly with zero unhandled runtime crashes even when backend/Keycloak aren't running on Malek's laptop.
-4. **Typecheck, Production Build & Tests:**
+2. **Guest vs. Auth & Side Drawer Audit:** Verify homepage + `/vehicules` + `/agences` work for guests, `/reservations`, `/facturation`, `/utilisateurs` prompt sign-in cleanly for guests, `/backoffice` blocks non-`ADMIN`, and the Notification Bell side icon + drawer appears on the header side only when signed in.
+3. **No Hardcoded Hosts:** Grep `Frontend/DriveAway/src` for `localhost:808` / `127.0.0.1:808` -> **0 matches** in API services (only `/api/...` and `/uploads/...`; Keycloak auth URL is cleanly isolated in `auth` config `http://localhost:8089`).
+4. **Resilience Offline (No Docker on Malek's PC):** Verify that `ng serve` / `npm start` renders the home page, vehicles, agencies, and night-mode cleanly with zero unhandled runtime crashes even when backend/Keycloak aren't running on Malek's laptop.
+5. **Typecheck, Production Build & Tests:**
    - `npx tsc --noEmit` -> **0 errors**
    - `npm run build` -> **0 errors** (watch production bundle budgets in `angular.json`: `maximumError: 1MB`, `anyComponentStyle maximumError: 8kB` — keep shared styles in `src/styles.css`!)
    - `npm test` -> **all tests pass** (and `provideHttpClient()` / optional Auth mocks don't break `app.spec.ts` or `agences-module.spec.ts`!).
-5. **Clean Git Diff:** `git status` shows changes ONLY inside `Frontend/DriveAway/`.
+6. **Clean Git Diff:** `git status` shows changes ONLY inside `Frontend/DriveAway/`.
+
+---
+
+## 8. Mandatory Final Handoff Report (Astra Must Print This for Malek to Send Back to Achref)
+
+Once all work & checks in Section 7 pass, Astra MUST output a structured report covering every step from `git reset` to push so Malek can paste it straight back to Achref:
+
+```markdown
+### Astra Final Frontend Report (For Achref Docker Verification)
+1. **Git State:** Starting commit (`git rev-parse HEAD` after `reset --hard origin/main`), branch pushed (`front-complete`), final commit hash, and `git diff --stat origin/main` confirming ONLY `Frontend/DriveAway/` was touched.
+2. **Files Created & Modified:** Grouped by `auth/`, `backoffice/`, `notifications/`, `vehicules/`, `agences/`, `utilisateurs/`, `reservations/`, `facturation/`, `maintenance/`, and shared files (`styles.css`, `app.*`, `drive-page.*`, `proxy.conf.json`, `package.json`).
+3. **Guest / Auth / Notification UX Implemented:** Confirm how guests vs `CLIENT` vs `ADMIN` behave on each route and how the header Notification side icon & slide-over drawer work.
+4. **Build & Test Results (Actual Command Outputs):** Exact terminal results of `npx tsc --noEmit`, `npm run build` (including bundle sizes), and `npm test` (`X passed / 0 failed`).
+5. **Known Assumptions / Items to Test Live in Docker:** Exact routes/flows Achref should click through once `docker compose up -d --build frontend` finishes (Keycloak login, Gateway Live, all 7 Backoffice tabs, MongoDB notification mark-read, MySQL Reservation + Invoice creation).
+```
