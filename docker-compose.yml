@@ -5,6 +5,7 @@ services:
   mysql:
     image: mysql:8.0
     container_name: driveaway-mysql
+    restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: driveaway
     ports:
@@ -24,6 +25,7 @@ services:
   mongodb:
     image: mongo:7
     container_name: driveaway-mongodb
+    restart: unless-stopped
     ports:
       - "27017:27017"
     volumes:
@@ -40,6 +42,7 @@ services:
   rabbitmq:
     image: rabbitmq:3.13-management-alpine
     container_name: driveaway-rabbitmq
+    restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: guest
       RABBITMQ_DEFAULT_PASS: guest
@@ -60,10 +63,12 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
     container_name: driveaway-keycloak
+    restart: unless-stopped
     command: ["start-dev", "--http-port=8089", "--http-host=0.0.0.0", "--hostname-strict=false", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME_STRICT: "false"
     ports:
       - "8089:8089"
     volumes:
@@ -77,6 +82,7 @@ services:
   eureka-server:
     build:
       context: ./Backend/eureka-server
+    image: ${DOCKERHUB_USER:-driveaway}/eureka-server:1.0
     container_name: driveaway-eureka
     environment:
       EUREKA_INSTANCE_HOSTNAME: eureka-server
@@ -97,6 +103,7 @@ services:
   vehicule-service:
     build:
       context: ./Backend/vehicule-service
+    image: ${DOCKERHUB_USER:-driveaway}/vehicule-service:1.0
     container_name: driveaway-vehicule
     environment:
       EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
@@ -123,6 +130,7 @@ services:
   utilisateur-service:
     build:
       context: ./Backend/utilisateur-service
+    image: ${DOCKERHUB_USER:-driveaway}/utilisateur-service:1.0
     container_name: driveaway-utilisateur
     environment:
       PORT: 8081
@@ -144,6 +152,7 @@ services:
   reservation-service:
     build:
       context: ./Backend/reservation-service
+    image: ${DOCKERHUB_USER:-driveaway}/reservation-service:1.0
     container_name: driveaway-reservation
     environment:
       EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
@@ -170,6 +179,7 @@ services:
   facturation-service:
     build:
       context: ./Backend/facturation-service
+    image: ${DOCKERHUB_USER:-driveaway}/facturation-service:1.0
     container_name: driveaway-facturation
     environment:
       PORT: 8083
@@ -204,6 +214,7 @@ services:
   agence-service:
     build:
       context: ./Backend/agence-service
+    image: ${DOCKERHUB_USER:-driveaway}/agence-service:1.0
     container_name: driveaway-agence
     environment:
       SERVER_PORT: 8085
@@ -226,6 +237,7 @@ services:
   maintenance-service:
     build:
       context: ./Backend/maintenance-service
+    image: ${DOCKERHUB_USER:-driveaway}/maintenance-service:1.0
     container_name: driveaway-maintenance
     environment:
       EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
@@ -246,6 +258,7 @@ services:
   notification-service:
     build:
       context: ./Backend/notification-service
+    image: ${DOCKERHUB_USER:-driveaway}/notification-service:1.0
     container_name: driveaway-notification
     environment:
       PORT: 8088
@@ -277,6 +290,7 @@ services:
   api-gateway:
     build:
       context: ./Backend/api-gateway
+    image: ${DOCKERHUB_USER:-driveaway}/api-gateway:1.0
     container_name: driveaway-gateway
     environment:
       EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
@@ -295,6 +309,7 @@ services:
   frontend:
     build:
       context: ./Frontend/DriveAway
+    image: ${DOCKERHUB_USER:-driveaway}/frontend:1.0
     container_name: driveaway-frontend
     ports:
       - "4200:80"
