@@ -1,0 +1,96 @@
+<div class="stack">
+  <form ngNativeValidate class="actions" (ngSubmit)="load()">
+    <label>Du<input type="date" required name="start" [(ngModel)]="debut" /></label
+    ><label>Au<input type="date" required name="end" [min]="debut" [(ngModel)]="fin" /></label
+    ><button class="outline">Actualiser</button>
+  </form>
+  <app-feedback [state]="this" />
+  <div class="metrics">
+    <div>
+      Chiffre d’affaires<strong>{{ revenue() ?? '—' }} DT</strong>
+    </div>
+    <div>
+      En attente<strong>{{ pending()?.totalElements ?? '—' }}</strong>
+    </div>
+    <div>
+      Retards<strong>{{ late().length }}</strong>
+    </div>
+    <div>
+      Transferts<strong>{{ transfers().length }}</strong>
+    </div>
+  </div>
+  @for (r of late(); track r.numeroContrat) {
+    <p class="feedback">
+      {{ r.numeroContrat }} · {{ r.joursRetard }} j de retard · {{ r.fraisRetardEstimes }} DT
+      estimés
+    </p>
+  }
+  <h2>À confirmer</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>N°</th>
+          <th>Client</th>
+          <th>Véhicule</th>
+          <th>Dates</th>
+          <th>Estimation</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of pending()?.content; track r.idReservation) {
+          <tr>
+            <td data-label="N°">#{{ r.idReservation }}</td>
+            <td data-label="Client">{{ r.clientId }}</td>
+            <td data-label="Véhicule">{{ r.vehiculeId }}</td>
+            <td data-label="Dates">{{ r.dateDebut }} → {{ r.dateFin }}</td>
+            <td data-label="Estimation">{{ r.montantEstime }} DT</td>
+            <td data-label="Action">
+              <button class="mini" (click)="confirm(r)">Confirmer</button>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="6">Aucune réservation en attente.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  @if ((pending()?.totalPages ?? 0) > 1) {
+    <div class="actions">
+      <button class="mini" [disabled]="!page" (click)="load(page - 1)">Précédent</button
+      ><button class="mini" [disabled]="page + 1 == pending()?.totalPages" (click)="load(page + 1)">
+        Suivant
+      </button>
+    </div>
+  }
+  <form class="surface actions" ngNativeValidate (ngSubmit)="contract()">
+    <label
+      >N° réservation confirmée<input
+        type="number"
+        min="1"
+        name="reservation"
+        required
+        [(ngModel)]="reservationId" /></label
+    ><label
+      >Caution (DT)<input
+        type="number"
+        min="0"
+        name="caution"
+        step="0.01"
+        required
+        [(ngModel)]="caution" /></label
+    ><button class="button" [disabled]="busy()">Établir le contrat</button>
+  </form>
+  <h2>Rééquilibrage de la flotte</h2>
+  @for (t of transfers(); track $index) {
+    <div class="surface line">
+      Véhicule #{{ t.vehiculeId }} · Agence {{ t.agenceDepartId }} → {{ t.agenceArriveeId
+      }}<span class="badge" [class.danger]="t.urgent">Avant le {{ t.avantLe }}</span>
+    </div>
+  } @empty {
+    <p>Aucun transfert requis.</p>
+  }
+</div>

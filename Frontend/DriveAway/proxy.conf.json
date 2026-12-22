@@ -1,7 +1,43 @@
-{
-  "/api": {
+[
+  {
+    "context": [
+      "^/api/media-forms/(vehicules|categories)/save$"
+    ],
+    "target": "http://127.0.0.1:8080",
+    "pathRewrite": {
+      "^/api/media-forms/": "/backoffice/"
+    },
+    "autoRewrite": true
+  },
+  {
+    "context": [
+      "/api/",
+      "/uploads/",
+      "/swagger-ui",
+      "/webjars/",
+      "/v3/api-docs",
+      "^/[a-z-]+-service/v3/api-docs"
+    ],
     "target": "http://127.0.0.1:8080",
     "secure": false,
-    "changeOrigin": true
+    "changeOrigin": false
+  },
+  {
+    "context": [
+      "/realms/driveaway/",
+      "/resources/"
+    ],
+    "target": "http://127.0.0.1:8089",
+    "changeOrigin": false
+  },
+  {
+    "context": [
+      "^/api-eureka$",
+      "^/eureka/(css|js|images|fonts)/"
+    ],
+    "target": "http://127.0.0.1:8761",
+    "pathRewrite": {
+      "^/api-eureka": "/"
+    }
   }
-}
+]

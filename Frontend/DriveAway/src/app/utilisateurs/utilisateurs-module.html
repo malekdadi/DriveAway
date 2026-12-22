@@ -1,0 +1,80 @@
+<div class="stack">
+  <app-feedback [state]="this" />
+  @if (ready()) {
+    <div class="tiles">
+      <form class="surface stack" ngNativeValidate (ngSubmit)="save()">
+        <h2>{{ user() ? 'Mes coordonnées' : 'Créer ma fiche client' }}</h2>
+        <p>{{ account.email }}</p>
+        <div class="form-row">
+          <label
+            >Prénom<input
+              required
+              name="prenom"
+              autocomplete="given-name"
+              [(ngModel)]="contact.prenom" /></label
+          ><label
+            >Nom<input required name="nom" autocomplete="family-name" [(ngModel)]="contact.nom"
+          /></label>
+        </div>
+        <label
+          >Téléphone<input name="telephone" type="tel" [(ngModel)]="contact.telephone"
+        /></label>
+        <label>Adresse<input name="adresse" [(ngModel)]="contact.adresse" /></label>
+        @if (!user()) {
+          @if (challenge(); as c) {
+            <label>{{ c.question }}<input required name="answer" [(ngModel)]="answer" /></label>
+          }
+          <button type="button" class="mini" (click)="captcha()">Nouveau défi</button>
+        }
+        <button class="button" [disabled]="busy() || !account.email || (!user() && !challenge())">
+          Enregistrer
+        </button>
+      </form>
+      @if (user()) {
+        <form class="surface stack" ngNativeValidate (ngSubmit)="saveProfile()">
+          <div class="line">
+            <h2>Mon permis</h2>
+            <span class="badge">{{ profile.statutVerification || 'À compléter' }}</span>
+          </div>
+          <label
+            >N° de permis<input required name="permis" [(ngModel)]="profile.numeroPermis"
+          /></label>
+          <label
+            >Pays de délivrance<input required name="pays" [(ngModel)]="profile.paysDelivrance"
+          /></label>
+          <label
+            >Obtention<input
+              required
+              type="date"
+              name="obtention"
+              [(ngModel)]="profile.dateObtentionPermis"
+          /></label>
+          <label
+            >Expiration<input
+              required
+              type="date"
+              name="expiration"
+              [(ngModel)]="profile.dateExpirationPermis"
+          /></label>
+          <button class="button" [disabled]="busy()">Enregistrer le permis</button>
+          @if (profile.idProfil) {
+            <button type="button" class="outline" [disabled]="busy()" (click)="verify()">
+              Vérifier mon identité
+            </button>
+          }
+          @if (profile.motifRejet) {
+            <p class="feedback">{{ profile.motifRejet }}</p>
+          }
+        </form>
+        <form class="surface stack" ngNativeValidate (ngSubmit)="ask()">
+          <h2>Assistant DriveAway</h2>
+          <label>Votre question<input name="question" required [(ngModel)]="question" /></label
+          ><button class="outline" [disabled]="busy()">Envoyer</button>
+          @if (reply()) {
+            <p class="success" role="status">{{ reply() }}</p>
+          }
+        </form>
+      }
+    </div>
+  }
+</div>

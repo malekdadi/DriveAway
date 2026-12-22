@@ -1,0 +1,44 @@
+<section class="surface stack">
+  <div class="line">
+    <h2>Carte du réseau</h2>
+    <span class="badge">{{ live() ? 'Suivi de la flotte' : 'Positions indicatives' }}</span>
+  </div>
+  <div class="actions">
+    <button class="mini" (click)="selected.set(null)">Toutes les agences</button>
+    @for (v of cars(); track v.idVehicule) {
+      <button class="mini" [class.good]="focus() === v" (click)="selected.set(v.idVehicule)">
+        {{ v.marque }} {{ v.modele }}
+      </button>
+    }
+  </div>
+  @if (focus(); as v) {
+    <p>{{ v.trajet }} · {{ v.routingMode }} · Trace récente</p>
+  }
+  @if (points().length || cars().length) {
+    <svg viewBox="0 0 650 340" role="img" aria-label="Positions géographiques et traces GPS">
+      <defs>
+        <pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse">
+          <path d="M26 0H0V26" fill="none" stroke="var(--line)" />
+        </pattern>
+      </defs>
+      <rect width="650" height="340" fill="url(#grid)" />
+      @for (a of points(); track a.id) {
+        @let p = project()(a.latitude, a.longitude);
+        <g [attr.transform]="'translate(' + p.join(' ') + ')'">
+          <circle r="6" fill="var(--ink)" />
+          <text x="10" y="-5">{{ a.ville }}</text>
+          <title>{{ a.nom }}</title>
+        </g>
+      }
+      @for (v of cars(); track v.idVehicule) {
+        @if (!focus() || v === focus()) {
+          @let p = project()(v.latitude, v.longitude);
+          <polyline class="way" [attr.points]="trail(v)" />
+          <circle [attr.cx]="p[0]" [attr.cy]="p[1]" r="5" fill="#e60026" stroke="white">
+            <title>{{ v.trajet }}</title>
+          </circle>
+        }
+      }
+    </svg>
+  }
+</section>

@@ -1,0 +1,175 @@
+<div class="stack">
+  <app-feedback [state]="this" />
+  <h2>Immobilisations actives · {{ active().length }}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Véhicule</th>
+          <th>Motif</th>
+          <th>Fin prévue</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (h of active(); track h.id) {
+          <tr>
+            <td data-label="Véhicule">#{{ h.vehiculeId }}</td>
+            <td data-label="Motif">{{ h.motif }}</td>
+            <td data-label="Fin prévue">{{ h.dateFinPrevue || 'À définir' }}</td>
+            <td data-label="Actions">
+              <div class="actions">
+                <button class="button" [disabled]="busy()" (click)="release(h)">
+                  Lever l’immobilisation</button
+                ><button class="mini danger" (click)="remove('immobilisations', h.id)">
+                  Supprimer
+                </button>
+              </div>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="4">Aucun véhicule immobilisé.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="tiles">
+    <form ngNativeValidate class="surface stack" (ngSubmit)="save()">
+      <h2>{{ draft.id ? 'Modifier #' + draft.id : 'Nouvelle intervention' }}</h2>
+      <div class="form-row">
+        <label
+          >N° véhicule<input
+            required
+            min="1"
+            type="number"
+            name="v"
+            [readonly]="!!draft.id"
+            [(ngModel)]="draft.vehiculeId"
+        /></label>
+        <label
+          >Type<select name="type" [(ngModel)]="draft.type">
+            @for (t of types; track t) {
+              <option>{{ t }}</option>
+            }
+          </select></label
+        >
+      </div>
+      <label
+        >Statut<select name="statut" [(ngModel)]="draft.statut">
+          @for (s of statuses; track s) {
+            <option>{{ s }}</option>
+          }
+        </select></label
+      >
+      <label>Garage<input name="garage" [(ngModel)]="draft.garageNom" /></label>
+      <label
+        >Date<input type="datetime-local" name="date" [(ngModel)]="draft.dateIntervention"
+      /></label>
+      <div class="form-row">
+        <label
+          >Kilométrage<input type="number" name="km" min="0" [(ngModel)]="draft.kilometrage"
+        /></label>
+        <label
+          >Coût (DT)<input
+            type="number"
+            name="cost"
+            min="0"
+            step="0.01"
+            [(ngModel)]="draft.coutTotal"
+        /></label>
+      </div>
+      @if (!draft.id) {
+        @for (p of draft.pieces; track p) {
+          <div class="form-row">
+            <label
+              >Référence<input required [name]="'ref' + $index" [(ngModel)]="p.reference" /></label
+            ><label
+              >Pièce<input required [name]="'piece' + $index" [(ngModel)]="p.designation"
+            /></label>
+            <label
+              >Quantité<input
+                type="number"
+                min="1"
+                required
+                [name]="'q' + $index"
+                [(ngModel)]="p.quantite" /></label
+            ><label
+              >Prix unitaire<input
+                type="number"
+                min="0"
+                step=".01"
+                required
+                [name]="'prix' + $index"
+                [(ngModel)]="p.prixUnitaire"
+            /></label>
+          </div>
+          <button class="mini" type="button" (click)="draft.pieces.splice($index, 1)">
+            Retirer la pièce
+          </button>
+        }
+        <button
+          class="mini"
+          type="button"
+          (click)="
+            draft.pieces.push({ reference: '', designation: '', quantite: 1, prixUnitaire: 0 })
+          "
+        >
+          + Ajouter une pièce
+        </button>
+      }
+      <button class="button" [disabled]="busy()">Enregistrer</button>
+      @if (draft.id) {
+        <button class="mini" type="button" (click)="draft = blank()">Annuler</button>
+      }
+    </form>
+    <form ngNativeValidate class="surface stack" (ngSubmit)="immobilise()">
+      <h2>Immobiliser un véhicule</h2>
+      <label
+        >N° véhicule<input required min="1" type="number" name="vh" [(ngModel)]="hold.vehiculeId"
+      /></label>
+      <label>Motif<input required name="reason" [(ngModel)]="hold.motif" /></label>
+      <label
+        >Fin prévue<input type="datetime-local" name="end" [(ngModel)]="hold.dateFinPrevue"
+      /></label>
+      <button class="outline" [disabled]="busy()">Immobiliser</button>
+    </form>
+  </div>
+  <h2>Interventions</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Véhicule</th>
+          <th>Type</th>
+          <th>Garage</th>
+          <th>Statut</th>
+          <th>Coût</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (i of interventions(); track i.id) {
+          <tr>
+            <td data-label="Véhicule">#{{ i.vehiculeId }}</td>
+            <td data-label="Type">{{ i.type }}</td>
+            <td data-label="Garage">{{ i.garageNom }}</td>
+            <td data-label="Statut">
+              <span class="badge">{{ i.statut }}</span>
+            </td>
+            <td data-label="Coût">{{ i.coutTotal }} DT</td>
+            <td data-label="Actions">
+              <div class="actions">
+                <button class="mini" (click)="edit(i)">Modifier</button
+                ><button class="mini danger" (click)="remove('interventions', i.id!)">
+                  Supprimer
+                </button>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

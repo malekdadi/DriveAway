@@ -1,0 +1,121 @@
+<div class="stack">
+  <app-feedback [state]="this" />
+  @if (clientId() === null) {
+    <div class="surface stack">
+      Créez d’abord votre fiche client.<a class="button" routerLink="/utilisateurs"
+        >Mon espace client</a
+      >
+    </div>
+  } @else if (clientId()) {
+    <div class="module-grid">
+      <form class="surface stack" ngNativeValidate (ngSubmit)="reserve()">
+        <h2>Votre location</h2>
+        <label
+          >Véhicule<select name="car" required [(ngModel)]="carId">
+            <option value="">Choisir le véhicule</option>
+            @for (v of vehicles(); track v.id) {
+              <option [value]="v.id">
+                {{ v.modele }} · {{ v.immatriculation }} · {{ v.prix }} DT/j
+              </option>
+            }
+          </select></label
+        >
+        @if (!vehicles().length && !busy()) {
+          <p>Pas de véhicule disponible avec tarif confirmé.</p>
+        }
+        <label
+          >Retrait<select name="pickup" required [(ngModel)]="pickup">
+            <option [ngValue]="null">Choisir une agence</option>
+            @for (a of agencies(); track a.id) {
+              <option [ngValue]="a.id">{{ a.nom }}</option>
+            }
+          </select></label
+        >
+        <label
+          >Retour<select name="dropoff" [(ngModel)]="dropoff">
+            <option [ngValue]="null">Même agence</option>
+            @for (a of agencies(); track a.id) {
+              <option [ngValue]="a.id">{{ a.nom }}</option>
+            }
+          </select></label
+        >
+        <div class="form-row">
+          <label
+            >Départ<input required type="date" name="depart" [min]="today()" [(ngModel)]="from"
+          /></label>
+          <label
+            >Retour<input
+              required
+              type="date"
+              name="retour"
+              [min]="from || today()"
+              [(ngModel)]="until"
+          /></label>
+        </div>
+        @if (estimate) {
+          <div class="line">
+            {{ days }} j · Hors frais de retour<strong>{{ estimate }} DT</strong>
+          </div>
+        }
+        <button class="button" [disabled]="busy() || !estimate || !pickup">
+          Vérifier et réserver
+        </button>
+      </form>
+      <div class="stack">
+        @if (car; as v) {
+          @if (v.image) {
+            <figure class="vehicle-preview">
+              <img [src]="'media/' + v.image + '.jpg'" [alt]="v.modele" />
+            </figure>
+          }
+        }
+        <div class="line">
+          <h2>En cours</h2>
+          <button class="mini" (click)="load()">Actualiser</button>
+        </div>
+        @for (r of rows(); track r.idReservation) {
+          <article class="surface stack">
+            <div class="line">
+              <code>#{{ r.idReservation }}</code
+              ><span class="badge">{{ r.statut }}</span>
+            </div>
+            <p>{{ r.dateDebut }} → {{ r.dateFin }} · {{ r.montantEstime }} DT</p>
+            <div class="actions">
+              @if (r.statut === 'CONFIRMEE') {
+                <button class="mini" (click)="view(r)">Voir le contrat PDF</button>
+              }
+              <button class="mini danger" (click)="cancel(r)">Annuler</button>
+            </div>
+          </article>
+        } @empty {
+          <p>Aucune réservation en cours.</p>
+        }
+      </div>
+    </div>
+    @if (contract(); as c) {
+      <article class="surface stack">
+        <h2>Contrat {{ c.numeroContrat }}</h2>
+        @if (pdf(); as src) {
+          <iframe [src]="src" width="100%" height="500" title="Aperçu du contrat"></iframe
+          ><a class="outline" [href]="url" [download]="c.numeroContrat + '.pdf'"
+            >Télécharger le PDF</a
+          >
+        }
+        @if (!c.signe) {
+          <form ngNativeValidate class="actions" (ngSubmit)="sign(c)">
+            <button class="outline" type="button" (click)="otp(c)">Demander le code</button
+            ><input
+              name="code"
+              required
+              pattern="[0-9]{6}"
+              inputmode="numeric"
+              placeholder="Code à 6 chiffres"
+              aria-label="Code de signature"
+              [(ngModel)]="code"
+            /><button class="button" [disabled]="busy()">Signer le contrat</button>
+          </form>
+        }
+      </article>
+    }
+  }
+</div>

@@ -1,3 +1,4 @@
+import {vi} from 'vitest';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -86,15 +87,16 @@ describe('AgencesModule', () => {
     expect(el.textContent).toContain('Terminal 1');
     expect(el.textContent).toContain('40 places');
 
-    // Switch to Admin tab and trigger delete -> mock 409 Conflict ProblemDetail
-    const tabs = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-    tabs[1].click();
+    expect(el.textContent).not.toContain('Supprimer');
+    fixture.componentRef.setInput('admin', true);
+    const confirm = vi.spyOn(window,'confirm').mockReturnValue(true);
     fixture.detectChanges();
 
     const deleteBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
       b => b.textContent?.trim() === 'Supprimer',
     )!;
     deleteBtn.click();
+    confirm.mockRestore();
 
     const delReq = httpMock.expectOne('/api/agences/1');
     expect(delReq.request.method).toBe('DELETE');

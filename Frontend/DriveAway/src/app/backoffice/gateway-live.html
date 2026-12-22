@@ -1,0 +1,69 @@
+<div class="stack">
+  @if (status(); as s) {
+    <div class="metrics telemetry">
+      <div>API Gateway<strong>● ONLINE · :8080</strong></div>
+      <div>
+        Services découverts<strong>{{ s.servicesCount }}</strong>
+      </div>
+      <div>
+        Requêtes récentes<strong>{{ s.totalLogs }}</strong>
+      </div>
+      <div>
+        Dernière réponse<strong>{{ s.timestamp | date: 'HH:mm:ss' }}</strong>
+      </div>
+    </div>
+    <div class="actions">
+      @for (name of s.services; track name) {
+        <code class="badge">{{ name }}</code>
+      }
+    </div>
+  } @else if (status() === null) {
+    <p role="alert" class="feedback">Gateway indisponible. Nouvelle tentative dans 10 secondes.</p>
+  } @else {
+    <div class="skeleton">Connexion à la Gateway…</div>
+  }
+  <div class="line">
+    <h2>Journal du trafic</h2>
+    <div class="actions">
+      <a class="outline" href="/swagger-ui.html" target="_blank" rel="noopener">Swagger unifié ↗</a>
+      <a class="outline" href="/api-eureka" target="_blank" rel="noopener">Eureka ↗</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="mono">
+      <thead>
+        <tr>
+          <th>Heure</th>
+          <th>Méthode</th>
+          <th>Route</th>
+          <th>Service</th>
+          <th>Statut</th>
+          <th>Latence</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (l of logs(); track $index) {
+          <tr>
+            <td data-label="Heure">{{ l.timestamp }}</td>
+            <td data-label="Méthode">{{ l.method }}</td>
+            <td data-label="Route">{{ l.path }}</td>
+            <td data-label="Service">{{ l.targetService }}</td>
+            <td data-label="Statut">
+              <span
+                class="badge"
+                [class.good]="l.status >= 200 && l.status < 300"
+                [class.danger]="l.status >= 400"
+                >{{ l.status }}</span
+              >
+            </td>
+            <td data-label="Latence">{{ l.durationMs }} ms</td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="6">{{ logs() ? 'Aucun trafic récent.' : 'Journal indisponible.' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

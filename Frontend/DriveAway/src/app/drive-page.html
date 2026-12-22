@@ -87,7 +87,7 @@
     </div>
   </section>
   <section class="shell section pickup-section" aria-labelledby="pickup-title">
-    <div class="heading"><div><p class="eyebrow"><span></span> POINTS DE RETRAIT DE DÉMONSTRATION</p><h2 id="pickup-title">D’où partez-vous ?</h2></div><a class="outline" routerLink="/agences">Toutes les agences ↗</a></div>
+    <div class="heading"><div><p class="eyebrow"><span></span> DESTINATIONS POPULAIRES</p><h2 id="pickup-title">D’où partez-vous ?</h2></div><a class="outline" routerLink="/agences">Toutes les agences ↗</a></div>
     <div class="pickup-grid">
       @for (item of agencies; track item.name) {
         <a class="pickup-link" routerLink="/reservations" [queryParams]="{ agence: item.name }">
@@ -144,11 +144,11 @@
         </details>
         <details>
           <summary>Où puis-je récupérer le véhicule ?</summary>
-          <p>Vous pouvez sélectionner Tunis-Carthage, La Marsa ou Sousse parmi les <a routerLink="/agences">points de retrait de démonstration</a>.</p>
+          <p>Vous pouvez sélectionner Tunis-Carthage, La Marsa ou Sousse parmi les <a routerLink="/agences">points de retrait</a>.</p>
         </details>
         <details>
           <summary>Que se passe-t-il après la création du récapitulatif ?</summary>
-          <p>Le site génère un aperçu du contrat et un récapitulatif de facturation. La réservation est une simulation.</p>
+          <p>Le récapitulatif est une estimation. Connectez-vous pour réserver, puis consultez votre contrat après confirmation.</p>
         </details>
       </div>
     </div>
@@ -158,30 +158,29 @@
   <section class="shell section module">
     @switch (page) {
       @case ('vehicules') {
+        @defer (on immediate) {<app-vehicules-module/>} @loading {<div class="skeleton">Chargement…</div>} @error {<p class="feedback">Écran indisponible. Rechargez la page.</p>}
         <p class="demo-label">Catalogue et tarifs de démonstration</p>
         <ng-container [ngTemplateOutlet]="catalogue" />
       }
       @case ('agences') {
-        <app-agences-module />
+        @defer (on immediate) {<app-agences-module />} @loading {<div class="skeleton">Chargement…</div>} @error {<p class="feedback">Écran indisponible. Rechargez la page.</p>}
       }
       @case ('utilisateurs') {
-        <form class="panel" ngNativeValidate (ngSubmit)="notice = 'Formulaire validé. Pour activer les comptes, connectez le service d’inscription.'">
-          <p class="demo-label">Inscription de démonstration</p><h2>Créer un compte</h2>
-          <label>Nom complet<input name="nom" autocomplete="name" required></label>
-          <label>Adresse e-mail<input name="email" type="email" autocomplete="email" required></label>
-          <label>Mot de passe<input name="motdepasse" type="password" minlength="8" autocomplete="new-password" required></label>
-          <button class="button">S’inscrire ↗</button>
-          @if (notice) {<p class="feedback" role="status">{{ notice }}</p>}
-        </form>
+        @if(auth.user()){@defer (on immediate) {<app-utilisateurs-module/>} @loading {<div class="skeleton">Chargement…</div>} @error {<p class="feedback">Écran indisponible. Rechargez la page.</p>}}
+        @else{<ng-container [ngTemplateOutlet]="login"/>}
       }
       @case ('reservations') {
+        @if(auth.user()){
+          @defer (on immediate) {<app-reservations-module [start]="start" [end]="end" [today]="today" [agency]="agency" [model]="selectedVehicle.name"/>} @loading {<div class="skeleton">Chargement…</div>} @error {<p class="feedback">Écran indisponible. Rechargez la page.</p>}
+        }@else{
         <div class="module-grid">
           <form class="panel" ngNativeValidate (ngSubmit)="reserve()">
-            <p class="demo-label">Réservation de démonstration</p><h2>Votre location</h2>
+            <p class="demo-label">Estimation sans engagement</p><h2>Votre location</h2>
             <label>Véhicule<select name="vehicule" [(ngModel)]="vehicle">@for (car of vehicles; track car.image) {<option [value]="car.image">{{ car.name }} · {{ car.price }} DT / jour</option>}</select></label>
             <label>Lieu de retrait<select name="agence" [(ngModel)]="agency">@for (item of agencies; track item.name) {<option>{{ item.name }}</option>}</select></label>
             <div class="form-row"><label>Départ<input name="depart" type="date" required [min]="today" [(ngModel)]="start"></label><label>Retour<input name="retour" type="date" required [min]="earliestReturn" [(ngModel)]="end"></label></div>
             <button class="button">Créer le récapitulatif ↗</button>
+            <p><button type="button" class="outline" (click)="auth.login({voiture:vehicle, agence:agency, depart:start, retour:end})">Se connecter pour réserver</button></p>
             @if (notice) {<p class="feedback" role="status">{{ notice }}</p>}
           </form>
           <div class="reservation-preview">
@@ -209,27 +208,41 @@
             }
           </div>
         </div>
+        }
       }
       @case ('facturation') {
-        <article class="panel">
-          <div class="document-brand"><img src="media/driveaway.png" alt="DriveAway" width="540" height="211"><p class="demo-label">Facturation de démonstration</p></div>
-          <h2>Récapitulatif</h2>
-          @if (booking; as item) {
-            <p>Référence {{ item.reference }}</p><p>{{ item.vehicle }} · {{ item.days }} j</p><p>Total estimé <strong>{{ item.total }} DT</strong></p>
-          } @else {
-            <p>Préparez une réservation pour afficher votre récapitulatif.</p><a class="outline" routerLink="/reservations">Préparer une réservation ↗</a>
-          }
-        </article>
+        @if(auth.user();as user){@defer (on immediate) {<app-facturation-module [email]="user.email"/>} @loading {<div class="skeleton">Chargement…</div>} @error {<p class="feedback">Écran indisponible. Rechargez la page.</p>}}
+        @else{
+          <div class="module-grid">
+            @if(booking;as item){
+              <article class="panel"><p class="demo-label">Estimation · {{item.reference}}</p>
+              <h2>{{item.vehicle}}</h2><p>{{item.days}} j · <strong>{{item.total}} DT</strong></p>
+              <a class="outline" routerLink="/reservations">Revoir ma réservation</a></article>
+            }
+            <ng-container [ngTemplateOutlet]="login"/>
+          </div>
+        }
       }
       @case ('maintenance') {
-        <form class="panel" ngNativeValidate (ngSubmit)="notice = 'Votre demande a été simulée. Aucun rendez-vous réel n’a été pris.'">
-          <p class="demo-label">Rendez-vous de démonstration</p><h2>Planifier un entretien</h2>
-          <label>Immatriculation<input name="immatriculation" required></label>
-          <label>Type d’entretien<select name="entretien"><option>Révision</option><option>Vidange</option><option>Diagnostic</option></select></label>
-          <label>Date souhaitée<input name="date" type="date" required [min]="today"></label><button class="button">Simuler la demande ↗</button>
-          @if (notice) {<p class="feedback" role="status">{{ notice }}</p>}
-        </form>
+        <article class="surface stack">
+          <p class="eyebrow"><span></span> ATELIER DRIVEAWAY</p>
+          <h2>Suivi des interventions</h2>
+          <p>Les responsables de flotte gèrent les interventions et les immobilisations depuis le backoffice.</p>
+          <div class="actions">
+            @if(auth.admin()){<a class="button" routerLink="/backoffice" [queryParams]="{tab:'maintenance'}">Ouvrir la maintenance ↗</a>}
+            @else if(!auth.user()){<button class="button" (click)="auth.login()">Connexion administrateur</button>}
+            <a class="outline" routerLink="/agences">Contacter une agence</a>
+          </div>
+        </article>
       }
     }
   </section>
 }
+<ng-template #login>
+  <div class="panel stack">
+    <p class="eyebrow"><span></span> ESPACE SÉCURISÉ</p>
+    <h2>Accédez à votre compte</h2>
+    <p>Connectez-vous pour retrouver vos réservations, vos factures et vos documents.</p>
+    <button class="button" (click)="auth.login()">Se connecter ↗</button>
+  </div>
+</ng-template>

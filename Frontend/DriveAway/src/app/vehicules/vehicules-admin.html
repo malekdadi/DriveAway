@@ -1,0 +1,171 @@
+<div class="stack">
+  <div class="metrics">
+    <div>
+      Flotte<strong>{{ cars().length }}</strong>
+    </div>
+    <div>
+      Disponibles<strong>{{ available }}</strong>
+    </div>
+    <div>
+      Catégories<strong>{{ categories().length }}</strong>
+    </div>
+  </div>
+  @if (!dialog.open) {
+    <app-feedback [state]="this" />
+  }
+  <div class="line">
+    <h2>Véhicules</h2>
+    <button class="button" (click)="editCar()">+ Véhicule</button>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Immatriculation</th>
+          <th>Modèle</th>
+          <th>Catégorie</th>
+          <th>Kilométrage</th>
+          <th>État</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (c of cars(); track c.idVehicule) {
+          <tr>
+            <td data-label="Immatriculation">
+              <code>{{ c.immatriculation }}</code>
+            </td>
+            <td data-label="Modèle">{{ c.marque }} {{ c.modele }}</td>
+            <td data-label="Catégorie">{{ c.categorie.nom }}</td>
+            <td data-label="Kilométrage">{{ c.kilometrage }} km</td>
+            <td data-label="État">
+              <span class="badge" [class.good]="c.statut === 'DISPONIBLE'">{{ c.statut }}</span>
+            </td>
+            <td data-label="Actions">
+              <div class="actions">
+                <button class="mini" (click)="editCar(c)">Modifier</button
+                ><button
+                  class="mini danger"
+                  (click)="remove('vehicules', c.idVehicule, c.immatriculation)"
+                >
+                  Supprimer
+                </button>
+              </div>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="6">Aucun véhicule.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="line">
+    <h2>Catégories</h2>
+    <button class="outline" (click)="editCategory()">+ Catégorie</button>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Nom</th>
+          <th>Description</th>
+          <th>Véhicules</th>
+          <th>Statut</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (c of categories(); track c.idCategorie) {
+          <tr>
+            <td data-label="Nom">{{ c.nom }}</td>
+            <td data-label="Description">{{ c.description }}</td>
+            <td data-label="Véhicules">{{ c.nombreVehicules }}</td>
+            <td data-label="Statut">{{ c.statut ? 'Active' : 'Inactive' }}</td>
+            <td data-label="Actions">
+              <div class="actions">
+                <button class="mini" (click)="editCategory(c)">Modifier</button
+                ><button class="mini danger" (click)="remove('categories', c.idCategorie, c.nom)">
+                  Supprimer
+                </button>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+<dialog #dialog aria-labelledby="fleet-title" (cancel)="busy() ? $event.preventDefault() : true">
+  <form ngNativeValidate class="stack" (ngSubmit)="save()">
+    <div class="line">
+      <h2 id="fleet-title">{{ id ? 'Modifier' : 'Ajouter' }} · {{ kind }}</h2>
+      <button class="mini" type="button" (click)="dialog.close()" [disabled]="busy()">
+        Fermer
+      </button>
+    </div>
+    @if (kind === 'vehicules') {
+      <div class="form-row">
+        <label>Marque<input name="brand" required maxlength="50" [(ngModel)]="car.marque" /></label
+        ><label
+          >Modèle<input required name="model" maxlength="50" [(ngModel)]="car.modele"
+        /></label>
+      </div>
+      <label
+        >Immatriculation<input
+          required
+          name="plate"
+          maxlength="20"
+          [(ngModel)]="car.immatriculation"
+      /></label>
+      <div class="form-row">
+        <label
+          >Année<input
+            name="year"
+            type="number"
+            min="1900"
+            max="2100"
+            [(ngModel)]="car.annee" /></label
+        ><label
+          >Kilométrage<input name="km" type="number" min="0" [(ngModel)]="car.kilometrage"
+        /></label>
+      </div>
+      <label
+        >Catégorie<select name="category" required [(ngModel)]="car.idCategorie">
+          @for (c of categories(); track c.idCategorie) {
+            <option [ngValue]="c.idCategorie">{{ c.nom }}</option>
+          }
+        </select></label
+      >
+      <label
+        >Statut<input
+          name="status"
+          required
+          list="statuses"
+          maxlength="20"
+          [(ngModel)]="car.statut"
+        /><datalist id="statuses">
+          <option>DISPONIBLE</option>
+          <option>LOUE</option>
+          <option>MAINTENANCE</option>
+        </datalist></label
+      >
+    } @else {
+      <label>Nom<input name="name" required maxlength="100" [(ngModel)]="category.nom" /></label
+      ><label
+        >Description<input name="description" maxlength="500" [(ngModel)]="category.description"
+      /></label>
+      <label><input name="enabled" type="checkbox" [(ngModel)]="category.statut" /> Active</label>
+    }
+    <label
+      >Photos · JPEG ou PNG<input
+        #upload
+        type="file"
+        [multiple]="kind === 'vehicules'"
+        accept="image/jpeg,image/png"
+        (change)="files = upload.files ? toFiles(upload.files) : []"
+    /></label>
+    <app-feedback [state]="this" /><button class="button" [disabled]="busy()">Enregistrer</button>
+  </form>
+</dialog>

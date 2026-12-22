@@ -1,0 +1,76 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.balance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+  border-radius: 10px;
+  background: #071e3a;
+  color: white;
+}
+.balance strong {
+  font-size: 1.3rem;
+}
+code {
+  display: inline-block;
+  max-width: 26ch;
+  overflow-wrap: anywhere;
+}
+article code,
+dialog code {
+  max-width: 100%;
+}
+summary {
+  cursor: pointer;
+  font-weight: 800;
+}
+details .line {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.search {
+  flex-wrap: nowrap;
+  margin-right: auto;
+}
+.stack .search input[type='search'] {
+  flex: 1;
+  width: 215px;
+  min-width: 0;
+}
+.invoices {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr));
+}
+.invoice {
+  overflow: hidden;
+  padding: 0;
+}
+.invoice img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2.45;
+  object-fit: cover;
+}
+.invoice > .stack {
+  padding: 22px;
+  gap: 13px;
+}
+.invoice .actions {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.invoice .button {
+  margin-left: auto;
+  min-height: 40px;
+}
+@media (max-width: 600px) {
+  .search {
+    width: 100%;
+  }
+  .search button {
+    padding-inline: 10px;
+  }
+}

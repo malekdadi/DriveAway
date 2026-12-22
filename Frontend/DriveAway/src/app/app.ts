@@ -1,14 +1,18 @@
-﻿import { Component } from '@angular/core';
+import { inject } from '@angular/core';
+import { Auth } from './auth/auth';
+import { Notifications } from './notifications/notifications';
+import { Component } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { services } from './drive-page';
+import { services } from './services';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [Notifications, RouterLink, RouterLinkActive, RouterOutlet],
   templateUrl: './app.html',
   host: { '[class.night-mode]': 'nightMode' },
 })
 export class App {
+  protected readonly auth = inject(Auth);
   protected readonly services = services;
   protected menuOpen = false;
   protected nightMode = this.readTheme();
