@@ -1,137 +1,205 @@
-# DriveAway — Guide Équipe : Connexion Angular Front-Office + Backoffice Universel
+# DriveAway — Guide Complet Équipe (Du Pull jusqu'au Test Final sur Chaque PC)
 
-## 1. Architecture UI Finale
-On supprime de la démo toutes les pages HTML de test isolées (`test-facturation.html`, backoffices Thymeleaf individuels, page statique Gateway) pour ne garder que **3 interfaces officielles** :
-1. **Front-Office Angular (`http://localhost:4200`)** — catalogue public + espace client authentifié (`CLIENT` / `ADMIN`).
-2. **Backoffice Universel Angular (`http://localhost:4200/backoffice`)** — protégé par **Keycloak (`ADMIN` uniquement)**, regroupant l'administration de tous les microservices + le monitor **API Gateway & Eureka Live**.
-3. **Swagger Unifié (`http://localhost:8080/swagger-ui.html`)** — documentation et tests API techniques.
-
----
-
-## 2. Commandes de Démarrage (Identiques pour Tous)
-
-1. Récupérer `main` et lancer tous les conteneurs backend (avec MySQL, MongoDB, RabbitMQ, Keycloak, Eureka, Gateway) :
-   ```powershell
-   git checkout main
-   git pull origin main
-   docker compose up -d
-   ```
-2. Lancer Angular en mode développement (`http://localhost:4200`) :
-   ```powershell
-   cd Frontend\DriveAway
-   npm install
-   npm start
-   ```
-   - `Frontend/DriveAway/proxy.conf.json` transfère déjà `/api/**` vers `http://127.0.0.1:8080`.
-   - Comptes Keycloak prêts pour vos tests :
-     - **Admin :** `admin` / `admin123` (rôle `ADMIN`)
-     - **Client :** `client` / `client123` (rôle `CLIENT`)
-     - **Realm :** `driveaway` sur `http://localhost:8089` · **Client Angular :** `driveaway-frontend` (public, PKCE `S256`).
-3. **Règle d'organisation Git :** Créez chacun votre dossier `Frontend/DriveAway/src/app/<module>/` (modèle de référence : `src/app/agences/agence-api.service.ts`) sans modifier les fichiers backend sauf bug confirmé.
+## Comment on travaille tous ensemble (Workflow Git)
+1. **Chacun sur son PC :** vous partez de `main` propre, vous lancez Docker + Angular en local, vous créez **votre branche (`front-<prenom>`)** et **votre dossier** dans `Frontend/DriveAway/src/app/<votre-module>/`.
+2. **Chacun teste ses écrans localement** sur `http://localhost:4200` contre les conteneurs Docker.
+3. **Chacun pousse sa branche** (`git push -u origin front-<prenom>`).
+4. **Fusion finale sur `main` (Achref) :** une fois toutes les branches prêtes, Achref assemble la coquille `/backoffice` + tous vos onglets sur `main`, reconstruit `frontend` dans Docker, et on re-vérifie tout ensemble !
 
 ---
 
-## 3. Ce Que Chacun Doit Faire (À Copier-Coller par Personne)
+## Partie A — Lancement du Projet sur Votre PC (À Faire par TOUS)
 
-### Achref — Socle Auth Keycloak + Backoffice Universel + Gateway Live + Flotte (`src/app/auth/`, `src/app/backoffice/`, `src/app/vehicules/`)
-1. **Authentification Keycloak partagée (`src/app/auth/`) :**
-   - Installer `keycloak-js` (`npm install keycloak-js`) ou utiliser le flux OIDC PKCE `S256` sur `http://localhost:8089/realms/driveaway` (`clientId: "driveaway-frontend"`).
-   - Fournir un `AuthService` (`login()`, `logout()`, `token()`, `hasRole('ADMIN')`, `hasRole('CLIENT')`, `username()`).
-   - Ajouter un `HttpInterceptor` fonctionnel dans `src/app/app.config.ts` (`provideHttpClient(withInterceptors([authInterceptor]))`) qui ajoute `Authorization: Bearer <token>` sur `/api/**`.
-   - Ajouter un bouton **Connexion / Déconnexion** + badge rôle dans `src/app/app.html`.
-   - Créer `adminGuard` sur la route `/backoffice` (`src/app/app.routes.ts`).
-2. **Coquille `/backoffice` + API Gateway & Eureka Live :**
-   - Créer `BackofficeComponent` avec onglets : *Gateway Live*, *Véhicules & Catégories*, *Agences*, *Utilisateurs*, *Réservations*, *Facturation*, *Maintenance*.
-   - Onglet **Gateway Live** (`ADMIN` only) :
-     - `GET /api/gateway/status` -> `{ servicesCount, services, totalLogs, timestamp }`
-     - `GET /api/gateway/logs` -> flux temps réel des requêtes interceptées par la Gateway.
-3. **Module Véhicules & Catégories (`src/app/vehicules/`) :**
-   - Front-Office (`drive-page.ts` / `drive-page.html`) : remplacer le tableau statique `vehicles` par `GET /api/vehicules` et `GET /api/categories` (publics).
-   - Champs `VehiculeResponse` : `idVehicule`, `immatriculation`, `marque`, `modele`, `annee`, `kilometrage`, `statut`, `images`, `categorie`.
-   - Onglet Backoffice (`ADMIN`) : `POST/PUT/DELETE /api/vehicules`, `POST/PUT/DELETE /api/categories`, upload photo.
-4. **Cloche Notifications (Header commun) :**
-   - `GET /api/notifications` (JWT `CLIENT` ou `ADMIN`) + `PATCH /api/notifications/{id}/lue` pour marquer comme lue (MongoDB via `notification-service`).
+### 0. Pré-requis sur Windows
+- **Docker Desktop** installé et démarré (**Engine running** en vert).
+- **Node.js (v20+ / v24)** et **Git** installés.
+- **Libérer les ports avant Docker :** fermez IntelliJ/Spring Boot, XAMPP/MySQL (`3306`/`3307`), MongoDB local (`27017`), Keycloak `.cmd` (`8089`), et arrêtez RabbitMQ Windows en PowerShell Admin si actif :
+  ```powershell
+  Stop-Service RabbitMQ
+  ```
 
----
-
-### Wissal — Utilisateurs, Profils, KYC, Captcha & Chatbot (`src/app/utilisateurs/`)
-1. **Attention Auth :** Garder votre gestion User/Profil Spring Boot séparée de Keycloak (ne pas remplacer vos formulaires par la page login Keycloak). Note : dans la Gateway, `/api/users/**` et `/api/profils/**` exigent que l'utilisateur soit connecté (`CLIENT` ou `ADMIN`).
-2. **Front-Office (`/utilisateurs`) :**
-   - Créer `UserApiService` appelant :
-     - Création / profil utilisateur : `POST /api/users` (`nom`, `prenom`, `email`, `telephone`, `adresse`, `role`), `GET /api/profils/user/{userId}`, `PUT /api/profils/{id}`
-     - Validation permis / éligibilité / KYC : `GET /api/profils/{id}/permis-valide`, `POST /api/profils/{id}/verifier-kyc`, `GET /api/profils/user/{userId}/eligibilite-location`
-     - Captcha : `GET /api/users/captcha/generate`, `POST /api/users/captcha/verify` (`{ captchaId, answer }`)
-     - Chatbot : `POST /api/users/chatbot/ask` (`{ userId, message }`)
-3. **Onglet Backoffice `/backoffice` (`ADMIN`) :**
-   - Tableau / recherche : `GET /api/users`, `GET /api/users/search?nom=...&email=...`
-   - Actions Admin (`ADMIN` uniquement dans la Gateway) :
-     - Bloquer : `PUT /api/users/{id}/bloquer`
-     - Activer : `PUT /api/users/{id}/activer`
-     - Supprimer : `DELETE /api/users/{id}`
-     - Contrôle expirations permis : `POST /api/profils/controler-expirations?joursAlerte=30`
-
----
-
-### Nouha — Réservations, Contrats PDF, Signature OTP & Flotte (`src/app/reservations/`)
-1. **Front-Office (`/reservations`, requiert JWT `CLIENT` ou `ADMIN`) :**
-   - Remplacer `demoBooking` dans `drive-page.ts` par `ReservationApiService` :
-     - Créer une réservation : `POST /api/reservations`
-       Payload exact (`ReservationRequest`) : `{ clientId, vehiculeId, agenceRetraitId, agenceRetourId, dateDebut, dateFin, prixJournalier }`
-       Réponse (`ReservationResponse`) : `idReservation`, `statut`, `montantEstime`, `fraisAllerSimple`, `montantOptions`, etc.
-     - Vérifier disponibilité : `GET /api/reservations/disponibilite?vehiculeId=...&dateDebut=...&dateFin=...`
-     - Historique & en cours : `GET /api/reservations?clientId=...`, `GET /api/reservations/client/{clientId}/en-cours`
-     - Annuler / prolonger : `PATCH /api/reservations/{id}/annulation`, `PATCH /api/reservations/{id}/prolongation`
-     - Liste d'attente (`/api/reservations/attente/**`), Options (`/api/reservations/options/**`), Signature OTP & PDF contrats (`/api/reservations/contrats/**`).
-2. **Onglet Backoffice `/backoffice` (`ADMIN`) :**
-   - Confirmer / supprimer réservations : `PATCH /api/reservations/{id}/confirmation`, `DELETE /api/reservations/{id}`
-   - KPIs Admin (`ADMIN` only dans Gateway) :
-     - `GET /api/reservations/contrats/en-retard`
-     - `GET /api/reservations/contrats/chiffre-affaires`
-   - Rééquilibrage flotte & transferts : `GET /api/reservations/flotte/agences`, `GET /api/reservations/flotte/transferts`, `GET /api/reservations/statistiques/**`.
-
----
-
-### Malek — Facturation, Cautions & Paiements Konnect/Espèces (`src/app/facturation/`)
-1. **Nettoyage :** On n'utilise plus `test-facturation.html` dans la démo — toute l'interface est intégrée dans Angular.
-2. **Front-Office (`/facturation`, requiert JWT `CLIENT` ou `ADMIN`) :**
-   - Créer `FacturationApiService` appelant :
-     - Catalogue véhicules (via OpenFeign `facturation -> vehicule`) : `GET /api/factures/vehicules` (renvoie `id` sous forme `"vehicule-1"`, `modele`, `prix`)
-     - Créer une facture : `POST /api/factures`
-       Payload exact (`Input`) : `{ email, vehicule: "vehicule-1", jours, depart, retour, cautionId }`
-       Réponse (`Invoice`) : `id`, `numero`, `email`, `modele`, `jours`, `prix`, `total`, `solde`, `emailStatut`, `caution`, `depart`, `retour`.
-     - Lister / consulter : `GET /api/factures?q=...`, `GET /api/factures/{id}`
-     - Télécharger PDF : `GET /api/factures/{id}/pdf` (`responseType: 'blob'`)
-     - Payer en ligne (Konnect) : `POST /api/factures/{id}/checkout`
-     - Payer en espèces : `POST /api/factures/{id}/paiements/especes`
-     - Cautions : `GET /api/cautions`, `POST /api/cautions`
-3. **Onglet Backoffice `/backoffice` (`ADMIN`) :**
-   - Statistiques (`ADMIN` only dans Gateway) : `GET /api/factures/stats`
-   - Modifier / supprimer une facture : `PUT /api/factures/{id}`, `DELETE /api/factures/{id}` (`ADMIN` only).
-
----
-
-### Mahmoud — Agences & Points de Retrait (`src/app/agences/`)
-1. **Déjà avancé :** `Frontend/DriveAway/src/app/agences/agence-api.service.ts` appelle déjà `/api/agences` !
-2. **Ce qu'il reste à ajuster pour le Backoffice Universel :**
-   - **Front-Office (`/agences`) :** garder uniquement la consultation publique (`GET /api/agences`, filtres, horaires, carte, et véhicules disponibles `GET /api/agences/{id}/vehicules-disponibles` via OpenFeign).
-   - **Onglet Backoffice `/backoffice` (`ADMIN`) :** déplacer/exposer les formulaires admin d'écriture (`POST/PUT/DELETE /api/agences/**` et points de retrait) dans l'onglet *Agences* du Backoffice Universel `/backoffice`, car la Gateway bloque ces routes sans token `ADMIN`.
-
----
-
-### Farah — Maintenance & Immobilisations (`src/app/maintenance/`)
-1. **Règle RBAC stricte :** Dans la Gateway, **tout** `/api/maintenance/**` est réservé au rôle **`ADMIN`**.
-2. **Front-Office :** supprimer ou remplacer le formulaire de simulation dans `drive-page.html` par un message redirigeant les administrateurs vers `/backoffice`.
-3. **Onglet Backoffice `/backoffice` (`ADMIN`) :**
-   - Créer `MaintenanceApiService` appelant :
-     - Interventions : `GET /api/maintenance/interventions`, `POST /api/maintenance/interventions` (`{ vehiculeId, type, statut, kilometrage, garageNom, pieces }`), `PUT/PATCH/DELETE`
-     - Immobilisations : `GET /api/maintenance/immobilisations`, `POST /api/maintenance/immobilisations` (`{ vehiculeId, motif, dateFinPrevue }`)
-     - Bouton **Lever l'immobilisation** : `PATCH /api/maintenance/immobilisations/{id}/lever` (publie automatiquement sur RabbitMQ `notification.user` -> `notification-service` -> MongoDB !).
-
----
-
-## 4. Validation Finale Conteneurisée
-Une fois que vos écrans fonctionnent sur `npm start` (`:4200`), reconstruisez l'image Docker Frontend pour vérifier la version finale complète :
+### 1. Récupérer `main` proprement (**NE PAS FAIRE `git pull`**)
+L'historique de `main` vient d'être nettoyé. Exécutez exactement ces 3 lignes :
 ```powershell
-docker compose up -d --build frontend
+git fetch origin
+git checkout main
+git reset --hard origin/main
 ```
-Puis testez sur `http://localhost:4200` (en passant cette fois par Nginx -> `api-gateway:8080`).
+
+### 2. Lancer tout le Backend & l'Infra dans Docker
+Depuis la racine du dépôt `DriveAway` :
+```powershell
+docker compose up -d
+```
+Attendez ~60–90 secondes, puis vérifiez :
+```powershell
+docker ps --format "table {{.Names}}\t{{.Status}}"
+```
+- Les 14 conteneurs doivent être **Up** (et `healthy` pour Eureka, Gateway, MySQL, MongoDB, RabbitMQ et les microservices).
+- Vérifiez Eureka dans votre navigateur : **`http://localhost:8761`** -> les **8 services** doivent afficher **UP**.
+- Swagger Unifié : **`http://localhost:8080/swagger-ui.html`**.
+- Keycloak (`http://localhost:8089`, `admin`/`admin`, realm `driveaway`) a déjà :
+  - Utilisateur Admin : **`admin` / `admin123`** (rôle `ADMIN`)
+  - Utilisateur Client : **`client` / `client123`** (rôle `CLIENT`)
+
+### 3. Lancer le Front-End Angular en Mode Développement
+Dans un second terminal :
+```powershell
+cd Frontend\DriveAway
+npm install
+npm start
+```
+Ouvrez **`http://localhost:4200`**.
+- `proxy.conf.json` transfère automatiquement `/api/**` vers `http://127.0.0.1:8080` (votre API Gateway Docker).
+- **Architecture UI finale :** Front-Office client sur `:4200` + **Backoffice Universel Admin** sur `:4200/backoffice` (`ADMIN` uniquement) + **Swagger Unifié** (`:8080/swagger-ui.html`). On ne garde plus les pages HTML de test (`test-facturation.html`, backoffices Thymeleaf individuels, etc.).
+
+---
+
+## Partie B — Guide Individuel Étape par Étape (Du Dossier au Push)
+
+> **Règle d'or anti-conflit :** ne modifiez pas les fichiers Backend Java/Python ni les dossiers Angular de vos coéquipiers. Si le socle `auth` (intercepteur Keycloak d'Achref) n'est pas encore sur `main` pendant que vous codez, vous pouvez tester vos appels protégés soit en attendant son socle, soit avec un token Bearer temporaire dans un service/header de dev (à retirer avant votre push final).
+
+---
+
+### 1. Wissal (`utilisateur-service :8081` — Dossier `src/app/utilisateurs/`)
+
+1. **Créer ta branche et ton dossier :**
+   ```powershell
+   git checkout -b front-wissal
+   mkdir Frontend\DriveAway\src\app\utilisateurs
+   ```
+2. **Créer tes fichiers dans `Frontend/DriveAway/src/app/utilisateurs/` :**
+   - `utilisateur.models.ts` : `User` (`idUser`, `nom`, `prenom`, `email`, `telephone`, `adresse`, `dateInscription`, `statut`, `role`), `Profil`, `CaptchaChallengeResponse`, `ChatbotResponse`, `EligibiliteLocationResponse`.
+   - `utilisateur-api.service.ts` (`HttpClient`, base `/api/users` et `/api/profils`) :
+     - **Users :** `GET /api/users`, `GET /api/users/{id}`, `GET /api/users/search?nom=&email=`, `POST /api/users`, `PUT /api/users/{id}`, `DELETE /api/users/{id}` (`ADMIN`), `PUT /api/users/{id}/bloquer` (`ADMIN`), `PUT /api/users/{id}/activer` (`ADMIN`)
+     - **Profils & KYC :** `GET /api/profils/user/{userId}`, `POST /api/profils`, `PUT /api/profils/{id}`, `GET /api/profils/{id}/permis-valide`, `POST /api/profils/{id}/verifier-kyc`, `GET /api/profils/user/{userId}/eligibilite-location`, `POST /api/profils/controler-expirations?joursAlerte=30`
+     - **Captcha & Chatbot :** `GET /api/users/captcha/generate`, `POST /api/users/captcha/verify`, `POST /api/users/chatbot/ask` (`{ userId, message }`)
+   - `utilisateurs-module.ts` & `.html` : composant Front-Office (formulaire compte/profil Spring Boot — *sans Keycloak signup/login*, plus captcha + vérification permis + chatbot).
+   - `utilisateurs-admin.ts` & `.html` : composant Admin pour l'onglet *Utilisateurs* du `/backoffice` (liste, recherche, **Bloquer**, **Activer**, **Supprimer**, contrôle expirations).
+3. **Tester sur ton PC (`http://localhost:4200`) :**
+   - Avec `F12 -> Network`, vérifie que `POST /api/users`, `GET /api/users/captcha/generate` et `POST /api/users/chatbot/ask` renvoient **200/201**.
+   - Avec un token `ADMIN`, vérifie `PUT /api/users/{id}/bloquer` et `activer`.
+4. **Push ta branche :**
+   ```powershell
+   git add Frontend/DriveAway/src/app/utilisateurs
+   git commit -m "feat(front-wissal): add user, profile, captcha and chatbot Angular module"
+   git push -u origin front-wissal
+   ```
+
+---
+
+### 2. Nouha (`reservation-service :8082` — Dossier `src/app/reservations/`)
+
+1. **Créer ta branche et ton dossier :**
+   ```powershell
+   git checkout -b front-nouha
+   mkdir Frontend\DriveAway\src\app\reservations
+   ```
+2. **Créer tes fichiers dans `Frontend/DriveAway/src/app/reservations/` :**
+   - `reservation.models.ts` : `ReservationRequest` (`clientId`, `vehiculeId`, `agenceRetraitId`, `agenceRetourId`, `dateDebut`, `dateFin`, `prixJournalier`), `ReservationResponse` (`idReservation`, `statut`, `montantEstime`, `fraisAllerSimple`, `montantOptions`, `fraisAnnulation`).
+   - `reservation-api.service.ts` (`HttpClient`, base `/api/reservations`) :
+     - **Client :** `POST /api/reservations`, `GET /api/reservations?clientId=`, `GET /api/reservations/client/{clientId}/en-cours`, `GET /api/reservations/disponibilite?vehiculeId=&dateDebut=&dateFin=`, `PATCH /api/reservations/{id}/annulation`, `PATCH /api/reservations/{id}/prolongation`, `/api/reservations/attente/**`, `/api/reservations/options/**`, `/api/reservations/contrats/**` (OTP + téléchargement PDF en `blob`).
+     - **Admin (`ADMIN` only dans Gateway) :** `PATCH /api/reservations/{id}/confirmation`, `DELETE /api/reservations/{id}`, `GET /api/reservations/contrats/en-retard`, `GET /api/reservations/contrats/chiffre-affaires`, `GET /api/reservations/flotte/agences`, `GET /api/reservations/flotte/transferts`, `GET /api/reservations/statistiques/**`.
+   - `reservations-module.ts` & `.html` : composant Front-Office (remplace la réservation statique : choix véhicule/agence, calcul dates, création réelle dans MySQL `reservation_db`, PDF & OTP).
+   - `reservations-admin.ts` & `.html` : composant Admin pour `/backoffice` (confirmations, retards, CA, rééquilibrage flotte).
+3. **Tester sur ton PC (`http://localhost:4200`) :**
+   - Crée d'abord un user ou vérifie un `clientId` existant dans `utilisateur-service`, puis crée une réservation (`vehiculeId: 1`, `agenceRetraitId: 1`).
+   - Vérifie dans `Network` que `POST /api/reservations` renvoie **201** avec `idReservation` et `montantEstime`.
+   - Vérifie les stats et retards dans ton composant Admin.
+4. **Push ta branche :**
+   ```powershell
+   git add Frontend/DriveAway/src/app/reservations
+   git commit -m "feat(front-nouha): add reservations, contracts, OTP and fleet admin Angular module"
+   git push -u origin front-nouha
+   ```
+
+---
+
+### 3. Malek (`facturation-service :8083` — Dossier `src/app/facturation/`)
+
+1. **Créer ta branche et ton dossier :**
+   ```powershell
+   git checkout -b front-malek
+   mkdir Frontend\DriveAway\src\app\facturation
+   ```
+2. **Créer tes fichiers dans `Frontend/DriveAway/src/app/facturation/` :**
+   *(On remplace complètement `test-facturation.html` dans la démo finale par ces composants Angular.)*
+   - `facturation.models.ts` :
+     - `FactureInput` : `{ email, vehicule, jours?, depart?, retour?, cautionId? }` *(attention : `vehicule` prend la chaîne `"vehicule-1"` retournée par `/api/factures/vehicules` !)*
+     - `Invoice` : `{ id, numero, email, modele, date, jours, prix, total, solde, emailStatut, caution, cautionId, operations, depart, retour }`
+   - `facturation-api.service.ts` (`HttpClient`) :
+     - `GET /api/factures/vehicules` (via OpenFeign `facturation -> vehicule`)
+     - `GET /api/factures?q=`, `GET /api/factures/{id}`, `POST /api/factures`
+     - `GET /api/factures/{id}/pdf` (`responseType: 'blob'`)
+     - `POST /api/factures/{id}/checkout` (Konnect) | `POST /api/factures/{id}/paiements/especes`
+     - `GET /api/cautions`, `POST /api/cautions`
+     - **Admin (`ADMIN` only dans Gateway) :** `GET /api/factures/stats`, `PUT /api/factures/{id}`, `DELETE /api/factures/{id}`.
+   - `facturation-module.ts` & `.html` : vue Front-Office (mes factures, création, téléchargement PDF, paiement espèces/Konnect, cautions).
+   - `facturation-admin.ts` & `.html` : onglet Admin `/backoffice` (statistiques + CRUD complet).
+3. **Tester sur ton PC (`http://localhost:4200`) :**
+   - Vérifie `GET /api/factures/vehicules` -> 7 véhicules affichés.
+   - Crée une facture (`vehicule: "vehicule-1"`, `depart`, `retour`), télécharge son PDF et teste un paiement espèces -> vérifie **200/201** et l'envoi RabbitMQ vers MongoDB.
+4. **Push ta branche :**
+   ```powershell
+   git add Frontend/DriveAway/src/app/facturation
+   git commit -m "feat(front-malek): add billing, PDF, cautions and payments Angular module"
+   git push -u origin front-malek
+   ```
+
+---
+
+### 4. Mahmoud (`agence-service :8085` — Dossier `src/app/agences/`)
+
+1. **Créer ta branche :**
+   ```powershell
+   git checkout -b front-mahmoud
+   ```
+2. **Mettre à jour `Frontend/DriveAway/src/app/agences/` :**
+   Ton `agence-api.service.ts` fonctionne déjà ! Il reste à le découper proprement pour le Backoffice Universel :
+   - **Front-Office (`agences-module.ts` / `.html`) :** garder uniquement la consultation publique (`GET /api/agences`, filtres, horaires, carte, `GET /api/agences/{id}/vehicules-disponibles` via OpenFeign) — masquer/retirer les formulaires d'ajout/édition/suppression du Front-Office public (protégés `ADMIN` par la Gateway).
+   - **Admin (`agences-admin.ts` / `.html`) :** extraire tes formulaires CRUD (`POST/PUT/DELETE /api/agences/**` et points de retrait) + `GET /api/agences/statistiques` dans `AgencesAdminComponent` pour l'onglet *Agences* du `/backoffice`.
+3. **Tester sur ton PC (`http://localhost:4200`) :**
+   - Sans connexion (ou en `CLIENT`) : `/agences` charge les 12 agences + flotte disponible sans erreur `401/403`.
+   - En `ADMIN` dans ton composant admin : création/modification/suppression passe avec `200`/`201`.
+4. **Push ta branche :**
+   ```powershell
+   git add Frontend/DriveAway/src/app/agences
+   git commit -m "refactor(front-mahmoud): split public agencies view and ADMIN backoffice tab"
+   git push -u origin front-mahmoud
+   ```
+
+---
+
+### 5. Farah (`maintenance-service :8086` — Dossier `src/app/maintenance/`)
+
+1. **Créer ta branche et ton dossier :**
+   ```powershell
+   git checkout -b front-farah
+   mkdir Frontend\DriveAway\src\app\maintenance
+   ```
+2. **Créer tes fichiers dans `Frontend/DriveAway/src/app/maintenance/` :**
+   *(Attention : dans la Gateway, **tout** `/api/maintenance/**` exige le rôle **`ADMIN`**.)*
+   - `maintenance.models.ts` : `Intervention`, `InterventionRequestDTO` (`vehiculeId`, `type`, `statut`, `kilometrage`, `garageNom`, `pieces`), `Immobilisation`.
+   - `maintenance-api.service.ts` (`HttpClient`, base `/api/maintenance`) :
+     - **Interventions :** `GET /api/maintenance/interventions`, `POST /api/maintenance/interventions`, `PUT/PATCH/DELETE /api/maintenance/interventions/{id}`
+     - **Immobilisations :** `GET /api/maintenance/immobilisations`, `POST /api/maintenance/immobilisations` (`{ vehiculeId, motif, dateFinPrevue }`), `PATCH /api/maintenance/immobilisations/{id}/lever`, `DELETE /api/maintenance/immobilisations/{id}`.
+   - `maintenance-admin.ts` & `.html` : onglet complet pour `/backoffice` (liste & création interventions, liste immobilisations + bouton **Lever l'immobilisation**).
+   - *(Note : côté Front-Office `drive-page.html`, le formulaire de simulation sera remplacé au merge par un panneau redirigeant les admins vers `/backoffice`.)*
+3. **Tester sur ton PC (`http://localhost:4200`) :**
+   - Connectée en `admin` (`admin123`) : crée une immobilisation sur `vehiculeId: 1`, puis clique sur **Lever** -> vérifie `201`/`200` dans `Network` et que RabbitMQ (`notification.user`) enregistre la notification dans MongoDB (`GET /api/notifications`).
+4. **Push ta branche :**
+   ```powershell
+   git add Frontend/DriveAway/src/app/maintenance
+   git commit -m "feat(front-farah): add ADMIN maintenance and immobilizations Angular module"
+   git push -u origin front-farah
+   ```
+
+---
+
+## Partie C — Après que Tout le Monde ait Push
+1. Signalez à Achref que votre branche `front-<prenom>` est testée et poussée.
+2. Achref réalise la **fusion finale sur `main`**, branche tous les onglets dans `/backoffice` et `drive-page`, puis lance :
+   ```powershell
+   docker compose up -d --build frontend
+   ```
+3. On re-vérifie ensemble tout le parcours client (`CLIENT`) et administrateur (`ADMIN`) sur `http://localhost:4200` -> projet terminé !
