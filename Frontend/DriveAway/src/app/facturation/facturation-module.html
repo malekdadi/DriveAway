@@ -1,0 +1,285 @@
+<div class="stack">
+  @if (stats(); as s) {
+    <div class="metrics">
+      <div>
+        Émises<strong>{{ s.factures }}</strong>
+      </div>
+      <div>
+        Réglées<strong>{{ s.reglees }}</strong>
+      </div>
+      <div>
+        Total facturé<strong>{{ s.total | number: '1.2-2' }} DT</strong>
+      </div>
+      <div>
+        Solde dû<strong>{{ s.solde | number: '1.2-2' }} DT</strong>
+      </div>
+    </div>
+  }
+  <div class="actions">
+    <form class="actions" (ngSubmit)="load()">
+      <input
+        type="search"
+        name="query"
+        aria-label="Rechercher une facture"
+        placeholder="Numéro ou modèle"
+        [(ngModel)]="query"
+      /><button class="outline" [disabled]="loading()">Rechercher</button>
+    </form>
+    <button class="outline" (click)="open('deposit')" [disabled]="!vehicles().length">
+      Déposer une caution
+    </button>
+    <button class="button" (click)="open('invoice')" [disabled]="!vehicles().length">
+      + Nouvelle facture
+    </button>
+  </div>
+  @if (notice()) {
+    <p role="status" class="success">{{ notice() }}</p>
+  }
+  @if (error() && !dialog.open) {
+    <p role="alert" class="feedback">{{ error() }}</p>
+  }
+  @for (warning of warnings(); track warning) {
+    <p class="feedback">{{ warning }}</p>
+  }
+  @if (loading()) {
+    <div class="skeleton" role="status">Chargement des factures…</div>
+  } @else if (admin()) {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Facture / Client</th>
+            <th>Véhicule</th>
+            <th>Total</th>
+            <th>Solde</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of visible; track row.id) {
+            <tr>
+              <td>
+                <code>{{ row.numero }}</code
+                ><br />{{ row.email }}
+              </td>
+              <td>{{ row.modele }}</td>
+              <td>{{ row.total }} DT</td>
+              <td>{{ row.solde }} DT</td>
+              <td>
+                <div class="actions">
+                  <button class="mini" (click)="detail(row)">Détails</button>
+                  <button class="mini" (click)="download(row)">PDF</button>
+                  @if (row.solde > 0) {
+                    <button class="mini" (click)="open('pay', row)">Encaisser</button>
+                  }
+                  @if (!row.operations) {
+                    <button class="mini" (click)="open('invoice', row)">Modifier</button>
+                    <button class="mini danger" (click)="remove(row)">Supprimer</button>
+                  } @else {
+                    <span class="badge">Verrouillée</span>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5">Aucune facture à afficher.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <details class="surface">
+      <summary>Cautions · {{ advances().length }}</summary>
+      @for (a of advances(); track a.id) {
+        <div class="line">
+          <code>#{{ a.id }}</code> {{ a.modele }} · {{ a.montant }} DT
+          <span class="badge">{{ a.factureId ? 'Facture ' + a.factureId : 'Disponible' }}</span>
+        </div>
+      }
+    </details>
+  } @else {
+    <div class="tiles">
+      @for (row of visible; track row.id) {
+        <article class="surface stack">
+          <div class="line">
+            <span class="badge" [class.good]="!row.solde">{{
+              row.solde ? 'À régler' : 'Réglée'
+            }}</span
+            >{{ row.date | date: 'dd/MM/yyyy' }}
+          </div>
+          <h3>{{ row.modele }}</h3>
+          <code>{{ row.numero }}</code>
+          <div class="line">
+            {{ row.jours }} j · {{ row.total }} DT
+            <strong>Solde {{ row.solde | number: '1.2-2' }} DT</strong>
+          </div>
+          <div class="actions">
+            <button class="mini" (click)="detail(row)">Détails</button
+            ><button class="mini" (click)="download(row)">↓ PDF</button>
+            @if (row.solde > 0) {
+              <button class="button" (click)="open('pay', row)">Payer</button>
+            }
+          </div>
+        </article>
+      } @empty {
+        @if (!error()) {
+          <p>Aucune facture pour cette recherche.</p>
+        }
+      }
+    </div>
+  }
+</div>
+
+<dialog
+  #dialog
+  aria-labelledby="billing-title"
+  (cancel)="busy() && $event.preventDefault()"
+  (close)="error.set('')"
+>
+  @let row = selected();
+  <div class="line">
+    <h2 id="billing-title">
+      {{
+        mode === 'pay'
+          ? 'Règlement'
+          : mode === 'detail'
+            ? 'Détail de la facture'
+            : mode === 'deposit'
+              ? 'Nouvelle caution'
+              : row
+                ? 'Modifier la facture'
+                : 'Nouvelle facture'
+      }}
+    </h2>
+    <button class="mini" [disabled]="busy()" (click)="dialog.close()" aria-label="Fermer">×</button>
+  </div>
+  @if (error()) {
+    <p role="alert" class="feedback">{{ error() }}</p>
+  }
+  @if ((mode === 'detail' || mode === 'pay') && row) {
+    <div class="stack">
+      <code>{{ row.numero }}</code><strong
+        >{{ row.modele }} · {{ row.jours }} j × {{ row.prix }} DT</strong
+      >
+      @if (row.depart) {
+        <p>{{ row.depart | date: 'dd/MM/yyyy' }} — {{ row.retour | date: 'dd/MM/yyyy' }}</p>
+      }
+      <p>{{ row.email }} · {{ row.emailStatut }}</p>
+      <p>Total {{ row.total }} DT · Caution {{ row.caution || 0 }} DT</p>
+      <div class="balance">
+        Reste à payer <strong>{{ row.solde | number: '1.2-2' }} DT</strong>
+      </div>
+      @if (mode === 'pay') {
+        <button class="button" [disabled]="busy() || konnect() === false" (click)="checkout(row)">
+          Payer par Konnect
+        </button>
+        @if (konnect() === false) {
+          <small>Konnect est indisponible.</small>
+        }
+        <button class="outline" [disabled]="busy()" (click)="verify(row)">
+          Vérifier mon paiement
+        </button>
+        <form ngNativeValidate class="stack" (ngSubmit)="cash(row)">
+          <label
+            >Espèces reçues en agence (DT)<input
+              required
+              name="amount"
+              type="number"
+              min="0.01"
+              step="0.01"
+              [max]="row.solde"
+              [(ngModel)]="amount"
+          /></label>
+          <button class="outline" [disabled]="busy()">Confirmer l’encaissement en espèces</button>
+        </form>
+      } @else {
+        <button class="button" (click)="download(row)">Télécharger le PDF</button>
+      }
+    </div>
+  } @else {
+    <form class="stack" ngNativeValidate (ngSubmit)="save()">
+      <label
+        >Véhicule<select
+          name="vehicle"
+          required
+          [(ngModel)]="draft.vehicule"
+          (ngModelChange)="draft.cautionId = undefined"
+        >
+          <option value="">Choisir un véhicule</option>
+          @for (v of vehicles(); track v.id) {
+            <option [value]="v.id" [disabled]="!v.prix && mode === 'invoice'">
+              {{ v.modele }} · {{ v.immatriculation || v.id }} ·
+              {{ v.prix ? v.prix + ' DT/j' : 'Sans tarif' }}
+            </option>
+          }
+        </select></label
+      >
+      @if (mode === 'deposit') {
+        <label
+          >Montant de la caution (DT)<input
+            type="number"
+            name="amount"
+            required
+            min="0.01"
+            max="99999999.99"
+            step="0.01"
+            [(ngModel)]="amount"
+        /></label>
+      } @else {
+        <label
+          >E-mail de facturation<input
+            type="email"
+            name="email"
+            maxlength="150"
+            required
+            [(ngModel)]="draft.email"
+            [readonly]="!admin()"
+        /></label>
+        <label
+          ><input type="checkbox" name="dates" [(ngModel)]="dates" /> Préciser les dates de
+          location</label
+        >
+        @if (dates) {
+          <div class="form-row">
+            <label
+              >Départ<input name="depart" required type="date" [(ngModel)]="draft.depart"
+            /></label>
+            <label
+              >Retour<input name="retour" required type="date" [(ngModel)]="draft.retour"
+            /></label>
+          </div>
+        } @else {
+          <label
+            >Nombre de jours<input
+              name="jours"
+              type="number"
+              min="1"
+              max="365"
+              required
+              [(ngModel)]="draft.jours"
+          /></label>
+        }
+        @if (available.length) {
+          <label
+            >Caution<select name="advance" [(ngModel)]="draft.cautionId">
+              <option [ngValue]="undefined">Sans caution</option>
+              @for (a of available; track a.id) {
+                <option [ngValue]="a.id" [disabled]="a.montant > total">
+                  #{{ a.id }} · {{ a.montant }} DT
+                </option>
+              }
+            </select></label
+          >
+        }
+        <div class="balance">
+          {{ total ? days + ' j · Total' : 'Durée de 1 à 365 jours' }}
+          <strong>{{ total | number: '1.2-2' }} DT</strong>
+        </div>
+      }
+      <button [disabled]="busy() || (mode === 'invoice' && !total)" class="button">
+        Enregistrer
+      </button>
+    </form>
+  }
+</dialog>
