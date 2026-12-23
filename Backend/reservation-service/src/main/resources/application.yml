@@ -34,6 +34,10 @@ spring:
           default:
             connect-timeout: 3000
             read-timeout: 5000
+  servlet:
+    multipart:
+      max-file-size: 5MB      # photo du permis
+      max-request-size: 12MB  # jusqu'à 6 photos d'état des lieux en une fois
   jpa:
     hibernate:
       ddl-auto: update    # crée/met à jour les tables reservation et contrat
@@ -44,6 +48,9 @@ spring:
 
 # --- Rééquilibrage de la flotte entre agences (frais d'aller simple adaptés, transferts) ---
 driveaway:
+  # Tâches planifiées (expiration, rappels, retards, liste d'attente...) : false pour les couper
+  planification:
+    active: true
   reequilibrage:
     horizon-jours: 14          # jours à venir pris en compte (départs / retours prévus)
     forfait-standard: 30       # DT : aller simple vers une agence EQUILIBRE
@@ -75,8 +82,45 @@ driveaway:
     tentatives-max: 3
     # Adresse ouverte en scannant le QR code (Gateway). Pour un téléphone, mettre l'IP Tailscale de la Gateway.
     url-verification: ${SIGNATURE_URL_VERIFICATION:http://localhost:8080/api/reservations/contrats/verifier/}
-    # DÉMO UNIQUEMENT : renvoie le code OTP dans la réponse (pas encore de SMS). Mettre false en production.
-    afficher-code-demo: ${SIGNATURE_AFFICHER_CODE_DEMO:true}
+    # DÉMO UNIQUEMENT : renvoie le code OTP dans la réponse (pas encore de SMS).
+    # Désactivé par défaut (sinon n'importe qui peut signer à la place du client).
+    # Pour la démo : $env:SIGNATURE_AFFICHER_CODE_DEMO="true" avant mvn spring-boot:run
+    afficher-code-demo: ${SIGNATURE_AFFICHER_CODE_DEMO:false}
+    # Clé secrète du sceau HMAC-SHA256 des contrats. La valeur par défaut ne sert qu'au développement :
+    # en production, fournir une longue valeur aléatoire par SIGNATURE_CLE_SCEAU (et ne jamais la changer ensuite).
+    cle-sceau: ${SIGNATURE_CLE_SCEAU:driveaway-cle-de-developpement-a-remplacer}
+    delai-entre-codes-secondes: 60   # anti force brute : un nouveau code au plus toutes les 60 s
+
+# --- Intelligence artificielle : lecture du permis de conduire par Claude (vision) ---
+# Identifiants : variable ANTHROPIC_API_KEY (ou connexion "ant auth login").
+# Sans identifiants ou si l'API ne répond pas : la vérification passe en A_VERIFIER_MANUELLEMENT.
+  ia:
+    active: ${IA_ACTIVE:true}
+    modele: ${IA_MODELE:claude-opus-5-5}
+    taille-max-image-ko: 5000
+    # true : le véhicule ne part pas sans permis du client vérifié VALIDE
+    permis-obligatoire-avant-depart: ${IA_PERMIS_OBLIGATOIRE:false}
+
+# --- État des lieux par photos : l'IA compare départ / retour, le prix dépend de la gravité ---
+  etat-des-lieux:
+    tarif-legere: 80           # TND : rayure légère, petit éclat
+    tarif-moyenne: 250         # TND : bosse, jante abîmée, rétroviseur
+    tarif-grave: 800           # TND : pare-brise fissuré, pneu crevé, choc profond
+    photos-max-par-moment: 6   # au départ, et au retour (mêmes vues des deux côtés)
+    taille-max-photo-ko: 1500  # toutes les photos partent dans une seule requête vers l'IA
+
+# --- Assistant de réservation (Claude + appels d'outils) ---
+  assistant:
+    # Prix par jour selon la catégorie (vehicule-service ne renvoie pas de prix)
+    prix-journalier-par-categorie:
+      Citadine: 60
+      Compacte: 80
+      Berline: 110
+      SUV: 150
+      Utilitaire: 130
+    duree-conversation-minutes: 60    # conversation oubliée après 1 h sans message
+    messages-max-par-conversation: 30
+    outils-max-par-message: 12        # appels d'outils maximum pour répondre à un message
 
 # --- Connexion à Eureka (Achref via Tailscale par défaut, surcharger avec EUREKA_SERVER_URL) ---
 eureka:

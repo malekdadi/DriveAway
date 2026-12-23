@@ -7,12 +7,16 @@ import java.util.List;
 /**
  * Taux d'occupation sur une période : part des jours où les véhicules étaient réservés
  * (réservations CONFIRMEE ou TERMINEE, seuls les jours compris dans la période comptent).
- * Seuls les véhicules ayant au moins une réservation sur la période apparaissent.
+ * Seuls les véhicules ayant au moins une réservation sur la période apparaissent dans la liste,
+ * mais le taux global est calculé sur toute la flotte (nombreVehiculesFlotte).
+ *
+ * @param nombreVehiculesFlotte véhicules de vehicule-service (ou, s'il ne répond pas, véhicules réservés)
  */
 public record OccupationResponse(
         LocalDate debut,
         LocalDate fin,
         long joursPeriode,
+        long nombreVehiculesFlotte,
         BigDecimal tauxOccupationGlobal,
         List<ParVehicule> vehicules,
         List<ParAgence> agences

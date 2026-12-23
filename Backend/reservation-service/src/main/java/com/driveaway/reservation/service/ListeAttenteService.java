@@ -21,8 +21,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -41,7 +45,7 @@ import java.util.Set;
  * </ul>
  */
 @Service
-@Transactional
+@Transactional(isolation = Isolation.READ_COMMITTED)   // voir VerrouVehiculeService
 public class ListeAttenteService {
 
     private static final Logger log = LoggerFactory.getLogger(ListeAttenteService.class);
@@ -56,15 +60,23 @@ public class ListeAttenteService {
     private final ReservationService reservationService;
     private final ReservationProducer reservationProducer;
     private final ListeAttenteProperties props;
+    private final VerrouVehiculeService verrouVehicule;
+    /** Transaction indépendante pour la réaction à un véhicule libéré (voir surVehiculeLibere). */
+    private final TransactionTemplate transactionSeparee;
 
     public ListeAttenteService(DemandeAttenteRepository demandeRepository, ReservationRepository reservationRepository,
                                ReservationService reservationService, ReservationProducer reservationProducer,
-                               ListeAttenteProperties props) {
+                               ListeAttenteProperties props, VerrouVehiculeService verrouVehicule,
+                               PlatformTransactionManager transactionManager) {
         this.demandeRepository = demandeRepository;
         this.reservationRepository = reservationRepository;
         this.reservationService = reservationService;
         this.reservationProducer = reservationProducer;
         this.props = props;
+        this.verrouVehicule = verrouVehicule;
+        this.transactionSeparee = new TransactionTemplate(transactionManager);
+        this.transactionSeparee.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.transactionSeparee.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     // ---------- Côté client ----------
@@ -72,10 +84,10 @@ public class ListeAttenteService {
     /** Inscription dans la file : seulement si le véhicule est vraiment indisponible sur la période. */
     public DemandeAttenteResponse inscrire(ReservationRequest req) {
         if (req.dateFin().isBefore(req.dateDebut())) {
-            throw new BadRequestException("date_fin doit être supérieure ou égale à date_debut");
+            throw new BadRequestException("dateFin doit être supérieure ou égale à dateDebut");
         }
         if (req.dateDebut().isBefore(LocalDate.now())) {
-            throw new BadRequestException("date_debut est déjà passée");
+            throw new BadRequestException("dateDebut est déjà passée");
         }
         if (estLibre(req.vehiculeId(), req.dateDebut(), req.dateFin())) {
             throw new ConflictException("Le véhicule " + req.vehiculeId()
@@ -164,13 +176,14 @@ public class ListeAttenteService {
     /**
      * Réaction immédiate à une annulation / expiration / suppression de réservation.
      * Appelé après la validation en base, dans sa propre transaction : une erreur ici
-     * n'empêche jamais l'annulation elle-même.
+     * n'empêche jamais l'annulation elle-même. Le try/catch entoure la transaction (et non l'inverse) :
+     * une erreur annule proprement le traitement au lieu de faire échouer la requête HTTP déjà validée.
      */
     @EventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void surVehiculeLibere(VehiculeLibereEvent evenement) {
         try {
-            proposerOffres(evenement.vehiculeId());
+            transactionSeparee.executeWithoutResult(s -> proposerOffres(evenement.vehiculeId()));
         } catch (RuntimeException e) {
             log.warn("Liste d'attente du véhicule {} non traitée ({}), reprise au prochain passage planifié",
                     evenement.vehiculeId(), e.toString());
@@ -213,6 +226,7 @@ public class ListeAttenteService {
      * @return nombre d'offres envoyées
      */
     int proposerOffres(Long vehiculeId) {
+        verrouVehicule.verrouiller(vehiculeId);   // pas de réservation directe pendant qu'on attribue la place
         List<DemandeAttente> file = demandeRepository
                 .findByVehiculeIdAndStatutOrderByDateInscriptionAscIdDemandeAsc(vehiculeId, StatutDemandeAttente.EN_ATTENTE);
         int envoyees = 0;

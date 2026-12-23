@@ -19,7 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -31,7 +34,8 @@ import java.util.HexFormat;
  * Signature électronique des contrats :
  * <ol>
  *   <li>le client demande un code à 6 chiffres (OTP), valable quelques minutes ;</li>
- *   <li>il le saisit : le contrat est signé et <b>scellé</b> par une empreinte SHA-256 de ses conditions ;</li>
+ *   <li>il le saisit : le contrat est signé et <b>scellé</b> par une empreinte HMAC-SHA256 de ses conditions
+ *       (clé secrète du serveur : modifier la base ne suffit pas pour fabriquer un sceau valide) ;</li>
  *   <li>le PDF porte un QR code ; en le scannant, on recalcule l'empreinte à partir des données enregistrées :
  *       si elle ne correspond plus au sceau, le contrat a été modifié après la signature.</li>
  * </ol>
@@ -45,6 +49,7 @@ public class SignatureService {
     /** Caractères du code de vérification : sans 0/O ni 1/I/L, pour pouvoir le recopier à la main. */
     private static final String ALPHABET_CODE = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private static final int LONGUEUR_CODE_VERIFICATION = 16;
+    static final String ALGORITHME_HMAC = "HMAC-SHA256";
 
     private final SecureRandom random = new SecureRandom();
     private final ContratRepository contratRepository;
@@ -56,6 +61,9 @@ public class SignatureService {
         this.contratRepository = contratRepository;
         this.reservationProducer = reservationProducer;
         this.props = props;
+        if (props.cleSceau() == null || props.cleSceau().isBlank()) {
+            throw new IllegalStateException("driveaway.signature.cle-sceau est vide : définissez SIGNATURE_CLE_SCEAU");
+        }
     }
 
     // ---------- 1. Demande du code ----------
@@ -67,6 +75,15 @@ public class SignatureService {
         }
         if (c.getStatut() != StatutContrat.EN_COURS) {
             throw new ConflictException("Le contrat est " + c.getStatut() + " : il ne peut plus être signé");
+        }
+        // Un nouveau code remet le compteur d'essais à zéro : on limite donc la fréquence des demandes
+        if (c.getSignatureOtpHash() != null && c.getSignatureOtpExpiration() != null) {
+            LocalDateTime emisLe = c.getSignatureOtpExpiration().minusMinutes(props.dureeValiditeCodeMinutes());
+            LocalDateTime prochainCodePossible = emisLe.plusSeconds(props.delaiEntreCodesSecondes());
+            if (LocalDateTime.now().isBefore(prochainCodePossible)) {
+                throw new ConflictException("Un code vient d'être envoyé : attendez "
+                        + props.delaiEntreCodesSecondes() + " secondes avant d'en demander un nouveau");
+            }
         }
 
         String code = "%06d".formatted(random.nextInt(1_000_000));
@@ -131,7 +148,8 @@ public class SignatureService {
         c.setDateSignature(maintenant.toLocalDate());
         c.setVersionContrat(1);
         c.setCodeVerification(nouveauCodeVerification());
-        c.setEmpreinteSignature(calculerEmpreinte(c));
+        c.setAlgorithmeSceau(ALGORITHME_HMAC);
+        c.setEmpreinteSignature(calculerEmpreinte(c, props.cleSceau()));
 
         String url = urlVerification(c);
         Long clientId = c.getReservation().getClientId();
@@ -150,8 +168,11 @@ public class SignatureService {
                         "Aucun contrat DriveAway ne correspond à ce code : document non reconnu"));
         Reservation r = c.getReservation();
 
+        String attendue = ALGORITHME_HMAC.equals(c.getAlgorithmeSceau())
+                ? calculerEmpreinte(c, props.cleSceau())
+                : calculerEmpreinteAncienne(c);   // contrat scellé avant l'introduction de la clé
         boolean authentique = MessageDigest.isEqual(
-                calculerEmpreinte(c).getBytes(StandardCharsets.UTF_8),
+                attendue.getBytes(StandardCharsets.UTF_8),
                 c.getEmpreinteSignature().getBytes(StandardCharsets.UTF_8));
         String message = authentique
                 ? "Contrat authentique : ses conditions n'ont pas été modifiées depuis la signature. "
@@ -178,7 +199,8 @@ public class SignatureService {
             return;
         }
         c.setVersionContrat(c.getVersionContrat() + 1);
-        c.setEmpreinteSignature(calculerEmpreinte(c));
+        c.setAlgorithmeSceau(ALGORITHME_HMAC);
+        c.setEmpreinteSignature(calculerEmpreinte(c, props.cleSceau()));
         log.info("Contrat {} : avenant n° {} scellé", c.getNumeroContrat(), c.getVersionContrat());
     }
 
@@ -189,12 +211,29 @@ public class SignatureService {
     // ---------- Calculs (static pour les tests unitaires) ----------
 
     /**
-     * Texte canonique des conditions signées, puis empreinte SHA-256 en hexadécimal (64 caractères).
-     * Changer un seul de ces éléments (montant, caution, dates, véhicule...) change complètement l'empreinte.
+     * Sceau : HMAC-SHA256 (clé secrète) du texte canonique des conditions signées, en hexadécimal (64 caractères).
+     * Changer un seul de ces éléments (montant, caution, dates, véhicule...) change complètement l'empreinte,
+     * et sans la clé on ne peut pas recalculer une empreinte valide.
      */
-    static String calculerEmpreinte(Contrat c) {
+    static String calculerEmpreinte(Contrat c, String cle) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(cle.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(conditions(c).getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("HMAC-SHA256 indisponible", e);
+        }
+    }
+
+    /** Ancien sceau (simple SHA-256, sans clé) : uniquement pour vérifier les contrats signés avant la clé. */
+    static String calculerEmpreinteAncienne(Contrat c) {
+        return sha256(conditions(c));
+    }
+
+    /** Texte canonique des conditions signées. */
+    static String conditions(Contrat c) {
         Reservation r = c.getReservation();
-        String contenu = String.join("|",
+        return String.join("|",
                 "DRIVEAWAY-CONTRAT",
                 "numero=" + c.getNumeroContrat(),
                 "version=" + c.getVersionContrat(),
@@ -209,7 +248,6 @@ public class SignatureService {
                 "montantTotal=" + montant(c.getMontantTotal()),
                 "caution=" + montant(c.getCaution()),
                 "signeLe=" + c.getSignatureDateHeure());
-        return sha256(contenu);
     }
 
     /** Le code est haché avec l'id du contrat : le même code ne donne pas la même empreinte sur deux contrats. */

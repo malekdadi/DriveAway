@@ -26,7 +26,10 @@ public record ContratResponse(
         boolean signe,
         LocalDateTime signeLe,
         Integer versionContrat,
-        String codeVerification
+        String codeVerification,
+        BigDecimal fraisDommages,      // état des lieux par photos (null tant qu'il n'est pas fait)
+        BigDecimal cautionRetenue,
+        BigDecimal cautionRestituee    // champ calculé : caution − caution retenue
 ) {
     public static ContratResponse from(Contrat c) {
         return new ContratResponse(
@@ -36,7 +39,10 @@ public record ContratResponse(
                 calculerKilometrageParcouru(c.getKilometrageDepart(), c.getKilometrageRetour()),
                 c.getMontantTotal(), c.getFraisRetard(), c.getMontantFinal(),
                 c.getCaution(), c.getStatut(),
-                c.estSigne(), c.getSignatureDateHeure(), c.getVersionContrat(), c.getCodeVerification());
+                c.estSigne(), c.getSignatureDateHeure(), c.getVersionContrat(), c.getCodeVerification(),
+                c.getFraisDommages(), c.getCautionRetenue(),
+                c.getCautionRetenue() == null || c.getCaution() == null ? null
+                        : c.getCaution().subtract(c.getCautionRetenue()));
     }
 
     /**

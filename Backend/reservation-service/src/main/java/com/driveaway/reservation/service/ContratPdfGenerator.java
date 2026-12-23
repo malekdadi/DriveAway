@@ -2,6 +2,9 @@ package com.driveaway.reservation.service;
 
 import com.driveaway.reservation.config.SignatureProperties;
 import com.driveaway.reservation.model.Contrat;
+import com.driveaway.reservation.model.DommageConstate;
+import com.driveaway.reservation.model.RapportEtatLieux;
+import com.driveaway.reservation.model.StatutEtatLieux;
 import com.driveaway.reservation.model.Reservation;
 import com.lowagie.text.BadElementException;
 import com.lowagie.text.Document;
@@ -31,6 +34,7 @@ import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Map;
 
 /** Construit le document PDF d'un contrat de location (OpenPDF). */
@@ -59,6 +63,11 @@ public class ContratPdfGenerator {
 
     /** Le contrat et sa réservation doivent être chargés (appel dans une transaction). */
     public byte[] generer(Contrat c) {
+        return generer(c, null);
+    }
+
+    /** Avec l'état des lieux par photos s'il a été fait (rapport null sinon). */
+    public byte[] generer(Contrat c, RapportEtatLieux etatDesLieux) {
         Reservation r = c.getReservation();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Document doc = new Document(PageSize.A4, 50, 50, 50, 50);
@@ -110,6 +119,10 @@ public class ContratPdfGenerator {
             }
             doc.add(montants);
 
+            if (etatDesLieux != null) {
+                etatDesLieux(doc, etatDesLieux, c);
+            }
+
             signature(doc, c);
 
             Paragraph pied = new Paragraph("Document généré le " + LocalDate.now().format(FORMAT_DATE), normal);
@@ -122,6 +135,61 @@ public class ContratPdfGenerator {
             doc.close();
         }
         return out.toByteArray();
+    }
+
+    /** Bloc "État des lieux" : dommages trouvés par l'IA, montants et caution. */
+    private void etatDesLieux(Document doc, RapportEtatLieux r, Contrat c) throws DocumentException {
+        doc.add(section("État des lieux par photos (analyse IA)"));
+        PdfPTable resume = tableau();
+        ligne(resume, "Date de l'analyse", r.getDateAnalyse().format(FORMAT_DATE_HEURE));
+        ligne(resume, "Photos comparées", r.getNombrePhotosDepart() + " au départ, " + r.getNombrePhotosRetour()
+                + " au retour");
+        ligne(resume, "Conclusion", switch (r.getStatut()) {
+            case AUCUN_DOMMAGE -> "Aucun nouveau dommage";
+            case DOMMAGES_DETECTES -> "Nouveaux dommages constatés";
+            case A_VERIFIER_MANUELLEMENT -> "À vérifier par l'agence";
+        });
+        doc.add(resume);
+
+        List<DommageConstate> factures = r.getDommages().stream().filter(d -> !d.isEcarte()).toList();
+        if (!factures.isEmpty()) {
+            PdfPTable t = new PdfPTable(new float[]{0.6f, 1.4f, 1.2f, 2.4f, 1.4f});
+            t.setWidthPercentage(100);
+            t.setSpacingBefore(6);
+            for (String entete : List.of("N°", "Type", "Gravité", "Emplacement", "Montant")) {
+                PdfPCell cell = new PdfPCell(new Phrase(entete, gras));
+                cell.setBackgroundColor(GRIS_CLAIR);
+                cell.setPadding(4);
+                t.addCell(cell);
+            }
+            int numero = 1;
+            for (DommageConstate d : factures) {
+                for (String valeur : List.of(String.valueOf(numero++), d.getType().name(), d.getGravite().name(),
+                        d.getEmplacement() == null ? "—" : d.getEmplacement(), montant(d.getMontant()))) {
+                    PdfPCell cell = new PdfPCell(new Phrase(valeur, normal));
+                    cell.setPadding(4);
+                    t.addCell(cell);
+                }
+            }
+            doc.add(t);
+        }
+
+        if (r.getStatut() != StatutEtatLieux.A_VERIFIER_MANUELLEMENT) {
+            PdfPTable montants = tableau();
+            montants.setSpacingBefore(6);
+            ligne(montants, "Frais de dommages", montant(r.getMontantDommages()));
+            ligne(montants, "Retenue sur la caution", montant(r.getRetenueCaution()));
+            ligne(montants, "Caution restituée", montant(c.getCaution().subtract(r.getRetenueCaution())));
+            if (r.getResteAPayer().signum() > 0) {
+                ligne(montants, "Reste à payer (au-delà de la caution)", montant(r.getResteAPayer()));
+            }
+            doc.add(montants);
+        }
+        if (r.getRemarque() != null) {
+            Paragraph remarque = new Paragraph("Remarque : " + r.getRemarque(), normal);
+            remarque.setSpacingBefore(4);
+            doc.add(remarque);
+        }
     }
 
     /** Bloc "Signature électronique" : sceau SHA-256 + QR code de vérification (ou mention "non signé"). */
@@ -138,7 +206,7 @@ public class ContratPdfGenerator {
         ligne(infos, "Version", c.getVersionContrat() == 1
                 ? "1 (contrat original)" : c.getVersionContrat() + " (avenant)");
         ligne(infos, "Code de vérification", groupes(c.getCodeVerification()));
-        PdfPCell libelle = new PdfPCell(new Phrase("Empreinte SHA-256 (sceau)", gras));
+        PdfPCell libelle = new PdfPCell(new Phrase("Sceau (HMAC-SHA256)", gras));
         libelle.setBackgroundColor(GRIS_CLAIR);
         libelle.setPadding(5);
         PdfPCell valeur = new PdfPCell(new Phrase(c.getEmpreinteSignature(), mono));

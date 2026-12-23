@@ -11,12 +11,12 @@ import java.math.BigDecimal;
 @Schema(description = "Création ou modification d'une option du catalogue")
 public record OptionCatalogueRequest(
         @Schema(example = "Siège bébé") @NotBlank(message = "libelle obligatoire") String libelle,
-        @Schema(example = "4.00") @NotNull(message = "prix_journalier obligatoire")
-        @DecimalMin(value = "0.00", message = "prix_journalier doit être >= 0") BigDecimal prixJournalier,
+        @Schema(example = "4.00") @NotNull(message = "prixJournalier obligatoire")
+        @DecimalMin(value = "0.00", message = "prixJournalier doit être >= 0") BigDecimal prixJournalier,
         @Schema(example = "40.00", description = "Prix maximal d'une unité pour toute la location (facultatif)")
         @DecimalMin(value = "0.00", message = "plafond doit être >= 0") BigDecimal plafond,
-        @Schema(example = "3") @NotNull(message = "quantite_max obligatoire")
-        @Min(value = 1, message = "quantite_max doit être >= 1") Integer quantiteMax,
+        @Schema(example = "3") @NotNull(message = "quantiteMax obligatoire")
+        @Min(value = 1, message = "quantiteMax doit être >= 1") Integer quantiteMax,
         @Schema(example = "true", description = "Équipement physique compté par agence") boolean stockLimite,
         @Schema(example = "false", description = "Chaque unité est un conducteur (identité + âge)") boolean conducteurRequis,
         @Schema(example = "true") Boolean actif

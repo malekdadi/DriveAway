@@ -1,5 +1,7 @@
 package com.driveaway.reservation.service;
 
+import com.driveaway.reservation.client.VehiculeClient;
+import com.driveaway.reservation.client.VehiculeDto;
 import com.driveaway.reservation.dto.ChiffreAffairesResponse;
 import com.driveaway.reservation.dto.statistiques.AnnulationsResponse;
 import com.driveaway.reservation.dto.statistiques.ChiffreAffairesMensuelResponse;
@@ -51,10 +53,13 @@ public class StatistiqueService {
 
     private final ReservationRepository reservationRepository;
     private final ContratRepository contratRepository;
+    private final VehiculeClient vehiculeClient;
 
-    public StatistiqueService(ReservationRepository reservationRepository, ContratRepository contratRepository) {
+    public StatistiqueService(ReservationRepository reservationRepository, ContratRepository contratRepository,
+                              VehiculeClient vehiculeClient) {
         this.reservationRepository = reservationRepository;
         this.contratRepository = contratRepository;
+        this.vehiculeClient = vehiculeClient;
     }
 
     // ---------- 1. Taux d'occupation ----------
@@ -90,9 +95,29 @@ public class StatistiqueService {
                 .sorted(Comparator.comparing(OccupationResponse.ParAgence::tauxOccupation).reversed())
                 .toList();
 
+        // Taux global sur toute la flotte (véhicules jamais loués compris), connue par vehicule-service ;
+        // si le service ne répond pas, seuls les véhicules réservés sur la période sont comptés.
+        long nbVehiculesFlotte = tailleFlotte(vehicules.stream().map(OccupationResponse.ParVehicule::vehiculeId)
+                .collect(java.util.stream.Collectors.toSet()));
         long joursLouesTotal = vehicules.stream().mapToLong(OccupationResponse.ParVehicule::joursLoues).sum();
-        BigDecimal tauxGlobal = pourcentage(joursLouesTotal, vehicules.size() * joursPeriode);
-        return new OccupationResponse(debut, fin, joursPeriode, tauxGlobal, vehicules, agences);
+        BigDecimal tauxGlobal = pourcentage(joursLouesTotal, nbVehiculesFlotte * joursPeriode);
+        return new OccupationResponse(debut, fin, joursPeriode, nbVehiculesFlotte, tauxGlobal, vehicules, agences);
+    }
+
+    /** Véhicules de vehicule-service, plus ceux réservés qui n'y figureraient pas ; à défaut, les réservés seuls. */
+    private long tailleFlotte(Set<Long> vehiculesReserves) {
+        List<VehiculeDto> flotte;
+        try {
+            flotte = vehiculeClient.listerVehicules();   // null = vehicule-service indisponible (fallback)
+        } catch (RuntimeException e) {
+            flotte = null;
+        }
+        if (flotte == null) {
+            return vehiculesReserves.size();
+        }
+        Set<Long> tous = new HashSet<>(vehiculesReserves);
+        flotte.stream().map(VehiculeDto::idVehicule).filter(java.util.Objects::nonNull).forEach(tous::add);
+        return tous.size();
     }
 
     // ---------- 2. Véhicules les plus rentables ----------

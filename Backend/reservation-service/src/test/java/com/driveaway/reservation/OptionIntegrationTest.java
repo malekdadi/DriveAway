@@ -219,6 +219,26 @@ class OptionIntegrationTest {
     }
 
     @Test
+    void assurance_dependDeLaCategorieReservee_pasDuVehiculeDeRemplacement() throws Exception {
+        long autreSuv = 9105L;
+        when(vehiculeClient.getVehicule(autreSuv)).thenReturn(v(autreSuv, "SUV"));
+
+        // SUV réservé, remplacé par un autre SUV (panne) : l'assurance reste obligatoire
+        Reservation suvRemplace = reservation(autreSuv, 10, 12);
+        suvRemplace.setVehiculeIdInitial(X5);
+        reservationRepository.save(suvRemplace);
+        options(suvRemplace, "[{\"code\":\"GPS\"}]")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(containsString("obligatoire")));
+
+        // Citadine réservée, surclassée en SUV par l'agence : pas d'assurance imposée
+        Reservation surclassee = reservation(X5, 20, 22);
+        surclassee.setVehiculeIdInitial(CLIO);
+        reservationRepository.save(surclassee);
+        options(surclassee, "[{\"code\":\"GPS\"}]").andExpect(status().isOk());
+    }
+
+    @Test
     void citadine_seConfirmeSansAssurance() throws Exception {
         Reservation r = reservation(CLIO, 10, 12);
         mvc.perform(patch("/api/reservations/" + r.getIdReservation() + "/confirmation"))

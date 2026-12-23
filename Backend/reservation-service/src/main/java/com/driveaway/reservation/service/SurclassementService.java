@@ -16,11 +16,13 @@ import com.driveaway.reservation.model.MotifSurclassement;
 import com.driveaway.reservation.model.Reservation;
 import com.driveaway.reservation.model.StatutReservation;
 import com.driveaway.reservation.repository.ContratRepository;
+import com.driveaway.reservation.repository.DemandeAttenteRepository;
 import com.driveaway.reservation.repository.ReservationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -47,7 +49,7 @@ import java.util.stream.Collectors;
  * ou s'il est encore loué alors que le départ est aujourd'hui ou demain.
  */
 @Service
-@Transactional
+@Transactional(isolation = Isolation.READ_COMMITTED)   // voir VerrouVehiculeService
 public class SurclassementService {
 
     private static final Logger log = LoggerFactory.getLogger(SurclassementService.class);
@@ -61,15 +63,20 @@ public class SurclassementService {
     private final VehiculeClient vehiculeClient;
     private final ReservationProducer reservationProducer;
     private final SurclassementProperties props;
+    private final DemandeAttenteRepository demandeAttenteRepository;
+    private final VerrouVehiculeService verrouVehicule;
 
     public SurclassementService(ReservationRepository reservationRepository, ContratRepository contratRepository,
                                 VehiculeClient vehiculeClient, ReservationProducer reservationProducer,
-                                SurclassementProperties props) {
+                                SurclassementProperties props, DemandeAttenteRepository demandeAttenteRepository,
+                                VerrouVehiculeService verrouVehicule) {
         this.reservationRepository = reservationRepository;
         this.contratRepository = contratRepository;
         this.vehiculeClient = vehiculeClient;
         this.reservationProducer = reservationProducer;
         this.props = props;
+        this.demandeAttenteRepository = demandeAttenteRepository;
+        this.verrouVehicule = verrouVehicule;
     }
 
     /** Remplace le véhicule d'une réservation (appelé par un agent ou par maintenance-service). */
@@ -113,7 +120,7 @@ public class SurclassementService {
         int reaffectees = 0;
         for (Reservation r : impactees) {
             if (contratRepository.existsByReservationIdReservation(r.getIdReservation())) {
-                continue; // contrat déjà signé : c'est à l'agent de décider
+                continue; // un contrat existe déjà : c'est à l'agent de décider
             }
             VehiculeDto actuel = flotte.stream()
                     .filter(v -> r.getVehiculeId().equals(v.idVehicule())).findFirst().orElseThrow();
@@ -161,12 +168,21 @@ public class SurclassementService {
                     + actuel.idVehicule() + " ne fait pas partie des catégories surclassables " + props.ordreCategories());
         }
         boolean departImminent = !r.getDateDebut().isAfter(LocalDate.now().plusDays(1));
+        // Libre = aucune réservation ET aucune offre de liste d'attente en cours sur la période
         Predicate<VehiculeDto> libre = v -> !reservationRepository.existsChevauchement(
-                v.idVehicule(), r.getDateDebut(), r.getDateFin(), STATUTS_BLOQUANTS, r.getIdReservation());
+                v.idVehicule(), r.getDateDebut(), r.getDateFin(), STATUTS_BLOQUANTS, r.getIdReservation())
+                && !demandeAttenteRepository.existsOffreActive(v.idVehicule(), r.getDateDebut(), r.getDateFin(),
+                LocalDateTime.now());
 
         VehiculeDto nouveau = choisirRemplacant(actuel, flotte, props, libre, departImminent)
                 .orElseThrow(() -> new ConflictException("Aucun véhicule de catégorie " + actuel.nomCategorie()
                         + " ou supérieure n'est disponible du " + r.getDateDebut() + " au " + r.getDateFin()));
+        // Verrou puis nouvelle vérification : une réservation concurrente a pu prendre ce véhicule entre-temps
+        verrouVehicule.verrouiller(nouveau.idVehicule());
+        if (!libre.test(nouveau)) {
+            throw new ConflictException("Le véhicule " + nouveau.idVehicule()
+                    + " vient d'être réservé par une autre demande : relancez le surclassement");
+        }
 
         TypeAttribution type = props.rang(nouveau.nomCategorie()) > rangActuel
                 ? TypeAttribution.SURCLASSEMENT : TypeAttribution.EQUIVALENT;
@@ -177,10 +193,12 @@ public class SurclassementService {
         r.setDateSurclassement(LocalDateTime.now());
         reservationRepository.save(r);
 
-        reservationProducer.publierSurclassement(new SurclassementEvenement(RabbitMQConfig.RESERVATION_SURCLASSEE,
+        // Après le commit seulement : aucun message si la transaction échoue ensuite
+        SurclassementEvenement evenement = new SurclassementEvenement(RabbitMQConfig.RESERVATION_SURCLASSEE,
                 r.getIdReservation(), r.getClientId(), type, motif, actuel.idVehicule(), actuel.nomCategorie(),
                 nouveau.idVehicule(), nouveau.nomCategorie(), r.getDateDebut(), r.getDateFin(),
-                r.getMontantEstime(), LocalDateTime.now()));
+                r.getMontantEstime(), LocalDateTime.now());
+        ApresCommit.executer(() -> reservationProducer.publierSurclassement(evenement));
         log.info("Réservation {} : véhicule {} ({}) remplacé par {} ({}) - {} / {}", r.getIdReservation(),
                 actuel.idVehicule(), actuel.nomCategorie(), nouveau.idVehicule(), nouveau.nomCategorie(), type, motif);
 

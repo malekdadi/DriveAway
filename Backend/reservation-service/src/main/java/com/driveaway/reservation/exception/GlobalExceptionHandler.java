@@ -1,10 +1,14 @@
 package com.driveaway.reservation.exception;
 
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -60,9 +64,32 @@ public class GlobalExceptionHandler {
                 "Valeur invalide pour le paramètre '" + ex.getName() + "' : " + ex.getValue());
     }
 
+    /** Contrainte d'unicité violée (ex. deux contrats créés au même moment pour une réservation) : 409, pas 500. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> integrite(DataIntegrityViolationException ex) {
+        return build(HttpStatus.CONFLICT,
+                "Opération en conflit avec une donnée existante (doublon ou modification simultanée) : réessayez");
+    }
+
+    /** Verrou non obtenu à temps (véhicule ou stock très sollicité) : 409, la requête peut être relancée. */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, Object>> verrou(PessimisticLockingFailureException ex) {
+        return build(HttpStatus.CONFLICT, "Ressource occupée par une autre opération : réessayez dans un instant");
+    }
+
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<Map<String, Object>> missingParam(MissingServletRequestParameterException ex) {
         return build(HttpStatus.BAD_REQUEST, "Paramètre obligatoire manquant : " + ex.getParameterName());
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<Map<String, Object>> missingPart(MissingServletRequestPartException ex) {
+        return build(HttpStatus.BAD_REQUEST, "Fichier obligatoire manquant : " + ex.getRequestPartName());
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> fichierTropLourd(MaxUploadSizeExceededException ex) {
+        return build(HttpStatus.PAYLOAD_TOO_LARGE, "Fichier trop lourd (5 Mo maximum)");
     }
 
     private ResponseEntity<Map<String, Object>> build(HttpStatus status, String message) {

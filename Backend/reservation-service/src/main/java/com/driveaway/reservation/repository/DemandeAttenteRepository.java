@@ -17,6 +17,10 @@ public interface DemandeAttenteRepository extends JpaRepository<DemandeAttente, 
     List<DemandeAttente> findByVehiculeIdAndStatutOrderByDateInscriptionAscIdDemandeAsc(Long vehiculeId,
                                                                                         StatutDemandeAttente statut);
 
+    /** Offres d'un véhicule encore valides (calendrier des prix). */
+    List<DemandeAttente> findByVehiculeIdAndStatutAndOffreExpireAAfter(Long vehiculeId, StatutDemandeAttente statut,
+                                                                     LocalDateTime maintenant);
+
     List<DemandeAttente> findByStatutAndOffreExpireABefore(StatutDemandeAttente statut, LocalDateTime limite);
 
     List<DemandeAttente> findByStatutInAndDateDebutBefore(Collection<StatutDemandeAttente> statuts, LocalDate date);

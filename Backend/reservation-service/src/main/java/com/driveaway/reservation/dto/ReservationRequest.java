@@ -10,20 +10,20 @@ import java.time.LocalDate;
 @Schema(description = "Données d'une réservation")
 public record ReservationRequest(
         @Schema(example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull(message = "client_id obligatoire") Long clientId,
+        @NotNull(message = "clientId obligatoire") Long clientId,
         @Schema(example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull(message = "vehicule_id obligatoire") Long vehiculeId,
+        @NotNull(message = "vehiculeId obligatoire") Long vehiculeId,
         @Schema(example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull(message = "agence_retrait_id obligatoire") Long agenceRetraitId,
+        @NotNull(message = "agenceRetraitId obligatoire") Long agenceRetraitId,
         // Si absent : retour dans l'agence de retrait
         @Schema(example = "2", description = "Facultatif : par défaut, l'agence de retrait")
         Long agenceRetourId,
         @Schema(example = "2027-01-10", requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull(message = "date_debut obligatoire") LocalDate dateDebut,
+        @NotNull(message = "dateDebut obligatoire") LocalDate dateDebut,
         @Schema(example = "2027-01-15", requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull(message = "date_fin obligatoire") LocalDate dateFin,
+        @NotNull(message = "dateFin obligatoire") LocalDate dateFin,
         @Schema(example = "120.00", requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull(message = "prix_journalier obligatoire")
-        @DecimalMin(value = "0.01", message = "prix_journalier doit être > 0") BigDecimal prixJournalier
+        @NotNull(message = "prixJournalier obligatoire")
+        @DecimalMin(value = "0.01", message = "prixJournalier doit être > 0") BigDecimal prixJournalier
 ) {
 }

@@ -59,6 +59,16 @@ public class Contrat {
     @Column(name = "caution", nullable = false, precision = 10, scale = 2)
     private BigDecimal caution;
 
+    // ---------- État des lieux par photos (IA) ----------
+
+    /** Prix des nouveaux dommages constatés au retour (null = pas d'état des lieux par photos). */
+    @Column(name = "frais_dommages", precision = 10, scale = 2)
+    private BigDecimal fraisDommages;
+
+    /** Partie de la caution gardée pour payer les dommages : min(frais_dommages, caution). */
+    @Column(name = "caution_retenue", precision = 10, scale = 2)
+    private BigDecimal cautionRetenue;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "statut", nullable = false, length = 20)
     private StatutContrat statut;
@@ -82,6 +92,13 @@ public class Contrat {
     /** Sceau : empreinte SHA-256 des conditions du contrat au moment de la signature (ou du dernier avenant). */
     @Column(name = "empreinte_signature", length = 64)
     private String empreinteSignature;
+
+    /**
+     * Algorithme du sceau : "HMAC-SHA256" (clé secrète du serveur). null = contrat scellé avant l'introduction
+     * de la clé, avec un simple SHA-256 : il reste vérifiable et passe en HMAC à son prochain avenant.
+     */
+    @Column(name = "algorithme_sceau", length = 20)
+    private String algorithmeSceau;
 
     /** Code aléatoire imprimé dans le QR code, qui permet de vérifier le contrat sans connaître son id. */
     @Column(name = "code_verification", length = 32, unique = true)

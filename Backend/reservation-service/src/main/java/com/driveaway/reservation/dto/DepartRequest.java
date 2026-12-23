@@ -14,7 +14,7 @@ public record DepartRequest(
         @Schema(example = "2027-01-10", description = "Facultatif : aujourd'hui par défaut")
         LocalDate dateDebutEffective,
         @Schema(example = "15000", requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull(message = "kilometrage_depart obligatoire")
-        @Min(value = 0, message = "kilometrage_depart doit être >= 0") Integer kilometrageDepart
+        @NotNull(message = "kilometrageDepart obligatoire")
+        @Min(value = 0, message = "kilometrageDepart doit être >= 0") Integer kilometrageDepart
 ) {
 }

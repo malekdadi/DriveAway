@@ -16,6 +16,7 @@ import com.driveaway.reservation.repository.StockOptionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -32,9 +33,11 @@ import java.util.*;
  *   <li>stock par agence (agence de retrait) pour les équipements physiques, vérifié jour par jour sur la période ;</li>
  *   <li>règles : conducteur supplémentaire d'au moins 21 ans, assurance tous risques obligatoire pour un SUV.</li>
  * </ul>
+ * READ_COMMITTED : après le verrou de la ligne de stock, le comptage des options déjà réservées doit voir
+ * celles validées par une requête concurrente (en REPEATABLE READ, MySQL relirait une photo plus ancienne).
  */
 @Service
-@Transactional
+@Transactional(isolation = Isolation.READ_COMMITTED)
 public class OptionService {
 
     private static final Logger log = LoggerFactory.getLogger(OptionService.class);
@@ -280,14 +283,16 @@ public class OptionService {
     }
 
     /**
-     * Assurance obligatoire pour certaines catégories (SUV). Non appliquée si le véhicule vient d'un
-     * surclassement (la catégorie supérieure est offerte par l'agence) ou si vehicule-service ne répond pas.
+     * Assurance obligatoire pour certaines catégories (SUV). La règle porte sur la catégorie <b>réservée</b> :
+     * après un surclassement Berline → SUV (offert par l'agence) elle ne s'applique pas, mais un SUV remplacé
+     * par un autre SUV la garde. Ignorée si vehicule-service ne répond pas.
      */
     private void verifierAssuranceObligatoire(Reservation r, Set<String> codesChoisis) {
-        if (r.getVehiculeIdInitial() != null || codesChoisis.contains(props.assuranceObligatoire())) {
+        if (codesChoisis.contains(props.assuranceObligatoire())) {
             return;
         }
-        String categorie = categorieVehicule(r.getVehiculeId());
+        Long vehiculeReserve = r.getVehiculeIdInitial() != null ? r.getVehiculeIdInitial() : r.getVehiculeId();
+        String categorie = categorieVehicule(vehiculeReserve);
         if (props.assuranceObligatoirePour(categorie)) {
             throw new ConflictException("L'option " + props.assuranceObligatoire()
                     + " est obligatoire pour un véhicule de catégorie " + categorie
@@ -400,7 +405,7 @@ public class OptionService {
 
     private static void verifierPeriode(LocalDate debut, LocalDate fin) {
         if (fin.isBefore(debut)) {
-            throw new BadRequestException("date_fin doit être supérieure ou égale à date_debut");
+            throw new BadRequestException("dateFin doit être supérieure ou égale à dateDebut");
         }
     }
 

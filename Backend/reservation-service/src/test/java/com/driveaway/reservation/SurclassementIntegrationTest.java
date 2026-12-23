@@ -7,6 +7,7 @@ import com.driveaway.reservation.config.RabbitMQConfig;
 import com.driveaway.reservation.model.Reservation;
 import com.driveaway.reservation.model.StatutReservation;
 import com.driveaway.reservation.repository.ReservationRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.MessagePostProcessor;
@@ -17,7 +18,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -35,10 +35,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/**
+ * Pas de @Transactional : l'événement reservation.surclassee n'est publié qu'après le commit,
+ * comme en production. Chaque test nettoie ses réservations (véhicules 7001 à 7004).
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Transactional
 class SurclassementIntegrationTest {
 
     // Flotte simulée (ids propres à ce test pour ne pas croiser les autres)
@@ -63,6 +66,12 @@ class SurclassementIntegrationTest {
     @BeforeEach
     void flotte() {
         when(vehiculeClient.listerVehicules()).thenReturn(List.of(CLIO_EN_PANNE, CLIO_LIBRE, GOLF, X5));
+    }
+
+    @AfterEach
+    void nettoyer() {
+        reservationRepository.deleteAll(reservationRepository.findAll().stream()
+                .filter(r -> r.getVehiculeId() >= 7001 && r.getVehiculeId() <= 7004).toList());
     }
 
     private Reservation reservation(long vehiculeId, int debutDansJours, int finDansJours, StatutReservation statut) {

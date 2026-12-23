@@ -2,6 +2,9 @@ package com.driveaway.reservation;
 
 import com.driveaway.reservation.client.VehiculeClient;
 import com.driveaway.reservation.config.RabbitMQConfig;
+import com.driveaway.reservation.model.Reservation;
+import com.driveaway.reservation.model.StatutReservation;
+import com.driveaway.reservation.repository.ReservationRepository;
 import com.driveaway.reservation.service.ContratService;
 import com.driveaway.reservation.service.ReservationService;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -18,6 +21,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +51,8 @@ class EvenementsEtStatistiquesIntegrationTest {
     ReservationService reservationService;
     @Autowired
     ContratService contratService;
+    @Autowired
+    ReservationRepository reservationRepository;
 
     @MockBean
     VehiculeClient vehiculeClient;
@@ -76,8 +82,18 @@ class EvenementsEtStatistiquesIntegrationTest {
         long vehiculeId = 902;
         LocalDate debut = LocalDate.now().minusDays(10);
         LocalDate finPrevue = LocalDate.now().minusDays(5);
-        long reservationId = creerReservation(vehiculeId, debut, finPrevue);
-        mvc.perform(patch("/api/reservations/{id}/confirmation", reservationId)).andExpect(status().isOk());
+        // Location commencée il y a 10 jours : l'API refuse une date de début passée, on l'insère donc en base
+        Reservation passee = new Reservation();
+        passee.setClientId(1L);
+        passee.setVehiculeId(vehiculeId);
+        passee.setAgenceRetraitId(1L);
+        passee.setAgenceRetourId(1L);
+        passee.setDateDebut(debut);
+        passee.setDateFin(finPrevue);
+        passee.setPrixJournalier(new BigDecimal("100.00"));
+        passee.setMontantEstime(new BigDecimal("600.00"));
+        passee.setStatut(StatutReservation.CONFIRMEE);
+        long reservationId = reservationRepository.save(passee).getIdReservation();
 
         long contratId = idDe(mvc.perform(post("/api/reservations/contrats").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reservationId\":%d,\"caution\":500}".formatted(reservationId)))
@@ -113,6 +129,38 @@ class EvenementsEtStatistiquesIntegrationTest {
                 .andExpect(jsonPath("$.mois.length()").value(12))
                 .andExpect(jsonPath("$.mois[%d].nombreContrats".formatted(aujourdhui.getMonthValue() - 1),
                         greaterThanOrEqualTo(1)));
+    }
+
+    @Test
+    void reservationQuiCommenceDansLePasseRefusee() throws Exception {
+        LocalDate hier = LocalDate.now().minusDays(1);
+        mvc.perform(post("/api/reservations").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"clientId":1,"vehiculeId":903,"agenceRetraitId":1,
+                                 "dateDebut":"%s","dateFin":"%s","prixJournalier":100}
+                                """.formatted(hier, hier.plusDays(3))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("déjà passée")));
+    }
+
+    @Test
+    void tauxOccupationGlobalCalculeSurTouteLaFlotte() throws Exception {
+        // vehicule-service connaît 4 véhicules ; seul le 904 est loué, 2 jours sur 4 -> 2 / 16 = 12,5 % (au plus)
+        org.mockito.Mockito.when(vehiculeClient.listerVehicules()).thenReturn(java.util.List.of(
+                vehicule(904), vehicule(905), vehicule(906), vehicule(907)));
+        LocalDate debut = LocalDate.now().plusDays(200);
+        long id = creerReservation(904, debut, debut.plusDays(1));
+        mvc.perform(patch("/api/reservations/{id}/confirmation", id)).andExpect(status().isOk());
+
+        mvc.perform(get("/api/reservations/statistiques/occupation")
+                        .param("debut", debut.toString()).param("fin", debut.plusDays(3).toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombreVehiculesFlotte", greaterThanOrEqualTo(4)))
+                .andExpect(jsonPath("$.vehicules[?(@.vehiculeId == 904)].tauxOccupation").value(50.0));
+    }
+
+    private static com.driveaway.reservation.client.VehiculeDto vehicule(long id) {
+        return new com.driveaway.reservation.client.VehiculeDto(id, "TU-" + id, "M", "M", 0, "DISPONIBLE", null);
     }
 
     @Test

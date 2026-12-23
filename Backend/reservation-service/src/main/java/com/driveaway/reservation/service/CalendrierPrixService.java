@@ -6,7 +6,10 @@ import com.driveaway.reservation.dto.CalendrierPrixResponse.Offre;
 import com.driveaway.reservation.dto.CalendrierPrixResponse.SuggestionDuree;
 import com.driveaway.reservation.dto.flotte.TarifAllerSimpleResponse;
 import com.driveaway.reservation.exception.BadRequestException;
+import com.driveaway.reservation.model.DemandeAttente;
 import com.driveaway.reservation.model.Reservation;
+import com.driveaway.reservation.model.StatutDemandeAttente;
+import com.driveaway.reservation.repository.DemandeAttenteRepository;
 import com.driveaway.reservation.model.StatutReservation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -41,15 +45,19 @@ public class CalendrierPrixService {
     static final List<Integer> PALIERS_REMISE = List.of(7, 14);
 
     static final String MOTIF_DEJA_RESERVE = "DEJA_RESERVE";
+    /** Le véhicule est bloqué pour un client de la liste d'attente qui a une offre en cours. */
+    static final String MOTIF_OFFRE_LISTE_ATTENTE = "OFFRE_LISTE_ATTENTE";
 
     /** Réservations qui bloquent le véhicule (les mêmes que pour la création d'une réservation). */
     private static final Set<StatutReservation> STATUTS_BLOQUANTS =
             EnumSet.of(StatutReservation.EN_ATTENTE, StatutReservation.CONFIRMEE);
 
     private final FlotteService flotteService;
+    private final DemandeAttenteRepository demandeAttenteRepository;
 
-    public CalendrierPrixService(FlotteService flotteService) {
+    public CalendrierPrixService(FlotteService flotteService, DemandeAttenteRepository demandeAttenteRepository) {
         this.flotteService = flotteService;
+        this.demandeAttenteRepository = demandeAttenteRepository;
     }
 
     public CalendrierPrixResponse calendrier(Long vehiculeId, LocalDate debutFenetre, LocalDate finFenetre,
@@ -65,6 +73,9 @@ public class CalendrierPrixService {
                 .filter(r -> r.getVehiculeId().equals(vehiculeId) && STATUTS_BLOQUANTS.contains(r.getStatut()))
                 .toList();
         long nbVehicules = flotte.stream().map(Reservation::getVehiculeId).distinct().count();
+        // Offres de liste d'attente en cours : la création de réservation les refuse aussi (409)
+        List<DemandeAttente> offresAttente = demandeAttenteRepository.findByVehiculeIdAndStatutAndOffreExpireAAfter(
+                vehiculeId, StatutDemandeAttente.OFFRE_ENVOYEE, LocalDateTime.now());
 
         // 1. Une offre par date de départ (la location doit se terminer dans la fenêtre)
         List<Offre> offres = new ArrayList<>();
@@ -73,8 +84,10 @@ public class CalendrierPrixService {
              debut = debut.plusDays(1)) {
             LocalDate fin = debut.plusDays(dureeJours - 1L);
             BigDecimal taux = tauxDemande(flotte, nbVehicules, debut, fin);
-            if (estReserve(reservationsVehicule, debut, fin)) {
-                offres.add(new Offre(debut, fin, false, MOTIF_DEJA_RESERVE, null, null, null, null,
+            String motif = estReserve(reservationsVehicule, debut, fin) ? MOTIF_DEJA_RESERVE
+                    : estBloqueParOffre(offresAttente, debut, fin) ? MOTIF_OFFRE_LISTE_ATTENTE : null;
+            if (motif != null) {
+                offres.add(new Offre(debut, fin, false, motif, null, null, null, null,
                         taux, niveauDemande(taux), false));
             } else {
                 TarifAllerSimpleResponse t = tarif(flotte, debut, fin, prixJournalier, agenceRetraitId, retour);
@@ -94,7 +107,7 @@ public class CalendrierPrixService {
         // 3. Suggestions : allonger la location depuis la meilleure date pour atteindre un palier de remise
         List<SuggestionDuree> suggestions = meilleure
                 .map(m -> suggestions(m, dureeJours, prixJournalier, agenceRetraitId, retour, flotte,
-                        reservationsVehicule))
+                        reservationsVehicule, offresAttente))
                 .orElse(List.of());
 
         int nbDisponibles = (int) offres.stream().filter(Offre::disponible).count();
@@ -113,14 +126,16 @@ public class CalendrierPrixService {
 
     private List<SuggestionDuree> suggestions(Offre base, int dureeJours, BigDecimal prixJournalier,
                                               Long retrait, Long retour, List<Reservation> flotte,
-                                              List<Reservation> reservationsVehicule) {
+                                              List<Reservation> reservationsVehicule,
+                                              List<DemandeAttente> offresEnCours) {
         List<SuggestionDuree> resultat = new ArrayList<>();
         for (int palier : PALIERS_REMISE) {
             if (palier <= dureeJours) {
                 continue;
             }
             LocalDate fin = base.dateDebut().plusDays(palier - 1L);
-            if (estReserve(reservationsVehicule, base.dateDebut(), fin)) {
+            if (estReserve(reservationsVehicule, base.dateDebut(), fin)
+                    || estBloqueParOffre(offresEnCours, base.dateDebut(), fin)) {
                 continue;   // le véhicule n'est pas libre assez longtemps
             }
             TarifAllerSimpleResponse t = tarif(flotte, base.dateDebut(), fin, prixJournalier, retrait, retour);
@@ -143,6 +158,12 @@ public class CalendrierPrixService {
     static boolean estReserve(List<Reservation> reservationsVehicule, LocalDate debut, LocalDate fin) {
         return reservationsVehicule.stream()
                 .anyMatch(r -> !r.getDateDebut().isAfter(fin) && !r.getDateFin().isBefore(debut));
+    }
+
+    /** Une offre de liste d'attente en cours chevauche-t-elle [debut, fin] ? */
+    static boolean estBloqueParOffre(List<DemandeAttente> offresEnCours, LocalDate debut, LocalDate fin) {
+        return offresEnCours.stream()
+                .anyMatch(d -> !d.getDateDebut().isAfter(fin) && !d.getDateFin().isBefore(debut));
     }
 
     /** Part de la flotte connue déjà réservée sur [debut, fin], en % des jours-véhicules. */

@@ -12,7 +12,7 @@ public record RetourRequest(
         LocalDate dateRetourEffective,
         @Schema(example = "15800", requiredMode = Schema.RequiredMode.REQUIRED,
                 description = "Doit être >= kilométrage de départ")
-        @NotNull(message = "kilometrage_retour obligatoire")
-        @Min(value = 0, message = "kilometrage_retour doit être >= 0") Integer kilometrageRetour
+        @NotNull(message = "kilometrageRetour obligatoire")
+        @Min(value = 0, message = "kilometrageRetour doit être >= 0") Integer kilometrageRetour
 ) {
 }

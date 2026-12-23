@@ -104,7 +104,7 @@ public class ContratController {
         return service.consulterParReservation(reservationId);
     }
 
-    @Operation(summary = "Enregistrer la signature et le départ du véhicule")
+    @Operation(summary = "Enregistrer le départ du véhicule (contrat signé électroniquement obligatoire)")
     @PatchMapping("/contrats/{id}/depart")
     public ContratResponse depart(@PathVariable Long id, @Valid @RequestBody DepartRequest req) {
         return service.enregistrerDepart(id, req);
@@ -122,13 +122,13 @@ public class ContratController {
         return service.modifierCaution(id, body.caution());
     }
 
-    @Operation(summary = "Résilier un contrat")
+    @Operation(summary = "Résilier un contrat (avant le départ du véhicule)")
     @PatchMapping("/contrats/{id}/resiliation")
     public ContratResponse resilier(@PathVariable Long id) {
         return service.resilier(id);
     }
 
-    @Operation(summary = "Supprimer un contrat (non EN_COURS)")
+    @Operation(summary = "Supprimer un contrat non signé (véhicule pas encore parti)")
     @DeleteMapping("/contrats/{id}")
     public ResponseEntity<Void> supprimer(@PathVariable Long id) {
         service.supprimer(id);
