@@ -1,13 +1,45 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpInterceptorFn } from '@angular/common/http';
 import { CanActivateFn, Router } from '@angular/router';
-import Keycloak, { KeycloakTokenParsed } from 'keycloak-js';
 import { from, switchMap } from 'rxjs';
 
-export function identity(token: KeycloakTokenParsed) {
+export interface ParsedToken {
+  sub?: string;
+  exp?: number;
+  preferred_username?: string;
+  email?: string;
+  realm_access?: { roles?: string[] };
+  resource_access?: Record<string, { roles?: string[] }>;
+}
+
+interface StoredSession {
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt: number;
+}
+
+const SESSION_KEY = 'driveaway-token-session';
+const TOKEN_URL = '/realms/driveaway/protocol/openid-connect/token';
+const LOGOUT_URL = '/realms/driveaway/protocol/openid-connect/logout';
+const CLIENT_ID = 'driveaway-frontend';
+
+function decodeJwt(token: string): ParsedToken | null {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const base64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const bytes = Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)) as ParsedToken;
+  } catch {
+    return null;
+  }
+}
+
+export function identity(token: ParsedToken) {
   const roles = [
     ...(token.realm_access?.roles ?? []),
-    ...Object.values(token.resource_access ?? {}).flatMap((c) => c.roles),
+    ...Object.values(token.resource_access ?? {}).flatMap((c) => c.roles ?? []),
   ].map((r) =>
     r
       .trim()
@@ -16,7 +48,7 @@ export function identity(token: KeycloakTokenParsed) {
   );
   const role = roles.includes('ADMIN') ? 'ADMIN' : roles.includes('CLIENT') ? 'CLIENT' : null;
   if (!role || !token.sub) return null;
-  const name = String(token['preferred_username'] || token['email'] || role);
+  const name = String(token.preferred_username || token.email || role);
   const parts = name.split(/[ ._@-]+/).filter(Boolean);
   const initials = (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).toUpperCase();
   return {
@@ -24,92 +56,219 @@ export function identity(token: KeycloakTokenParsed) {
     name,
     initials,
     role,
-    email: String(token['email'] || ''),
+    email: String(token.email || ''),
   };
 }
 
 @Injectable({ providedIn: 'root' })
 export class Auth {
-  private readonly client = new Keycloak({
-    url: location.origin,
-    realm: 'driveaway',
-    clientId: 'driveaway-frontend',
-  });
+  private readonly router = inject(Router);
   private readonly account = signal<ReturnType<typeof identity>>(null);
+  private session: StoredSession | null = null;
+  private pendingQuery?: Record<string, string>;
+
   readonly user = this.account.asReadonly();
   readonly admin = computed(() => this.user()?.role === 'ADMIN');
   readonly error = signal('');
+  readonly modalOpen = signal(false);
+  readonly busy = signal(false);
+  readonly loginError = signal('');
 
   async init() {
-    this.client.onAuthLogout = () => this.clear();
-    this.client.onTokenExpired = () => void this.token().catch(() => {});
-    let restore = false;
-    try {
-      restore = sessionStorage.getItem('driveaway-sso') === '1';
-    } catch {}
-    try {
-      const authenticated = await this.client.init({
-        flow: 'standard',
-        pkceMethod: 'S256',
-        checkLoginIframe: false,
-        scope: 'profile email',
-        ...(restore ? { onLoad: 'check-sso' as const } : {}),
-      });
-      if (authenticated) this.sync();
-      else this.clear();
-    } catch {
+    const saved = this.readSession();
+    if (!saved) {
       this.clear();
-      this.error.set('Connexion indisponible. Le catalogue reste accessible.');
-    }
-  }
-  private sync() {
-    const next = identity(this.client.tokenParsed ?? {});
-    if (!next) {
-      this.clear();
-      this.error.set('Votre compte ne possède aucun rôle DriveAway.');
       return;
     }
-    this.account.set(next);
+    this.session = saved;
+    if (Date.now() < saved.expiresAt - 15_000) {
+      this.applyToken(saved.accessToken);
+      return;
+    }
+    if (saved.refreshToken) {
+      try {
+        await this.refreshSession(saved.refreshToken);
+        return;
+      } catch {
+        this.clear();
+        return;
+      }
+    }
+    this.clear();
+  }
+
+  login(query?: Record<string, string>) {
+    this.pendingQuery = query;
+    this.loginError.set('');
+    this.modalOpen.set(true);
+  }
+
+  closeLogin() {
+    if (this.busy()) return;
+    this.loginError.set('');
+    this.pendingQuery = undefined;
+    this.modalOpen.set(false);
+  }
+
+  async signIn(username: string, password: string) {
+    const cleanUser = username.trim();
+    if (!cleanUser || !password) {
+      this.loginError.set('Veuillez saisir votre identifiant et votre mot de passe.');
+      return;
+    }
+    this.busy.set(true);
+    this.loginError.set('');
+    this.error.set('');
     try {
-      sessionStorage.setItem('driveaway-sso', '1');
+      const body = new URLSearchParams({
+        grant_type: 'password',
+        client_id: CLIENT_ID,
+        username: cleanUser,
+        password,
+        scope: 'openid profile email',
+      });
+      const res = await fetch(TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+      });
+      if (!res.ok) {
+        this.loginError.set(
+          res.status === 401 || res.status === 400
+            ? 'Identifiant ou mot de passe incorrect.'
+            : 'Service d’authentification indisponible. Réessayez.',
+        );
+        return;
+      }
+      const data = (await res.json()) as {
+        access_token?: string;
+        refresh_token?: string;
+        expires_in?: number;
+      };
+      if (!data.access_token || !this.applyToken(data.access_token)) {
+        this.loginError.set('Votre compte ne possède aucun rôle DriveAway.');
+        return;
+      }
+      this.storeSession({
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
+        expiresAt: Date.now() + (data.expires_in ?? 300) * 1000,
+      });
+      const query = this.pendingQuery;
+      this.pendingQuery = undefined;
+      this.modalOpen.set(false);
+      if (query) {
+        void this.router.navigate([], { queryParams: query, queryParamsHandling: 'merge' });
+      }
+    } catch {
+      this.loginError.set('Impossible de contacter le serveur de sécurité.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async logout() {
+    const refresh = this.session?.refreshToken;
+    this.clear();
+    if (refresh) {
+      try {
+        await fetch(LOGOUT_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: CLIENT_ID,
+            refresh_token: refresh,
+          }).toString(),
+        });
+      } catch {
+        // Ignore network errors during logout cleanup.
+      }
+    }
+    void this.router.navigateByUrl('/');
+  }
+
+  async token(): Promise<string> {
+    if (!this.session || !this.user()) {
+      this.clear();
+      throw new Error('Session expirée');
+    }
+    if (Date.now() >= this.session.expiresAt - 30_000) {
+      if (!this.session.refreshToken) {
+        this.clear();
+        this.error.set('Session expirée. Reconnectez-vous.');
+        throw new Error('Session expirée');
+      }
+      try {
+        await this.refreshSession(this.session.refreshToken);
+      } catch (e) {
+        this.clear();
+        this.error.set('Session expirée. Reconnectez-vous.');
+        throw e;
+      }
+    }
+    return this.session.accessToken;
+  }
+
+  private async refreshSession(refreshToken: string) {
+    const body = new URLSearchParams({
+      grant_type: 'refresh_token',
+      client_id: CLIENT_ID,
+      refresh_token: refreshToken,
+    });
+    const res = await fetch(TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+    if (!res.ok) throw new Error('Refresh failed');
+    const data = (await res.json()) as {
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+    };
+    if (!data.access_token || !this.applyToken(data.access_token)) {
+      throw new Error('Invalid refreshed token');
+    }
+    this.storeSession({
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token ?? refreshToken,
+      expiresAt: Date.now() + (data.expires_in ?? 300) * 1000,
+    });
+  }
+
+  private applyToken(accessToken: string): boolean {
+    const parsed = decodeJwt(accessToken);
+    const next = parsed ? identity(parsed) : null;
+    if (!next) {
+      this.clear();
+      return false;
+    }
+    this.account.set(next);
+    return true;
+  }
+
+  private storeSession(next: StoredSession) {
+    this.session = next;
+    try {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
     } catch {}
   }
+
+  private readSession(): StoredSession | null {
+    try {
+      const raw = sessionStorage.getItem(SESSION_KEY);
+      return raw ? (JSON.parse(raw) as StoredSession) : null;
+    } catch {
+      return null;
+    }
+  }
+
   private clear() {
+    this.session = null;
     this.account.set(null);
     try {
-      sessionStorage.removeItem('driveaway-sso');
+      sessionStorage.removeItem(SESSION_KEY);
     } catch {}
-  }
-  async login(query?: Record<string, string>) {
-    try {
-      await this.client.login({
-        redirectUri:
-          location.origin +
-          location.pathname +
-          (query ? '?' + new URLSearchParams(query).toString() : location.search),
-      });
-    } catch {
-      this.error.set('Échec de la connexion. Réessayez.');
-    }
-  }
-  async logout() {
-    this.clear();
-    try {
-      await this.client.logout({ redirectUri: location.origin + '/' });
-    } catch {
-      location.replace('/');
-    }
-  }
-  async token() {
-    try {
-      if (await this.client.updateToken(30)) this.sync();
-      if (!this.user() || !this.client.token) throw new Error('Session expirée');
-      return this.client.token;
-    } catch (e) {
-      this.clear();
-      this.error.set('Session expirée. Reconnectez-vous.');
-      throw e;
-    }
   }
 }
 

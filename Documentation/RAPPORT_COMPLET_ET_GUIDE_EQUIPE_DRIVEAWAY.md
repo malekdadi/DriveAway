@@ -11,6 +11,8 @@ DriveAway is a distributed car rental web platform built according to the ESPRIT
 
 ### 1.1 Final Architecture Schema (Sync OpenFeign + Async RabbitMQ + DBs)
 
+![DriveAway Final Architecture](DriveAway_Architecture_Finale.jpg)
+
 ```mermaid
 flowchart TB
   subgraph Client["User / Admin Browser"]
@@ -333,7 +335,7 @@ The core project is **100% functional end-to-end**. However, **two teammates** a
 > Per the professor's rule: **Keycloak is ONLY for security tokens (JWT) and roles (`CLIENT` / `ADMIN`) — NOT for signup or password-reset!**  
 > - In `Documentation/keycloak/driveaway-realm.json`: **`"registrationAllowed": false`** and **`"resetPasswordAllowed": false`** are explicitly disabled.  
 > - **Wissal's Java code (`Backend/utilisateur-service/`) is 100% untouched** from `origin/user` (`User.java`, `UserController.java`, `UserService.java`, `ProfilService.java` have **0 modified lines** — only `Dockerfile`, `.dockerignore`, and 2 properties lines for Docker/Tailscale regex were added). It holds all business user records, profiles, driver licenses, KYC verification, captcha, and chatbot.  
-> - **In Postman / API tests**, always use the **Token-Only (`Direct Access Grant`)** flow below — **no Keycloak login webpage needed!**
+> - **In Angular & Postman**, DriveAway uses the **Token-Only (`Direct Access Grant`)** flow — **NO redirect to Keycloak's built-in login UI, NO built-in signup, NO password reset!** Clicking **Connexion** on `http://localhost:4200` opens our own DriveAway modal, exchanges credentials behind the scenes for a Keycloak JWT (`CLIENT` or `ADMIN` role), refreshes silently, and never leaves the DriveAway website.
 
 ### Test 1 — Atelier Eureka Server (`:8761`)
 - **Action:** Open **`http://localhost:8761`** in Chrome (or run `Invoke-RestMethod "http://localhost:8761/eureka/apps"`).

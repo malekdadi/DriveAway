@@ -76,6 +76,58 @@
   }
 </header>
 <main id="main" tabindex="-1"><router-outlet /></main>
+<dialog
+  #loginDialog
+  aria-labelledby="driveaway-login-title"
+  (cancel)="$event.preventDefault(); auth.closeLogin()"
+>
+  <div class="stack">
+    <div class="line">
+      <div class="document-brand">
+        <img src="media/driveaway.png" alt="DriveAway" style="height: 30px; width: auto" />
+      </div>
+      <button class="mini" type="button" aria-label="Fermer" (click)="auth.closeLogin()">×</button>
+    </div>
+    <p class="eyebrow"><span></span> ESPACE SÉCURISÉ DRIVEAWAY</p>
+    <h2 id="driveaway-login-title">Connexion à votre compte</h2>
+    <p>Authentification par jeton sécurisé OAuth2 / JWT (rôles Client &amp; Administrateur).</p>
+    @if (auth.loginError()) {
+      <p role="alert" class="feedback">{{ auth.loginError() }}</p>
+    }
+    <form class="stack" ngNativeValidate (ngSubmit)="submitLogin()">
+      <label
+        >Identifiant ou e-mail
+        <input
+          type="text"
+          name="username"
+          required
+          autocomplete="username"
+          placeholder="client ou admin"
+          [(ngModel)]="loginUsername"
+        />
+      </label>
+      <label
+        >Mot de passe
+        <input
+          type="password"
+          name="password"
+          required
+          autocomplete="current-password"
+          placeholder="••••••••"
+          [(ngModel)]="loginPassword"
+        />
+      </label>
+      <div class="actions">
+        <button class="button" type="submit" [disabled]="auth.busy()">
+          {{ auth.busy() ? 'Connexion…' : 'Se connecter' }}
+        </button>
+        <button class="outline" type="button" [disabled]="auth.busy()" (click)="auth.closeLogin()">
+          Annuler
+        </button>
+      </div>
+    </form>
+  </div>
+</dialog>
 <footer>
   <div class="shell footer-inner">
     <div class="footer-brand">
