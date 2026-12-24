@@ -9,30 +9,101 @@
 
 DriveAway is a distributed car rental web platform built according to the ESPRIT AWD microservices architecture. Instead of one big monolithic project, the system is split into **independent microservices** that work together as one unified website (`http://localhost:4200`).
 
-### 1.1 Big Picture Architecture (How Everything Connects)
+### 1.1 Final Architecture Schema (Sync OpenFeign + Async RabbitMQ + DBs)
 
-```text
-  Browser / Postman (User or Admin)
-        │
-        ▼
-  [ Angular 21 Web App (:4200) ]  <─── Login / Roles ──▶ [ Keycloak (:8089) ]
-        │                                                    (CLIENT / ADMIN)
-        │  All API calls go to /api/**
-        ▼
-  [ Spring Cloud API Gateway (:8080) ] ◀── asks "where is X?" ── [ Eureka Server (:8761) ]
-        │      (Validates JWT + Role RBAC + Load Balancing)
-        │
-        ├──▶ utilisateur-service (:8081)   [H2]      Wissal
-        ├──▶ reservation-service (:8082)   [MySQL]   Nouha     ──(OpenFeign)──▶ Vehicule / User / Agence
-        ├──▶ facturation-service (:8083)   [MySQL]   Malek     ──(OpenFeign)──▶ Vehicule
-        ├──▶ agence-service      (:8085)   [H2]      Mahmoud   ──(OpenFeign)──▶ Vehicule
-        ├──▶ maintenance-service (:8086)   [H2]      Farah     ──(OpenFeign)──▶ Vehicule / Reservation
-        ├──▶ vehicule-service    (:8087)   [H2]      Achref
-        └──▶ notification-service(:8088)   [MongoDB] Shared (Python Flask)
-                    ▲
-                    │ (Async Events)
-           [ RabbitMQ (:5672 / UI :15672) ]
+```mermaid
+flowchart TB
+  subgraph Client["User / Admin Browser"]
+    ANG["Angular 21 Web App (:4200)\nFront-Office + Notification Bell + /backoffice (7 Admin Tabs)"]
+  end
+
+  subgraph Edge["Entry, Identity & Discovery"]
+    KC["Keycloak 26.8.2 (:8089)\nOAuth2 / OIDC PKCE + JWT (CLIENT / ADMIN)"]
+    GW["Spring Cloud API Gateway (:8080)\nJWT RBAC + Random/Round-Robin LoadBalancer\nCircuitBreaker + Unified Swagger (/swagger-ui.html)"]
+    EUR["Netflix Eureka Server (:8761)\nService Discovery (8/8 UP)"]
+  end
+
+  subgraph Services["Domain Microservices"]
+    USR["utilisateur-service (:8081)\nWissal — Java 17 / Spring Boot"]
+    RES["reservation-service (:8082)\nNouha — Java 17 / Spring Boot"]
+    FAC["facturation-service (:8083)\nMalek — Java 17 / Spring Boot"]
+    AGN["agence-service (:8085)\nMahmoud — Java 17 / Spring Boot"]
+    MNT["maintenance-service (:8086)\nFarah — Java 17 / Spring Boot"]
+    VEH["vehicule-service (:8087)\nAchref — Java 17 / Spring Boot"]
+    NOT["notification-service (:8088)\nCommon — Python 3.12 / Flask"]
+  end
+
+  subgraph Broker["Async Event Broker"]
+    RMQ["RabbitMQ (:5672 / UI :15672)\nnotification.user | driveaway.notifications\nvehicule.immobilise | location.terminee\ndriveaway.reservation (topic) | paiementQueue | agence.queue"]
+  end
+
+  subgraph Databases["Database-per-Service (Polyglot)"]
+    H2U[("H2: userdb")]
+    MYR[("MySQL: reservation_db")]
+    MYF[("MySQL: driveaway")]
+    H2A[("H2: agencedb")]
+    H2M[("H2: maintenancedb")]
+    H2V[("H2: vehiculedb")]
+    MGO[("MongoDB:\ndriveaway_notifications")]
+  end
+
+  ANG -->|OIDC Login / JWT| KC
+  ANG -->|HTTP /api/**| GW
+  GW -.->|JWK Certs| KC
+  GW -.->|Discover lb://| EUR
+
+  GW --> USR
+  GW --> RES
+  GW --> FAC
+  GW --> AGN
+  GW --> MNT
+  GW --> VEH
+  GW --> NOT
+
+  %% Sync OpenFeign Inter-Service Links (Solid Arrows)
+  RES == "OpenFeign: verify client" ==> USR
+  RES == "OpenFeign: verify/update car" ==> VEH
+  RES == "OpenFeign: verify agency" ==> AGN
+  FAC == "OpenFeign: fetch live models" ==> VEH
+  AGN == "OpenFeign: available fleet" ==> VEH
+  MNT == "OpenFeign: verify car" ==> VEH
+  MNT == "OpenFeign: check conflict" ==> RES
+
+  %% Async RabbitMQ Links (Dashed Arrows)
+  USR -.->|notification.user| RMQ
+  RES -.->|driveaway.reservation / location.terminee| RMQ
+  FAC -.->|paiementQueue + notification.user| RMQ
+  MNT -.->|vehicule.immobilise + notification.user| RMQ
+  AGN -.->|agence.queue| RMQ
+  RMQ -.->|vehicule.immobilise + location.terminee| VEH
+  RMQ -.->|location.terminee (auto vidange)| MNT
+  RMQ -.->|notification.user + driveaway.notifications| NOT
+
+  %% Dedicated Databases
+  USR --- H2U
+  RES --- MYR
+  FAC --- MYF
+  AGN --- H2A
+  MNT --- H2M
+  VEH --- H2V
+  NOT --- MGO
 ```
+
+### 1.1b Cross-Service Dependencies & Frontend Display Matrix (Verified Live)
+
+This table answers: **"If Service A needs data from Service B, does it work in Backend AND display properly in Angular?"**
+
+| Screen / Feature in Angular (`:4200`) | Primary Service | Needs Data From Other Service(s) | Link Type | Frontend Display Status | Quick 30-Second Test |
+| :--- | :--- | :--- | :--- | :---: | :--- |
+| **`/vehicules`** (Public Catalog) | `vehicule-service` | None (owns catalog + categories + photos) | Direct REST | ✅ **4/4** available cars & images (`uploads/` or `https://`) | Open `/vehicules` as Guest → see 4 available cars with photos |
+| **`/agences`** (Network Map + Fleet) | `agence-service` | **`vehicule-service`** (available fleet per agency + GPS tracking) | **Sync OpenFeign** | ✅ **4** available cars + **7** tracked cars (`modeDegrade: false`) | Open `/agences` → click **Flotte disponible** on an agency |
+| **`/utilisateurs`** (Profile + KYC + Chatbot) | `utilisateur-service` | **`notification-service`** (via RabbitMQ on user create / block / KYC) | **Async RabbitMQ** | ✅ Account, KYC, Captcha, Chatbot + Bell alerts (`sourceService: utilisateur-service`) | Log in as `client` → save profile → check Notification Bell |
+| **`/reservations`** (Book a Car) | `reservation-service` | **`utilisateur-service`** (client ID), **`vehicule-service`** (available IDs), **`facturation-service`** (daily rates), **`agence-service`** (active agencies) | **Angular `forkJoin` + Sync OpenFeign** | ✅ **4/4** available cars (incl. `Mercedes E-Class` **490 DT**) matched with live rates & agencies | Log in as `client` → open `/reservations` → dropdown lists all 4 available cars with prices |
+| **`/reservations`** (Confirm / Contract / Return) | `reservation-service` | **`vehicule-service`** (`LOUE`/`DISPONIBLE` + km), **`maintenance-service`** (auto oil check), **`notification-service`** (MongoDB alert) | **Sync OpenFeign + Async RabbitMQ** | ✅ Admin confirms in `/backoffice?tab=reservations` → alert appears in Bell | Admin confirms a non-SUV reservation → check Bell drawer |
+| **`/facturation`** (Invoices + PDF + Cash) | `facturation-service` | **`vehicule-service`** (live catalog via OpenFeign), **`notification-service`** (payment alert in MongoDB) | **Sync OpenFeign + Async RabbitMQ** | ✅ **7/7** vehicles priced (incl. `Mercedes-Benz Classe E` **490 DT**), PDF download, cash idempotency, Bell alert | Log in as `client` → create invoice → download PDF → pay cash → check Bell |
+| **`/backoffice?tab=maintenance`** | `maintenance-service` | **`vehicule-service`** (exists check + auto status flip), **`reservation-service`** (conflict check), **`notification-service`** (release alert) | **Sync OpenFeign + Async RabbitMQ** | ✅ Immobilising flips car to `EN_MAINTENANCE`; releasing flips it back to `DISPONIBLE` + Bell alert | Admin immobilises vehicle #2 → verify `/backoffice?tab=vehicules` shows `EN_MAINTENANCE` |
+| **Header Bell Icon (`app-notifications`)** | `notification-service` | Receives events from **User, Reservation, Facturation, Maintenance** | **Async RabbitMQ → MongoDB** | ✅ Shows unread badge, filters by user email (or all for Admin), marks `LUE` | Log in as `client` or `admin` → click Bell icon top-right |
+| **`/backoffice?tab=gateway`** | `api-gateway` | **`eureka-server`** (live service registry & request logs) | **Reactive Gateway** | ✅ Displays `8/8` services UP and live intercepted request log | Log in as `admin` → open `/backoffice` (first tab) |
 
 ### 1.2 Timeline: From Zero to the Final `main`
 

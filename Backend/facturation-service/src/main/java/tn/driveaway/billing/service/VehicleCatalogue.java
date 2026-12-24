@@ -59,9 +59,19 @@ public class VehicleCatalogue {
         String name = remote.marque().strip() + " " + model;
         String id = "vehicule-" + remote.idVehicule();
         return VEHICLES.stream()
-            .filter(local -> local.modele().equalsIgnoreCase(name) || local.modele().equalsIgnoreCase(model))
+            .filter(local -> matches(local, name, model))
             .findFirst()
             .map(local -> new Vehicle(id, local.modele(), local.prix(), local.image(), remote.immatriculation()))
             .orElseGet(() -> new Vehicle(id, name, null, null, remote.immatriculation()));
+    }
+
+    private static boolean matches(Vehicle local, String name, String model) {
+        if (local.modele().equalsIgnoreCase(name) || local.modele().equalsIgnoreCase(model)) {
+            return true;
+        }
+        String normName = name.toLowerCase(java.util.Locale.ROOT);
+        String normModel = model.toLowerCase(java.util.Locale.ROOT);
+        return "classe-e".equals(local.id())
+            && (normName.contains("e-class") || normModel.equals("e-class") || normName.contains("classe e"));
     }
 }

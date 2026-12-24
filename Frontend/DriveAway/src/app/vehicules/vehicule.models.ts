@@ -18,5 +18,9 @@ export interface Car {
   categorie: Category;
 }
 export function photo(car: Car) {
-  return car.images?.find((url) => url.startsWith('/uploads/')) || '';
+  return (
+    car.images?.find((url) => url.startsWith('/uploads/')) ||
+    car.images?.find((url) => url.startsWith('https://')) ||
+    ''
+  );
 }
