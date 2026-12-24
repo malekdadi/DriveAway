@@ -108,6 +108,47 @@ class ApiGatewayApplicationTests {
 
         webTestClient
                 .mutateWith(SecurityMockServerConfigurers.mockJwt()
+                        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT")))
+                .put().uri("/api/factures/1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus().isForbidden();
+
+        webTestClient
+                .mutateWith(SecurityMockServerConfigurers.mockJwt()
+                        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT")))
+                .patch().uri("/api/reservations/1/confirmation")
+                .exchange()
+                .expectStatus().isForbidden();
+
+        webTestClient
+                .mutateWith(SecurityMockServerConfigurers.mockJwt()
+                        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT")))
+                .post().uri("/api/reservations/contrats")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus().isForbidden();
+
+        webTestClient
+                .mutateWith(SecurityMockServerConfigurers.mockJwt()
+                        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT")))
+                .patch().uri("/api/reservations/contrats/1/depart")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus().isForbidden();
+
+        webTestClient
+                .mutateWith(SecurityMockServerConfigurers.mockJwt()
+                        .authorities(new SimpleGrantedAuthority("ROLE_CLIENT")))
+                .get().uri("/api/cautions")
+                .exchange()
+                .expectStatus().isForbidden();
+
+        webTestClient
+                .mutateWith(SecurityMockServerConfigurers.mockJwt()
                         .authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
                 .get().uri("/api/gateway/status")
                 .exchange()

@@ -69,7 +69,7 @@
     </form>
   </section>
   <section class="shell section fleet">
-    <div class="heading"><div><p class="eyebrow"><span></span> LA FLOTTE DRIVEAWAY</p><h2>Quel sera votre prochain trajet ?</h2><p>Modèles et tarifs de démonstration.</p></div><a class="outline" routerLink="/vehicules">Toute la flotte ↗</a></div>
+    <div class="heading"><div><p class="eyebrow"><span></span> LA FLOTTE DRIVEAWAY</p><h2>Quel sera votre prochain trajet ?</h2><p>Comparez les catégories et réservez au tarif journalier.</p></div><a class="outline" routerLink="/vehicules">Toute la flotte ↗</a></div>
     <ng-container [ngTemplateOutlet]="catalogue" />
   </section>
   <section class="rental-guide" aria-labelledby="rental-title">
@@ -159,7 +159,7 @@
     @switch (page) {
       @case ('vehicules') {
         @defer (on immediate) {<app-vehicules-module/>} @loading {<div class="skeleton">Chargement…</div>} @error {<p class="feedback">Écran indisponible. Rechargez la page.</p>}
-        <p class="demo-label">Catalogue et tarifs de démonstration</p>
+        <p class="eyebrow"><span></span> SÉLECTION DRIVEAWAY</p>
         <ng-container [ngTemplateOutlet]="catalogue" />
       }
       @case ('agences') {

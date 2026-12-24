@@ -1,5 +1,6 @@
 package com.driveaway.vehicule;
 
+import com.driveaway.vehicule.consumer.VehiculeConsumer;
 import com.driveaway.vehicule.dto.VehiculeRequest;
 import com.driveaway.vehicule.dto.VehiculeResponse;
 import com.driveaway.vehicule.health.VehiculeFleetHealthIndicator;
@@ -40,6 +41,9 @@ class VehiculeServiceApplicationTests {
 
     @Autowired
     private CategorieRepository categorieRepository;
+
+    @Autowired
+    private VehiculeConsumer vehiculeConsumer;
 
     @Test
     void contextLoads() {
@@ -103,5 +107,19 @@ class VehiculeServiceApplicationTests {
                         .with(SecurityMockMvcRequestPostProcessors.jwt()
                                 .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void rabbitConsumersSyncVehicleStatusAndKilometrage() {
+        vehiculeConsumer.recevoirNotificationImmobilisation("IMMOBILISATION MANUELLE | Véhicule=1 | Motif=Freins");
+        assertEquals("EN_MAINTENANCE", vehiculeService.findById(1L).statut());
+
+        vehiculeConsumer.recevoirNotificationImmobilisation("REMISE EN SERVICE | Véhicule=1 | Immobilisation=1");
+        assertEquals("DISPONIBLE", vehiculeService.findById(1L).statut());
+
+        vehiculeConsumer.recevoirNotificationLocationTerminee("1:19850");
+        VehiculeResponse updated = vehiculeService.findById(1L);
+        assertEquals(19850, updated.kilometrage());
+        assertEquals("DISPONIBLE", updated.statut());
     }
 }

@@ -72,18 +72,25 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.GET,
                                 "/api/vehicules/**",
                                 "/api/categories/**",
-                                "/api/agences/**",
-                                "/facturation-service/test-facturation.html",
-                                "/facturation-service/facturation/**"
+                                "/api/agences/**"
                         ).permitAll()
 
                         // Global Backoffice & Gateway Admin Dashboard (ADMIN only)
                         .pathMatchers("/backoffice/**", "/backoffice", "/agence-backoffice/**", "/agence-backoffice", "/api/gateway/**").hasRole("ADMIN")
 
-                        // Fleet, Categories, Agencies & Maintenance admin write/control operations
-                        .pathMatchers(HttpMethod.POST, "/api/vehicules/**", "/api/categories/**", "/api/agences/**").hasRole("ADMIN")
-                        .pathMatchers(HttpMethod.PUT, "/api/vehicules/**", "/api/categories/**", "/api/agences/**").hasRole("ADMIN")
-                        .pathMatchers(HttpMethod.PATCH, "/api/vehicules/**", "/api/categories/**", "/api/agences/**").hasRole("ADMIN")
+                        // Fleet, Categories, Agencies, Contracts & Maintenance admin write/control operations
+                        .pathMatchers(HttpMethod.POST, "/api/vehicules/**", "/api/categories/**", "/api/agences/**", "/api/reservations/contrats").hasRole("ADMIN")
+                        .pathMatchers(HttpMethod.PUT, "/api/vehicules/**", "/api/categories/**", "/api/agences/**", "/api/factures/**").hasRole("ADMIN")
+                        .pathMatchers(HttpMethod.PATCH,
+                                "/api/vehicules/**",
+                                "/api/categories/**",
+                                "/api/agences/**",
+                                "/api/reservations/*/confirmation",
+                                "/api/reservations/contrats/*/depart",
+                                "/api/reservations/contrats/*/retour",
+                                "/api/reservations/contrats/*/caution",
+                                "/api/reservations/contrats/*/resiliation"
+                        ).hasRole("ADMIN")
                         .pathMatchers(HttpMethod.DELETE,
                                 "/api/vehicules/**",
                                 "/api/categories/**",
@@ -98,6 +105,7 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.PUT, "/api/users/*/bloquer", "/api/users/*/activer").hasRole("ADMIN")
                         .pathMatchers(HttpMethod.GET,
                                 "/api/factures/stats",
+                                "/api/cautions",
                                 "/api/reservations/contrats/en-retard",
                                 "/api/reservations/contrats/chiffre-affaires"
                         ).hasRole("ADMIN")

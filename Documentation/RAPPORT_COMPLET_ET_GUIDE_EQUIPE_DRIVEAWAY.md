@@ -1,0 +1,265 @@
+# DriveAway — Full Project Report (`main`) & Step-by-Step Team Guide
+
+> **Audience:** Every teammate (Wissal, Nouha, Malek, Mahmoud, Farah, Achref).  
+> **Written simply and step-by-step** so anyone can understand what exists on `main`, download it safely on Windows, run & test their own service **without needing Docker**, and optionally add extra features (*métiers avancés*).
+
+---
+
+## PART 1 — What We Have Built on `main` So Far (From Zero Until Now)
+
+DriveAway is a distributed car rental web platform built according to the ESPRIT AWD microservices architecture. Instead of one big monolithic project, the system is split into **independent microservices** that work together as one unified website (`http://localhost:4200`).
+
+### 1.1 Big Picture Architecture (How Everything Connects)
+
+```text
+  Browser / Postman (User or Admin)
+        │
+        ▼
+  [ Angular 21 Web App (:4200) ]  <─── Login / Roles ──▶ [ Keycloak (:8089) ]
+        │                                                    (CLIENT / ADMIN)
+        │  All API calls go to /api/**
+        ▼
+  [ Spring Cloud API Gateway (:8080) ] ◀── asks "where is X?" ── [ Eureka Server (:8761) ]
+        │      (Validates JWT + Role RBAC + Load Balancing)
+        │
+        ├──▶ utilisateur-service (:8081)   [H2]      Wissal
+        ├──▶ reservation-service (:8082)   [MySQL]   Nouha     ──(OpenFeign)──▶ Vehicule / User / Agence
+        ├──▶ facturation-service (:8083)   [MySQL]   Malek     ──(OpenFeign)──▶ Vehicule
+        ├──▶ agence-service      (:8085)   [H2]      Mahmoud   ──(OpenFeign)──▶ Vehicule
+        ├──▶ maintenance-service (:8086)   [H2]      Farah     ──(OpenFeign)──▶ Vehicule / Reservation
+        ├──▶ vehicule-service    (:8087)   [H2]      Achref
+        └──▶ notification-service(:8088)   [MongoDB] Shared (Python Flask)
+                    ▲
+                    │ (Async Events)
+           [ RabbitMQ (:5672 / UI :15672) ]
+```
+
+### 1.2 Timeline: From Zero to the Final `main`
+
+1. **Step 1 — Infrastructure Core (`eureka-server`, `api-gateway`, `vehicule-service`):**
+   - Built Eureka Server (`:8761`) so every service registers automatically by name instead of hardcoded URLs.
+   - Built reactive Spring Cloud API Gateway (`:8080`) with dynamic routing (`lb://SERVICE-NAME`), Load Balancing (`Random` on vehicles, `Round-Robin` on everything else), CircuitBreaker fallback, live traffic dashboard, and Unified Swagger UI (`/swagger-ui.html`).
+2. **Step 2 — Team Microservices Merged & Unified on Java 17:**
+   - Integrated everyone's backend modules into `Backend/`: `utilisateur-service` (`:8081`), `reservation-service` (`:8082`), `facturation-service` (`:8083`), `agence-service` (`:8085`), `maintenance-service` (`:8086`), `vehicule-service` (`:8087`).
+3. **Step 3 — Shared Advanced Microservice (`notification-service` in Python + MongoDB):**
+   - Built in **Python 3.12 / Flask + MongoDB + Pika (RabbitMQ) + Eureka registration** (`:8088`).
+   - Listens to `notification.user`, `driveaway.notifications`, and all `driveaway.reservation` exchange events, saves them into MongoDB, and exposes REST APIs (`/api/notifications`) used by the Angular header Notification Bell.
+4. **Step 4 — Security Layer with Keycloak (`OAuth2 / OIDC / JWT`):**
+   - Configured realm `driveaway` (`admin` / `admin123` with role `ADMIN`, `client` / `client123` with role `CLIENT`).
+   - **Important:** Keycloak ONLY handles login & role security (JWT tokens + RBAC). User profile/account/KYC/captcha management still lives cleanly in Wissal's Spring Boot `utilisateur-service`!
+5. **Step 5 — Real Inter-Microservice Links (Sync + Async):**
+   - **Synchronous (OpenFeign + JWT propagation + Resilience4j fallback):**
+     - `reservation-service` checks User, Vehicle, and Agence existence and updates vehicle status/mileage on departure/return.
+     - `maintenance-service` checks Vehicle existence and active Reservation conflicts before creating interventions/immobilisations.
+     - `facturation-service` fetches live Vehicle models/prices from `vehicule-service` (with local fallback).
+     - `agence-service` fetches available vehicles per agency from `vehicule-service`.
+   - **Asynchronous (RabbitMQ):**
+     - When `maintenance-service` immobilizes or releases a vehicle (`vehicule.immobilise`), `vehicule-service` automatically switches that vehicle between `EN_MAINTENANCE` and `DISPONIBLE`.
+     - When `reservation-service` finishes a rental return (`location.terminee` `"vehiculeId:km"`), both `vehicule-service` (updates mileage + `DISPONIBLE`) and `maintenance-service` (`VidangeService` auto-checks oil change threshold) react automatically.
+     - Events from `utilisateur-service`, `maintenance-service`, `facturation-service`, and `reservation-service` (`driveaway.reservation` exchange) flow into `notification-service` → **MongoDB** → **Notification Bell** in Angular.
+6. **Step 6 — Universal Angular 21 Frontend + Dockerization:**
+   - Replaced all scattered test HTMLs with one clean Angular app (`Frontend/DriveAway`) featuring:
+     - Public Guest landing page & fleet catalog (`/`).
+     - Client tabs (`/utilisateurs`, `/vehicules`, `/reservations`, `/facturation`, `/agences`, `/maintenance`).
+     - Notification Bell drawer (`app-notifications`).
+     - Protected **Admin Backoffice (`/backoffice`)** with 7 tabs (`Gateway & Eureka Live` + all 6 domain admin panels).
+   - Packaged all **14 containers** in `docker-compose.yml` (MySQL, MongoDB, RabbitMQ, Keycloak, Eureka, Gateway, 7 microservices, Angular Nginx).
+
+### 1.3 What Each Person Owns on `main` (Defense Cheat Sheet)
+
+| Teammate | Service & Port | Database | Backend Features Already Built | Angular Frontend Screen |
+| :--- | :--- | :--- | :--- | :--- |
+| **Wissal Hamraoui** | `utilisateur-service` (`:8081`) | H2 (`userdb`) | User CRUD, Keycloak ID link, Profil/Driver license, **KYC verification**, **Rental Eligibility Score**, **License Expiration Auto-Check + RabbitMQ**, **Captcha**, **Chatbot FAQ** | `/utilisateurs` + `/backoffice?tab=utilisateurs` |
+| **Nouha Bel Hadj Maouia** | `reservation-service` (`:8082`) | MySQL (`reservation_db`) | Reservation anti-conflict CRUD, **Contracts + PDFBox + QR Code + OTP E-Signature**, **Surclassement auto**, **Waiting List**, **Options & Stock**, **Price Calendar**, **Fleet Rebalancing Transfers**, **Business Stats**, **9 RabbitMQ domain events** | `/reservations` + `/backoffice?tab=reservations` |
+| **Malek Abdnbei Dadi** | `facturation-service` (`:8083`) | MySQL (`driveaway`) | Invoices CRUD, **Dynamic Prices via OpenFeign + Fallback**, **Security Deposits (Cautions)**, **PDFBox Invoices**, **Idempotent Cash Payments**, **Konnect Sandbox Checkout**, **Email Queue**, **Stats**, **RabbitMQ payment alerts** | `/facturation` + `/backoffice?tab=facturation` |
+| **Mahmoud Arfaoui** | `agence-service` (`:8085`) | H2 (`agencedb`) | Agencies & Pickup Points CRUD, Opening Hours / One-Way Check, **Haversine Proximity Search**, **Fleet Map Tracking**, **Agency Available Vehicles via OpenFeign**, **RabbitMQ events** | `/agences` + `/backoffice?tab=agences` |
+| **Farah Jemmali** | `maintenance-service` (`:8086`) | H2 (`maintenancedb`) | Interventions & Immobilisations CRUD, **Auto-Immobilisation on PLANIFIEE/EN_COURS**, **Auto Vidange Detection from RabbitMQ `location.terminee`**, **TCO per Vehicle**, **KPI Dashboard**, **Nearby Partner Garages**, **OpenFeign Vehicule + Reservation checks** | `/maintenance` + `/backoffice?tab=maintenance` |
+| **Achref Reguiai** | `vehicule-service` (`:8087`) + Infra | H2 (`vehiculedb`) | Vehicles & Categories CRUD, Multipart Image Upload, Stats, Custom Fleet Health Indicator, RabbitMQ consumers + **Eureka, Gateway (RBAC + LoadBalancer + CircuitBreaker), Keycloak, Docker Compose** | `/vehicules` + Notification Bell + `/backoffice?tab=gateway` & `vehicules` |
+| **Common (Team)** | `notification-service` (`:8088`) | MongoDB (`driveaway_notifications`) | Python Flask REST CRUD, OpenAPI/Swagger, MongoDB persistence + RabbitMQ consumer listening to `notification.user` & `driveaway.notifications` (`driveaway.reservation` exchange) | Header Notification Bell Drawer (`app-notifications`) |
+
+---
+
+## PART 2 — Step-by-Step: How to Download `main` on Your PC
+
+> **IMPORTANT:** Do **NOT** use normal `git pull` on an old local copy! Because we cleaned the Git commit history earlier, follow these **exact 4 commands** once to download the clean `main` without errors.
+
+### Step 1: Open PowerShell in Your Project Folder
+Open the `DriveAway` folder in File Explorer → right-click inside empty space → **Open in Terminal** (or `cd path\to\DriveAway` in PowerShell).
+
+### Step 2: Save Any Unpushed Local Experiment (Only If You Were Mid-Edit)
+If you didn't write unfinished code right now, skip straight to Step 3. Otherwise copy your folder somewhere safe first!
+
+### Step 3: Reset Cleanly to `origin/main`
+Copy and run these exact 3 commands one by one:
+```powershell
+git fetch origin
+git checkout main
+git reset --hard origin/main
+```
+Wait until you see `HEAD is now at ...`. You now have **100% of the final code**!
+
+---
+
+## PART 3 — What Software You Need (NO Docker Required)
+
+Since you do **not** have Docker installed on your laptop, install only these lightweight tools once:
+
+1. **Java JDK 17** *(must be version 17!)*:
+   - Check in PowerShell: `java -version`
+   - If missing or wrong version, download **Eclipse Temurin JDK 17** or select **JDK 17** inside IntelliJ (`File -> Project Structure -> SDK`).
+   - Also check `$env:JAVA_HOME`:
+     ```powershell
+     $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-17..."  # use your real JDK 17 path
+     ```
+2. **Node.js (v20 or v22 LTS)**:
+   - Needed only to run the Angular Frontend (`npm install` / `npm start`).
+   - Check: `node -v` and `npm -v`.
+3. **MySQL (Only for Nouha & Malek!)**:
+   - **Wissal, Mahmoud, Farah, Achref:** Your services use **H2 in-memory**, so you need **ZERO database installation**!
+   - **Nouha (`reservation-service`)** & **Malek (`facturation-service`)**: Start XAMPP MySQL (or local MySQL Server).
+     - Default for Nouha: `localhost:3307`, DB `reservation_db`, user `root`, empty password. *(If your MySQL uses port `3306`, see Step 4 below — one env variable fixes it!)*
+     - Default for Malek: `127.0.0.1:3306`, DB `driveaway`, user `root`, empty password.
+
+---
+
+## PART 4 — How to Start & Test Your Own Work (NO Docker)
+
+To test locally without Docker, open **3 PowerShell terminals** (or run them in IntelliJ):
+
+### Terminal 1 — Start Eureka Server (`:8761`)
+```powershell
+cd Backend\eureka-server
+.\mvnw.cmd spring-boot:run
+```
+Wait 15 seconds until you see `Eureka Discovery Server is RUNNING!`, then check **`http://localhost:8761`** in Chrome.
+
+### Terminal 2 — Start API Gateway (`:8080`)
+> Without Docker/Keycloak running locally, set `SECURITY_ENABLED=false` so you can test your APIs, Swagger, and Angular screens directly without getting `401 Unauthorized`.
+
+```powershell
+cd Backend\api-gateway
+$env:SECURITY_ENABLED = "false"
+.\mvnw.cmd spring-boot:run
+```
+
+### Terminal 3 — Start YOUR Microservice (Pick ONLY Yours Below)
+
+#### A. Wissal (`utilisateur-service` — Port `8081`, DB H2)
+```powershell
+cd Backend\utilisateur-service
+..\api-gateway\mvnw.cmd spring-boot:run
+```
+- **Check it works:**
+  - Open Swagger: **`http://localhost:8081/swagger-ui.html`**
+  - Open H2 Console: **`http://localhost:8081/h2-console`** (`JDBC URL: jdbc:h2:mem:userdb`, user `sa`, no password)
+  - Test via Gateway: **`http://localhost:8080/api/users`** and **`http://localhost:8080/api/users/captcha/generate`**
+- **Run your automated tests:** `..\api-gateway\mvnw.cmd test` → must say **`BUILD SUCCESS`** (`3/3`).
+
+#### B. Nouha (`reservation-service` — Port `8082`, DB MySQL)
+1. Start MySQL (XAMPP / MySQL Service).
+2. Run in PowerShell *(if your MySQL is on port `3306`, keep the `$env:SPRING_DATASOURCE_URL` line; if `3307`, skip it)*:
+```powershell
+cd Backend\reservation-service
+$env:SPRING_DATASOURCE_URL = "jdbc:mysql://localhost:3306/reservation_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+..\api-gateway\mvnw.cmd spring-boot:run
+```
+- **Check it works:**
+  - Open Swagger: **`http://localhost:8082/swagger-ui.html`**
+  - Test via Gateway: **`http://localhost:8080/api/reservations`** and **`http://localhost:8080/api/reservations/calendrier-prix`**
+- **Run your automated tests (uses H2 automatically, MySQL not even needed!):** `..\api-gateway\mvnw.cmd test` → must say **`Tests run: 79, Failures: 0`**.
+
+#### C. Malek (`facturation-service` — Port `8083`, DB MySQL)
+1. Start MySQL on port `3306` (user `root`, empty password — or set `$env:DB_PASSWORD`).
+2. Run in PowerShell:
+```powershell
+cd Backend\facturation-service
+$env:SECURITY_ENABLED = "false"
+.\mvnw.cmd spring-boot:run
+```
+- **Check it works:**
+  - Open Swagger: **`http://localhost:8083/swagger-ui.html`**
+  - Test via Gateway: **`http://localhost:8080/api/factures`** and **`http://localhost:8080/api/factures/vehicules`**
+- **Run your automated tests:** `.\mvnw.cmd test` → must say **`Tests run: 5, Failures: 0`**.
+
+#### D. Mahmoud (`agence-service` — Port `8085`, DB H2)
+```powershell
+cd Backend\agence-service
+.\mvnw.cmd spring-boot:run
+```
+- **Check it works:**
+  - Open Swagger: **`http://localhost:8085/swagger-ui.html`**
+  - Test via Gateway: **`http://localhost:8080/api/agences`** and **`http://localhost:8080/api/agences/carte/tracking`**
+- **Run your automated tests:** `.\mvnw.cmd test` → must say **`Tests run: 7, Failures: 0`**.
+
+#### E. Farah (`maintenance-service` — Port `8086`, DB H2)
+```powershell
+cd Backend\maintenance-service
+.\mvnw.cmd spring-boot:run
+```
+- **Check it works:**
+  - Open Swagger: **`http://localhost:8086/swagger-ui.html`**
+  - Test via Gateway: **`http://localhost:8080/api/maintenance/interventions`** and **`http://localhost:8080/api/maintenance/interventions/dashboard`**
+- **Run your automated tests:** `.\mvnw.cmd test` → must say **`Tests run: 12, Failures: 0`**.
+
+#### F. Achref (`vehicule-service :8087` + `notification-service :8088`)
+- Usually you run everything with **1 command** in Docker (`docker compose up -d --build`). Without Docker: `.\mvnw.cmd spring-boot:run` in `vehicule-service` (`$env:SECURITY_ENABLED="false"` if no Keycloak) and `.\Run-Notification.cmd` in `notification-service`.
+
+---
+
+### Terminal 4 — Start Angular Frontend (`:4200`) to See Your UI Screens
+```powershell
+cd Frontend\DriveAway
+npm install
+npm start
+```
+Then open **`http://localhost:4200`**!
+- `Frontend/DriveAway/proxy.conf.json` automatically redirects all `/api/...` calls to your Terminal 2 Gateway (`http://127.0.0.1:8080`).
+- **Note on Login without Docker/Keycloak:** Since Keycloak isn't running locally on your PC, you can still:
+  1. Test all **public pages** (`/`, `/vehicules`, `/agences`).
+  2. Test all **REST endpoints** directly in Unified Swagger (**`http://localhost:8080/swagger-ui.html`**) or Postman because `SECURITY_ENABLED=false` was set in Terminal 2!
+  3. Run Angular's built-in checks (`npm run build` and `npm test -- --watch=false` → must say **18/18 passed**).
+  4. Whenever you push a new Angular UI improvement to your branch, Achref pulls/merges it into Docker where real Keycloak login (`client`/`client123` and `admin`/`admin123`) works immediately.
+
+---
+
+## PART 5 — What Is Still Optional / What You Can Add (*Métiers Avancés*)
+
+The core project is **100% functional end-to-end**. However, **two teammates** already wrote extra *métiers avancés* in Java that aren't displayed yet in Angular tabs, and two small cross-service polish items are available if you want extra points:
+
+### 1. Nouha (`reservation-service`) — Biggest Quick Win!
+**Already working in your Java backend, ready to show in Angular:**
+- Price Calendar: `GET /api/reservations/calendrier-prix`
+- Options Catalog & Add-ons: `GET /api/reservations/options`, `POST /api/reservations/{id}/options`
+- Auto-Upgrade (`Surclassement`): `POST /api/reservations/{id}/surclassement` & `/surclassement/controle`
+- Waiting List (`Liste d'attente`): `POST /api/reservations/attente`, `POST /api/reservations/attente/traiter`
+- Detailed Stats: `/api/reservations/statistiques/occupation`, `/vehicules-rentables`, `/annulations`
+
+- **Important Business Rule Discovered Live:** In `OptionService.java`, **SUV vehicles** (like `Peugeot 3008` or `Porsche Macan`) require adding the **`ASSURANCE_TOUS_RISQUES`** option (`POST /api/reservations/{id}/options`) before an Admin can confirm the reservation (`409` otherwise). Exposing the Option selector in `reservations-module.html` solves this for SUVs! (For non-SUVs like `Renault Clio` or `Mercedes E-Class`, confirmation works immediately.)
+- **Where to add them:**
+- Create a branch `git checkout -b polish-nouha`.
+- Edit ONLY files inside **`Frontend/DriveAway/src/app/reservations/`** (`reservations-module.html/.ts` for Client options & price calendar, `reservations-admin.html/.ts` for Waiting List + Surclassement + Stats).
+
+### 2. Farah (`maintenance-service`) — Quick KPI/TCO Panel!
+**Already working in your Java backend, ready to show in Angular:**
+- Vehicle TCO (flags if repair cost > reform threshold): `GET /api/maintenance/interventions/tco/{vehiculeId}`
+- KPI Dashboard: `GET /api/maintenance/interventions/dashboard`
+- Nearby Partner Garages: `GET /api/maintenance/interventions/garages-proches`
+
+**Where to add them:**
+- Create a branch `git checkout -b polish-farah`.
+- Edit ONLY files inside **`Frontend/DriveAway/src/app/maintenance/`** (`maintenance-admin.ts` & `.html`) to add a KPI summary bar + "Calculate Vehicle TCO" input box + Nearby Garages list.
+
+### 3. Wissal, Malek, Mahmoud — Already Complete! Optional Polish Ideas:
+- **Wissal (`utilisateurs`):** Your KYC verification, Rental Eligibility Score, License Expiry Audit, Captcha, and Chatbot are ALL already wired in Angular (`/utilisateurs` and `/backoffice?tab=utilisateurs`)! Just practice demonstrating all 5 in Swagger + Angular.
+- **Malek (`facturation`):** Your Invoices, Cautions, PDF download, Cash Idempotency, Konnect Sandbox, Stats, and Admin Backoffice are ALL wired! Optional nice-to-have: add a `"Facturer"` pre-fill link from a reservation, or include the client's `email` dynamically in `PaiementProducer` when broadcasting to MongoDB (making sure your `BillingIntegrationTest` mock assertion still passes!).
+- **Mahmoud (`agences`):** Your Agencies, Pickup Points, Map Tracking, Haversine Proximity, Opening Check, and OpenFeign Available Fleet per Agency are ALL wired in Angular! Optional: add an Agency Create/Edit form directly inside `agences-admin.ts`.
+
+---
+
+## PART 6 — Golden Rules Before Pushing Any Update
+
+1. **Never commit changes outside your own microservice folder (`Backend/<your-service>/`) and your Angular folder (`Frontend/DriveAway/src/app/<your-module>/`).**
+2. **Never hardcode `http://localhost:808X` or IPs** in Angular TypeScript files — always call relative `/api/...` paths.
+3. Always run **your backend tests** (`.\mvnw.cmd test` or `..\api-gateway\mvnw.cmd test`) AND **Angular tests** (`cd Frontend\DriveAway; npm run build; npm test -- --watch=false`) before pushing.
+4. Push to a new branch (`git push -u origin polish-<yourname>`), NOT directly over `main`, and ask Achref to merge + rebuild Docker.
+5. **Defense Prep (Slide 10):** Be ready to open Swagger (`/swagger-ui.html`), your Angular tab, and explain: **(a)** your DB entities, **(b)** your Feign / RabbitMQ links, **(c)** your RBAC roles (`CLIENT` vs `ADMIN`), and **(d)** your Trello/Jira board tasks.

@@ -22,8 +22,8 @@ import org.springframework.security.web.SecurityFilterChain;
 
 /**
  * Defense-in-depth Keycloak OAuth2 Resource Server protection for facturation-service.
- * Matches API Gateway RBAC rules (ADMIN for stats/deletes; CLIENT/ADMIN for invoices/payments);
- * set SECURITY_ENABLED=false when running unauthenticated local test-facturation.html demos.
+ * Matches API Gateway RBAC rules (ADMIN for stats, invoice updates/deletes, global cautions list;
+ * CLIENT/ADMIN for invoices/payments); set SECURITY_ENABLED=false for unauthenticated local API dev.
  */
 @Configuration
 @EnableWebSecurity
@@ -49,13 +49,12 @@ public class SecurityConfig {
                     "/swagger-ui.html",
                     "/swagger-ui/**",
                     "/v3/api-docs/**",
-                    "/test-facturation.html",
-                    "/facturation/**",
                     "/api/paiements/disponibilite",
                     "/api/factures/vehicules/**",
                     "/api/konnect/webhook"
                 ).permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/factures/stats").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/factures/stats", "/api/cautions").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/api/factures/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/factures/**").hasRole("ADMIN")
                 .requestMatchers("/api/**").hasAnyRole("CLIENT", "ADMIN")
                 .anyRequest().authenticated()

@@ -75,3 +75,31 @@ def test_crud_and_stats_flow(client):
 def test_create_validation_requires_message(client):
     resp = client.post("/api/notifications", json={"titre": "Sans message"})
     assert resp.status_code == 400
+
+
+def test_normalize_reservation_and_plain_user_events():
+    from messaging import RabbitMQNotificationWorker
+
+    otp = RabbitMQNotificationWorker._normalize_event(
+        "driveaway.notifications",
+        '{"evenement":"contrat.signature.code","numeroContrat":"CTR-2026-000001","code":"482910"}',
+    )
+    assert otp["sourceService"] == "reservation-service"
+    assert otp["type"] == "CONTRAT"
+    assert "482910" in otp["message"]
+
+    user_evt = RabbitMQNotificationWorker._normalize_event(
+        "notification.user",
+        "USER_CREATED | idUser=7 | nom=Sami | email=sami@driveaway.tn | role=CLIENT",
+    )
+    assert user_evt["destinataire"] == "sami@driveaway.tn"
+    assert user_evt["sourceService"] == "utilisateur-service"
+    assert user_evt["type"] == "UTILISATEUR"
+
+    maint_evt = RabbitMQNotificationWorker._normalize_event(
+        "notification.user",
+        "REMISE EN SERVICE | Véhicule=1 | Immobilisation=4",
+    )
+    assert maint_evt["destinataire"] == "admin@driveaway.tn"
+    assert maint_evt["sourceService"] == "maintenance-service"
+    assert maint_evt["type"] == "ALERTE_MAINTENANCE"

@@ -10,30 +10,86 @@
 DriveAway est une application Web complète conçue selon une architecture **microservices**. Elle modernise et sécurise l'ensemble de la chaîne de location de véhicules :
 
 - Consultation en temps réel du catalogue de véhicules disponibles par agence et catégorie.
-- Gestion des réservations sans double réservation (moteur anti-surbooking).
-- Automatisation des paiements, cautions et factures dématérialisées.
-- Gestion du réseau d'agences physiques, des points de retrait et de restitution.
-- Suivi des interventions techniques, révisions et immobilisation des véhicules en cas de panne.
+- Gestion des réservations, contrats PDF signés par OTP/QR, liste d'attente, options et surclassements.
+- Automatisation des factures PDF, cautions et paiements (espèces et Konnect Sandbox).
+- Gestion du réseau d'agences physiques, points de retrait/restitution et suivi de flotte.
+- Suivi des interventions techniques, TCO, vidanges et immobilisation automatique des véhicules.
+- Centralisation asynchrone des notifications utilisateurs via **RabbitMQ** et **MongoDB** (`notification-service` en Python/Flask).
 
 ---
 
-## 👥 Équipe du Projet
+## 👥 Équipe & Répartition des Microservices
 
-- **Wissal Hamraoui** — `utilisateur-service`
-- **Achref Reguiai** — `vehicule-service`
-- **Malek Abdnbei Dadi** — `paiement-service`
-- **Nouha Bel Hadj Maouia** — `reservation-service`
-- **Farah Jemmali** — `maintenance-service`
-- **Mahmoud Arfaoui** — `agence-service`
+| Membre | Service / Module | Port | Base de données | Rôle principal |
+| :--- | :--- | :---: | :--- | :--- |
+| **Wissal Hamraoui** | `utilisateur-service` | `8081` | H2 (`userdb`) | Utilisateurs, profils KYC, permis, captcha, chatbot |
+| **Nouha Bel Hadj Maouia** | `reservation-service` | `8082` | MySQL (`reservation_db`) | Réservations, contrats PDF+QR, options, tarification, stats |
+| **Malek Abdnbei Dadi** | `facturation-service` | `8083` | MySQL (`driveaway`) | Factures PDF, cautions, paiements espèces & Konnect |
+| **Mahmoud Arfaoui** | `agence-service` | `8085` | H2 (`agencedb`) | Agences, points de retrait, horaires, proximité & tracking |
+| **Farah Jemmali** | `maintenance-service` | `8086` | H2 (`maintenancedb`) | Interventions, immobilisations, TCO, garages proches |
+| **Achref Reguiai** | `vehicule-service` + Infra | `8087` | H2 (`vehiculedb`) | Catalogue, catégories, médias + Eureka, Gateway, Keycloak, Docker |
+| **Groupe (Commun)** | `notification-service` | `8088` | MongoDB (`driveaway_notifications`) | Microservice Python/Flask consommateur RabbitMQ & API REST |
 
 ---
 
 ## 🏛️ Architecture Technique Globale
 
-- **Backend :** Java 17/21 · Spring Boot 3 · Spring Data · OpenFeign · RabbitMQ
-- **Infrastructure :** Spring Cloud Gateway · Netflix Eureka · Config Server · Keycloak (OAuth2/JWT) · Docker Compose
-- **Frontend :** Angular (Single Page Application)
-- **Bases de données :** Persistance polyglotte dédiée par microservice (MySQL, H2, MongoDB)
+- **Backend Java :** Java 17 · Spring Boot 3 · Spring Cloud Gateway (WebFlux) · Netflix Eureka · Spring Cloud LoadBalancer (`Random` / `Round-Robin`) · OpenFeign + Resilience4j CircuitBreaker
+- **Microservice Avancé :** Python 3.12 · Flask · PyMongo · Pika · `py-eureka-client`
+- **Sécurité :** Keycloak 26.8.2 (OAuth2 / OIDC PKCE `S256` + JWT RS256, rôles `CLIENT` et `ADMIN`)
+- **Messagerie Asynchrone :** RabbitMQ (`notification.user`, `vehicule.immobilise`, `location.terminee`, `agence.queue`, `paiementQueue`)
+- **Frontend :** Angular 21 (Front-Office client + Backoffice Admin Universel `/backoffice`) servi par Nginx
+- **Conteneurisation :** Docker & Docker Compose (14 conteneurs)
+
+---
+
+## 🚀 Lancement Rapide avec Docker Compose (1 Commande)
+
+Pré-requis : **Docker Desktop** démarré (ports libres : `4200`, `8080`, `8081–8083`, `8085–8089`, `8761`, `3306`, `27017`, `5672`, `15672`).
+
+```powershell
+docker compose up -d --build
+```
+
+Vérifier que les **14 conteneurs** sont démarrés (`healthy` pour l'infrastructure et les 8 services) :
+
+```powershell
+docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+```
+
+Pour tout arrêter :
+
+```powershell
+docker compose down
+```
+
+*(Pour développer ou tester **sans Docker** sur les postes coéquipiers, voir [Documentation/GUIDE_FINAL_EQUIPE_NO_DOCKER_ET_METIERS_AVANCES.md](Documentation/GUIDE_FINAL_EQUIPE_NO_DOCKER_ET_METIERS_AVANCES.md).)*
+
+---
+
+## 🌐 Accès & Documentation API
+
+| Interface | URL | Rôle / Identifiants |
+| :--- | :--- | :--- |
+| **Application Web (Front-Office)** | `http://localhost:4200` | Public + Client (`client` / `client123`) |
+| **Backoffice Admin Universel** | `http://localhost:4200/backoffice` | Admin (`admin` / `admin123`) |
+| **Swagger Unifié (OpenAPI)** | `http://localhost:8080/swagger-ui.html` *(ou `:4200/swagger-ui.html`)* | Tous les microservices |
+| **Dashboard API Gateway Live** | `http://localhost:8080/` | Trafic live, LoadBalancer & routes |
+| **Netflix Eureka Registry** | `http://localhost:8761` | 8 services enregistrés `UP` |
+| **RabbitMQ Management** | `http://localhost:15672` | `guest` / `guest` |
+| **Keycloak Admin Console** | `http://localhost:8089` | `admin` / `admin` *(realm `driveaway`)* |
+
+### Principales Routes API Exposées via Gateway (`http://localhost:8080`)
+
+| Service | Préfixe REST | Accès |
+| :--- | :--- | :--- |
+| `vehicule-service` | `/api/vehicules/**`, `/api/categories/**` | `GET` public · écritures `ADMIN` |
+| `agence-service` | `/api/agences/**` | `GET` public · écritures `ADMIN` |
+| `utilisateur-service` | `/api/users/**`, `/api/profils/**` | `CLIENT` / `ADMIN` (`bloquer`, `activer`, `DELETE` = `ADMIN`) |
+| `reservation-service` | `/api/reservations/**` | `CLIENT` / `ADMIN` (`confirmation`, `contrats`, stats = `ADMIN`) |
+| `facturation-service` | `/api/factures/**`, `/api/cautions/**` | `CLIENT` / `ADMIN` (`PUT`/`DELETE`, `stats`, `GET /cautions` = `ADMIN`) |
+| `maintenance-service` | `/api/maintenance/**` | `ADMIN` uniquement |
+| `notification-service` | `/api/notifications/**` | `CLIENT` / `ADMIN` (`hello` public · `POST`/`DELETE` = `ADMIN`) |
 
 ---
 
@@ -41,8 +97,9 @@ DriveAway est une application Web complète conçue selon une architecture **mic
 
 ```text
 DriveAway/
-├── Backend/          # Microservices Spring Boot et composants d'infrastructure
-├── Frontend/         # Application Web cliente (Angular)
-├── Documentation/    # Présentation (PPTX/PDF), diagrammes et dossiers techniques
-└── README.md         # Présentation générale du projet
+├── Backend/          # 8 microservices (Java 17 Spring Boot + Python Flask) + Eureka + Gateway
+├── Frontend/         # Application Angular 21 (Front-Office + Backoffice Admin + Nginx proxy)
+├── Docker/           # Scripts d'initialisation MySQL
+├── Documentation/    # Guides d'architecture, tests sans Docker, Keycloak realm, Postman
+└── docker-compose.yml
 ```

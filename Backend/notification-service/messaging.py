@@ -61,6 +61,17 @@ class RabbitMQNotificationWorker:
                 channel = connection.channel()
                 for queue_name in self.queues:
                     channel.queue_declare(queue=queue_name, durable=True)
+                    if queue_name == "driveaway.notifications":
+                        channel.exchange_declare(
+                            exchange="driveaway.reservation",
+                            exchange_type="topic",
+                            durable=True,
+                        )
+                        channel.queue_bind(
+                            queue=queue_name,
+                            exchange="driveaway.reservation",
+                            routing_key="#",
+                        )
                     channel.basic_consume(
                         queue=queue_name,
                         on_message_callback=self._build_callback(queue_name),
@@ -95,25 +106,113 @@ class RabbitMQNotificationWorker:
     def _normalize_event(queue_name: str, raw: str) -> dict[str, str]:
         try:
             data = json.loads(raw)
-            if isinstance(data, dict) and data.get("message"):
-                return {
-                    "destinataire": str(data.get("destinataire", "client@driveaway.tn")),
-                    "titre": str(data.get("titre", f"Event {queue_name}")),
-                    "message": str(data["message"]),
-                    "type": str(data.get("type", "EVENT")),
-                    "canal": "RABBITMQ",
-                    "sourceService": str(data.get("sourceService", queue_name)),
-                    "statut": "NON_LUE",
-                }
+            if isinstance(data, dict):
+                if data.get("message"):
+                    return {
+                        "destinataire": str(data.get("destinataire", "client@driveaway.tn")),
+                        "titre": str(data.get("titre", f"Event {queue_name}")),
+                        "message": str(data["message"]),
+                        "type": str(data.get("type", "EVENT")),
+                        "canal": "RABBITMQ",
+                        "sourceService": str(data.get("sourceService", queue_name)),
+                        "statut": "NON_LUE",
+                    }
+                if data.get("evenement"):
+                    return RabbitMQNotificationWorker._normalize_reservation_event(data)
         except json.JSONDecodeError:
             pass
 
+        return RabbitMQNotificationWorker._normalize_plain_event(queue_name, raw)
+
+    @staticmethod
+    def _normalize_reservation_event(data: dict) -> dict[str, str]:
+        event_name = str(data.get("evenement", "reservation.event"))
+        destinataire = "admin@driveaway.tn" if event_name in {"contrat.retard", "flotte.transfert"} else "client@driveaway.tn"
+        res_id = data.get("reservationId")
+        contrat_num = data.get("numeroContrat")
+
+        if event_name == "contrat.signature.code":
+            titre = f"Code signature contrat {contrat_num or ''}".strip()
+            msg = f"Votre code OTP pour signer le contrat {contrat_num} est {data.get('code')}."
+            notif_type = "CONTRAT"
+        elif event_name == "contrat.signe":
+            titre = f"Contrat signé ({contrat_num or ''})".strip()
+            msg = f"Le contrat {contrat_num} a bien été signé électroniquement."
+            notif_type = "CONTRAT"
+        elif event_name == "reservation.confirmee":
+            titre = f"Réservation #{res_id} confirmée"
+            msg = f"Votre réservation #{res_id} du {data.get('dateDebut')} au {data.get('dateFin')} ({data.get('montantEstime')} DT) est confirmée."
+            notif_type = "RESERVATION"
+        elif event_name == "reservation.annulee":
+            titre = f"Réservation #{res_id} annulée"
+            msg = f"Réservation #{res_id} annulée ({data.get('motif') or 'CLIENT'}). Frais : {data.get('fraisAnnulation') or 0} DT."
+            notif_type = "RESERVATION"
+        elif event_name == "reservation.surclassee":
+            titre = f"Surclassement réservation #{res_id}"
+            msg = f"Véhicule mis à jour vers {data.get('nouvelleCategorie')} au tarif initial."
+            notif_type = "RESERVATION"
+        elif event_name == "attente.offre":
+            titre = "Place libérée en liste d'attente"
+            msg = f"Un véhicule #{data.get('vehiculeId')} est disponible du {data.get('dateDebut')} au {data.get('dateFin')}."
+            notif_type = "RESERVATION"
+        elif event_name == "contrat.retard":
+            titre = f"Retard contrat {contrat_num or ''}".strip()
+            msg = f"Retard de {data.get('joursRetard')} jour(s) sur {contrat_num}. Frais estimés : {data.get('fraisRetardActuels')} DT."
+            notif_type = "ALERTE_RETARD"
+        elif event_name == "flotte.transfert":
+            transfert = data.get("transfert") or {}
+            titre = "Transfert de véhicule requis"
+            msg = f"Véhicule #{transfert.get('vehiculeId')} à transférer de l'agence #{transfert.get('agenceDepartId')} vers #{transfert.get('agenceArriveeId')}."
+            notif_type = "FLOTTE"
+        else:
+            titre = f"Événement {event_name}"
+            msg = json.dumps(data, ensure_ascii=False)
+            notif_type = "RESERVATION"
+
         return {
-            "destinataire": "client@driveaway.tn",
-            "titre": f"Notification RabbitMQ [{queue_name}]",
-            "message": raw or "(message vide)",
-            "type": "EVENT",
+            "destinataire": destinataire,
+            "titre": titre,
+            "message": msg,
+            "type": notif_type,
             "canal": "RABBITMQ",
-            "sourceService": queue_name,
+            "sourceService": "reservation-service",
+            "statut": "NON_LUE",
+        }
+
+    @staticmethod
+    def _normalize_plain_event(queue_name: str, raw: str) -> dict[str, str]:
+        text = raw or "(message vide)"
+        destinataire = "client@driveaway.tn"
+        source = queue_name
+        notif_type = "EVENT"
+        titre = f"Notification RabbitMQ [{queue_name}]"
+
+        if "email=" in text:
+            for part in text.split("|"):
+                token = part.strip()
+                if token.lower().startswith("email="):
+                    candidate = token.split("=", 1)[1].strip()
+                    if "@" in candidate:
+                        destinataire = candidate
+                        break
+
+        upper = text.upper()
+        if any(tag in upper for tag in ("USER_CREATED", "USER_BLOCKED", "USER_ACTIVATED", "KYC_", "ELIGIBILITE_", "PERMIS_")):
+            source = "utilisateur-service"
+            notif_type = "UTILISATEUR"
+            titre = text.split("|", 1)[0].strip().replace("_", " ").title()
+        elif "REMISE EN SERVICE" in upper or "IMMOBILISATION" in upper:
+            source = "maintenance-service"
+            notif_type = "ALERTE_MAINTENANCE"
+            destinataire = "admin@driveaway.tn"
+            titre = "Remise en service véhicule" if "REMISE EN SERVICE" in upper else "Véhicule immobilisé"
+
+        return {
+            "destinataire": destinataire,
+            "titre": titre,
+            "message": text,
+            "type": notif_type,
+            "canal": "RABBITMQ",
+            "sourceService": source,
             "statut": "NON_LUE",
         }
