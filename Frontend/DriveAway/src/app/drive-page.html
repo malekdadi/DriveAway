@@ -42,7 +42,7 @@
       <h1 id="home-title">Le plaisir de <em>prendre la route.</em></h1>
       <p class="intro">De la citadine au SUV Prestige, choisissez la voiture qui vous convient et retirez-la à Tunis-Carthage, La Marsa ou Sousse.</p>
       <div class="hero-actions">
-        <a class="button" routerLink="/vehicules">Découvrir la flotte <span aria-hidden="true">↗</span></a>
+        <a class="button" routerLink="/vehicules">Découvrir les véhicules <span aria-hidden="true">↗</span></a>
         <a class="hero-text-link" routerLink="/agences">Trouver une agence <span aria-hidden="true">→</span></a>
       </div>
     </div>
@@ -69,7 +69,7 @@
     </form>
   </section>
   <section class="shell section fleet">
-    <div class="heading"><div><p class="eyebrow"><span></span> LA FLOTTE DRIVEAWAY</p><h2>Quel sera votre prochain trajet ?</h2><p>Comparez les catégories et réservez au tarif journalier.</p></div><a class="outline" routerLink="/vehicules">Toute la flotte ↗</a></div>
+    <div class="heading"><div><p class="eyebrow"><span></span> NOS VÉHICULES DRIVEAWAY</p><h2>Quel sera votre prochain trajet ?</h2><p>Comparez les catégories et réservez au tarif journalier.</p></div><a class="outline" routerLink="/vehicules">Tous les véhicules ↗</a></div>
     <ng-container [ngTemplateOutlet]="catalogue" />
   </section>
   <section class="rental-guide" aria-labelledby="rental-title">
@@ -99,7 +99,7 @@
   <section class="fleet-stats" aria-labelledby="fleet-stats-title">
     <div class="shell section">
       <div class="fleet-stats-heading">
-        <h2 id="fleet-stats-title">La flotte en chiffres</h2>
+        <h2 id="fleet-stats-title">Nos véhicules en chiffres</h2>
         <a class="outline" routerLink="/vehicules">Voir le catalogue <span aria-hidden="true">↗</span></a>
       </div>
       <div class="fleet-stats-layout">
@@ -227,7 +227,7 @@
         <article class="surface stack">
           <p class="eyebrow"><span></span> ATELIER DRIVEAWAY</p>
           <h2>Suivi des interventions</h2>
-          <p>Les responsables de flotte gèrent les interventions et les immobilisations depuis le backoffice.</p>
+          <p>Les responsables de véhicules gèrent les interventions et les immobilisations depuis le backoffice.</p>
           <div class="actions">
             @if(auth.admin()){<a class="button" routerLink="/backoffice" [queryParams]="{tab:'maintenance'}">Ouvrir la maintenance ↗</a>}
             @else if(!auth.user()){<button class="button" (click)="auth.login()">Connexion administrateur</button>}

@@ -71,6 +71,7 @@ export class Auth {
   readonly admin = computed(() => this.user()?.role === 'ADMIN');
   readonly error = signal('');
   readonly modalOpen = signal(false);
+  readonly authMode = signal<'signin' | 'signup'>('signin');
   readonly busy = signal(false);
   readonly loginError = signal('');
 
@@ -99,8 +100,22 @@ export class Auth {
 
   login(query?: Record<string, string>) {
     this.pendingQuery = query;
+    this.authMode.set('signin');
     this.loginError.set('');
     this.modalOpen.set(true);
+  }
+
+  openSignup(query?: Record<string, string>) {
+    this.pendingQuery = query;
+    this.authMode.set('signup');
+    this.loginError.set('');
+    this.modalOpen.set(true);
+  }
+
+  setMode(mode: 'signin' | 'signup') {
+    if (this.busy()) return;
+    this.loginError.set('');
+    this.authMode.set(mode);
   }
 
   closeLogin() {
@@ -108,6 +123,55 @@ export class Auth {
     this.loginError.set('');
     this.pendingQuery = undefined;
     this.modalOpen.set(false);
+  }
+
+  async register(payload: {
+    nom: string;
+    prenom: string;
+    email: string;
+    password: string;
+    telephone: string;
+    adresse: string;
+  }) {
+    const nom = payload.nom.trim();
+    const prenom = payload.prenom.trim();
+    const email = payload.email.trim().toLowerCase();
+    const password = payload.password;
+    if (!nom || !prenom || !email || !password) {
+      this.loginError.set('Nom, prénom, e-mail et mot de passe sont obligatoires.');
+      return;
+    }
+    if (password.length < 6) {
+      this.loginError.set('Le mot de passe doit contenir au moins 6 caractères.');
+      return;
+    }
+    this.busy.set(true);
+    this.loginError.set('');
+    this.error.set('');
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nom,
+          prenom,
+          email,
+          password,
+          telephone: payload.telephone.trim(),
+          adresse: payload.adresse.trim(),
+        }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { message?: string };
+        this.loginError.set(err.message || 'Inscription impossible. Vérifiez vos informations.');
+        return;
+      }
+      this.busy.set(false);
+      await this.signIn(email, password);
+    } catch {
+      this.loginError.set('Impossible de contacter le serveur d’inscription.');
+      this.busy.set(false);
+    }
   }
 
   async signIn(username: string, password: string) {

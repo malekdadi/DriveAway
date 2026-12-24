@@ -295,6 +295,10 @@ services:
     environment:
       EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
       KEYCLOAK_JWK_SET_URI: http://keycloak:8089/realms/driveaway/protocol/openid-connect/certs
+      KEYCLOAK_BASE_URL: http://keycloak:8089
+      KEYCLOAK_REALM: driveaway
+      KEYCLOAK_ADMIN_USER: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
       SECURITY_ENABLED: "true"
     ports:
       - "8080:8080"

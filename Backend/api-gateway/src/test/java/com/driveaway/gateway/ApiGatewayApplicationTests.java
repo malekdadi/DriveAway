@@ -153,6 +153,12 @@ class ApiGatewayApplicationTests {
                 .get().uri("/api/gateway/status")
                 .exchange()
                 .expectStatus().isOk();
+
+        webTestClient.post().uri("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus().isBadRequest();
     }
 
     @Test

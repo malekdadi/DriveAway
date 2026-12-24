@@ -65,7 +65,8 @@ public class SecurityConfig {
                                 "/*/v3/api-docs",
                                 "/*/swagger-ui.html",
                                 "/uploads/**",
-                                "/api/notifications/hello"
+                                "/api/notifications/hello",
+                                "/api/auth/register"
                         ).permitAll()
 
                         // Public Front-Office catalog browsing

@@ -19,6 +19,14 @@ export class App {
   protected nightMode = this.readTheme();
   protected loginUsername = '';
   protected loginPassword = '';
+  protected signupForm = {
+    nom: '',
+    prenom: '',
+    email: '',
+    password: '',
+    telephone: '',
+    adresse: '',
+  };
 
   constructor() {
     effect(() => {
@@ -28,6 +36,7 @@ export class App {
         if (!dialog.open) dialog.showModal();
       } else if (dialog.open) {
         this.loginPassword = '';
+        this.signupForm.password = '';
         dialog.close();
       }
     });
@@ -38,6 +47,13 @@ export class App {
     if (!this.auth.modalOpen()) {
       this.loginUsername = '';
       this.loginPassword = '';
+    }
+  }
+
+  protected async submitSignup() {
+    await this.auth.register(this.signupForm);
+    if (!this.auth.modalOpen()) {
+      this.signupForm = { nom: '', prenom: '', email: '', password: '', telephone: '', adresse: '' };
     }
   }
 

@@ -27,7 +27,7 @@ export class Backoffice {
   auth = inject(Auth);
   tabs = [
     ['monitor_heart', 'Gateway & Eureka Live'],
-    ['directions_car', 'Flotte & catégories'],
+    ['directions_car', 'Véhicules & catégories'],
     ['location_on', 'Agences & points'],
     ['badge', 'Utilisateurs & KYC'],
     ['calendar_month', 'Réservations & contrats'],

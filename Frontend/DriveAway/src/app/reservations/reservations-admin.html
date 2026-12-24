@@ -84,7 +84,7 @@
         [(ngModel)]="caution" /></label
     ><button class="button" [disabled]="busy()">Établir le contrat</button>
   </form>
-  <h2>Rééquilibrage de la flotte</h2>
+  <h2>Rééquilibrage des véhicules</h2>
   @for (t of transfers(); track $index) {
     <div class="surface line">
       Véhicule #{{ t.vehiculeId }} · Agence {{ t.agenceDepartId }} → {{ t.agenceArriveeId

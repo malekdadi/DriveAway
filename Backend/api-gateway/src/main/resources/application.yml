@@ -165,6 +165,11 @@ info:
 app:
   security:
     enabled: ${SECURITY_ENABLED:true}
+  keycloak:
+    base-url: ${KEYCLOAK_BASE_URL:http://localhost:8089}
+    realm: ${KEYCLOAK_REALM:driveaway}
+    admin-user: ${KEYCLOAK_ADMIN_USER:admin}
+    admin-password: ${KEYCLOAK_ADMIN_PASSWORD:admin}
 
 # ===================================================================
 # Resilience4j Circuit Breaker & TimeLimiter (Atelier 6 Bonus)

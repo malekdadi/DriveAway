@@ -25,7 +25,7 @@ interface Fleet {
 @Component({
   selector: 'app-available-fleet',
   imports: [Feedback],
-  template: ` <button class="mini" [disabled]="busy()" (click)="load()">Flotte disponible</button>
+  template: ` <button class="mini" [disabled]="busy()" (click)="load()">Véhicules disponibles</button>
     <app-feedback [state]="this" />
     @if (fleet(); as f) {
       @if (f.modeDegrade) {

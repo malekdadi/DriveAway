@@ -8,7 +8,7 @@ export const services = [
   {
     path: 'vehicules',
     icon: 'directions_car',
-    title: 'Notre flotte',
+    title: 'Nos véhicules',
     description: 'Comparez les modèles et les tarifs à la journée.',
   },
   {
@@ -33,6 +33,6 @@ export const services = [
     path: 'maintenance',
     icon: 'build',
     title: 'Service entretien',
-    description: 'Consultez les informations d’entretien de la flotte.',
+    description: 'Consultez les informations d’entretien des véhicules.',
   },
 ];

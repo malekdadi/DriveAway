@@ -65,7 +65,8 @@
           <span class="icon" aria-hidden="true">logout</span>
         </button>
       } @else {
-        <button class="button" (click)="auth.login()">
+        <button class="outline" type="button" (click)="auth.openSignup()">Inscription</button>
+        <button class="button" type="button" (click)="auth.login()">
           <span class="icon" aria-hidden="true">person</span> Connexion
         </button>
       }
@@ -89,43 +90,121 @@
       <button class="mini" type="button" aria-label="Fermer" (click)="auth.closeLogin()">×</button>
     </div>
     <p class="eyebrow"><span></span> ESPACE SÉCURISÉ DRIVEAWAY</p>
-    <h2 id="driveaway-login-title">Connexion à votre compte</h2>
-    <p>Authentification par jeton sécurisé OAuth2 / JWT (rôles Client &amp; Administrateur).</p>
+    <div class="actions" role="tablist" aria-label="Authentification">
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="auth.authMode() === 'signin'"
+        [class]="auth.authMode() === 'signin' ? 'button' : 'outline'"
+        (click)="auth.setMode('signin')"
+      >
+        Connexion
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="auth.authMode() === 'signup'"
+        [class]="auth.authMode() === 'signup' ? 'button' : 'outline'"
+        (click)="auth.setMode('signup')"
+      >
+        Inscription
+      </button>
+    </div>
+    <h2 id="driveaway-login-title">
+      {{ auth.authMode() === 'signin' ? 'Connexion à votre compte' : 'Créer un compte client' }}
+    </h2>
     @if (auth.loginError()) {
       <p role="alert" class="feedback">{{ auth.loginError() }}</p>
     }
-    <form class="stack" ngNativeValidate (ngSubmit)="submitLogin()">
-      <label
-        >Identifiant ou e-mail
-        <input
-          type="text"
-          name="username"
-          required
-          autocomplete="username"
-          placeholder="client ou admin"
-          [(ngModel)]="loginUsername"
-        />
-      </label>
-      <label
-        >Mot de passe
-        <input
-          type="password"
-          name="password"
-          required
-          autocomplete="current-password"
-          placeholder="••••••••"
-          [(ngModel)]="loginPassword"
-        />
-      </label>
-      <div class="actions">
-        <button class="button" type="submit" [disabled]="auth.busy()">
-          {{ auth.busy() ? 'Connexion…' : 'Se connecter' }}
-        </button>
-        <button class="outline" type="button" [disabled]="auth.busy()" (click)="auth.closeLogin()">
-          Annuler
-        </button>
-      </div>
-    </form>
+    @if (auth.authMode() === 'signin') {
+      <p>Authentification par jeton sécurisé OAuth2 / JWT (rôles Client &amp; Administrateur).</p>
+      <form class="stack" ngNativeValidate (ngSubmit)="submitLogin()">
+        <label
+          >Identifiant ou e-mail
+          <input
+            type="text"
+            name="username"
+            required
+            autocomplete="username"
+            placeholder="client ou admin"
+            [(ngModel)]="loginUsername"
+          />
+        </label>
+        <label
+          >Mot de passe
+          <input
+            type="password"
+            name="password"
+            required
+            autocomplete="current-password"
+            placeholder="••••••••"
+            [(ngModel)]="loginPassword"
+          />
+        </label>
+        <div class="actions">
+          <button class="button" type="submit" [disabled]="auth.busy()">
+            {{ auth.busy() ? 'Connexion…' : 'Se connecter' }}
+          </button>
+          <button class="outline" type="button" [disabled]="auth.busy()" (click)="auth.closeLogin()">
+            Annuler
+          </button>
+        </div>
+      </form>
+    } @else {
+      <p>Votre profil est enregistré dans DriveAway avec accès Client sécurisé.</p>
+      <form class="stack" ngNativeValidate (ngSubmit)="submitSignup()">
+        <div class="form-row">
+          <label
+            >Nom
+            <input type="text" name="nom" required [(ngModel)]="signupForm.nom" />
+          </label>
+          <label
+            >Prénom
+            <input type="text" name="prenom" required [(ngModel)]="signupForm.prenom" />
+          </label>
+        </div>
+        <label
+          >E-mail
+          <input
+            type="email"
+            name="email"
+            required
+            autocomplete="email"
+            placeholder="nom@exemple.tn"
+            [(ngModel)]="signupForm.email"
+          />
+        </label>
+        <label
+          >Mot de passe (min. 6 caractères)
+          <input
+            type="password"
+            name="signupPassword"
+            required
+            minlength="6"
+            autocomplete="new-password"
+            [(ngModel)]="signupForm.password"
+          />
+        </label>
+        <div class="form-row">
+          <label
+            >Téléphone
+            <input type="tel" name="telephone" [(ngModel)]="signupForm.telephone" />
+          </label>
+          <label
+            >Adresse
+            <input type="text" name="adresse" [(ngModel)]="signupForm.adresse" />
+          </label>
+        </div>
+        <div class="actions">
+          <button class="button" type="submit" [disabled]="auth.busy()">
+            {{ auth.busy() ? 'Création…' : 'Créer mon compte' }}
+          </button>
+          <button class="outline" type="button" [disabled]="auth.busy()" (click)="auth.closeLogin()">
+            Annuler
+          </button>
+        </div>
+      </form>
+    }
   </div>
 </dialog>
 <footer>
@@ -137,7 +216,7 @@
       <span>Location de voitures en Tunisie</span>
     </div>
     <nav class="footer-links" aria-label="Navigation de pied de page">
-      <a routerLink="/vehicules">Notre flotte</a>
+      <a routerLink="/vehicules">Nos véhicules</a>
       <a routerLink="/agences">Nos agences</a>
       <a routerLink="/reservations">Préparer ma location <span aria-hidden="true">↗</span></a>
     </nav>
