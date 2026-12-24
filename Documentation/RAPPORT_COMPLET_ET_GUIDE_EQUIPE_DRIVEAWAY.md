@@ -327,7 +327,118 @@ The core project is **100% functional end-to-end**. However, **two teammates** a
 
 ---
 
-## PART 6 — Golden Rules Before Pushing Any Update
+## PART 6 — Complete Atelier-by-Atelier Testing Guide (From Scratch + Expected Pass/Fail)
+
+> **Important Note on Keycloak & Wissal's `utilisateur-service`:**  
+> Per the professor's rule: **Keycloak is ONLY for security tokens (JWT) and roles (`CLIENT` / `ADMIN`) — NOT for signup or password-reset!**  
+> - In `Documentation/keycloak/driveaway-realm.json`: **`"registrationAllowed": false`** and **`"resetPasswordAllowed": false`** are explicitly disabled.  
+> - **Wissal's Java code (`Backend/utilisateur-service/`) is 100% untouched** from `origin/user` (`User.java`, `UserController.java`, `UserService.java`, `ProfilService.java` have **0 modified lines** — only `Dockerfile`, `.dockerignore`, and 2 properties lines for Docker/Tailscale regex were added). It holds all business user records, profiles, driver licenses, KYC verification, captcha, and chatbot.  
+> - **In Postman / API tests**, always use the **Token-Only (`Direct Access Grant`)** flow below — **no Keycloak login webpage needed!**
+
+### Test 1 — Atelier Eureka Server (`:8761`)
+- **Action:** Open **`http://localhost:8761`** in Chrome (or run `Invoke-RestMethod "http://localhost:8761/eureka/apps"`).
+- **✅ Success:** You see **8 applications** with status **`UP`**: `API-GATEWAY`, `VEHICULE-SERVICE`, `UTILISATEUR-SERVICE`, `RESERVATION-SERVICE`, `FACTURATION-SERVICE`, `AGENCE-SERVICE`, `MAINTENANCE-SERVICE`, `NOTIFICATION-SERVICE`.
+- **❌ If it flops:** If a service is missing or `DOWN`, wait 30 seconds after startup and check its logs (`docker logs driveaway-<service>`). If running without Docker, verify `EUREKA_SERVER_URL` points to `http://localhost:8761/eureka/`.
+
+### Test 2 — Atelier Observabilité / Actuator
+- **Action:** Run in PowerShell:
+  ```powershell
+  foreach ($p in @("8761","8080","8081","8082","8083","8085","8086","8087","8088")) {
+    "$p -> $((Invoke-RestMethod "http://localhost:$p/actuator/health").status)"
+  }
+  ```
+- **✅ Success:** All **9 ports** print **`UP`**.
+- **❌ If it flops:** A `503` or connection error means that container/process stopped, or its DB (MySQL/MongoDB) is offline. Run `docker compose up -d` or check `docker logs`.
+
+### Test 3 — Atelier API Gateway, Dynamic Routing, Load Balancing & Unified Swagger
+- **Action:**
+  1. Open Unified Swagger: **`http://localhost:8080/swagger-ui.html`** (select all 7 services from the top-right dropdown).
+  2. Open Gateway Live Dashboard: **`http://localhost:8080/`** (or Angular `/backoffice` as Admin).
+  3. Test public vs protected dynamic routes in PowerShell:
+     ```powershell
+     Invoke-RestMethod "http://localhost:8080/api/vehicules" | Select-Object -First 2
+     Invoke-RestMethod "http://localhost:8080/api/agences"   | Select-Object -First 2
+     ```
+- **✅ Success:** Swagger opens **`200`** with **7/7** service specs (`/v3/api-docs`); Gateway returns JSON lists routed dynamically via `lb://SERVICE-NAME`. (`VEHICULE-SERVICE` uses custom **`RANDOM`** LoadBalancer; all other services use **`ROUND-ROBIN`**; `vehiculeCB` CircuitBreaker protects `/api/vehicules/**`.)
+- **❌ If it flops:** `503 Service Unavailable` means Eureka hasn't registered that service yet or Gateway's 10s LoadBalancer cache hasn't refreshed — wait 15 seconds and retry.
+
+### Test 4 — Atelier Keycloak Security (Token-Only JWT + Role Matrix `CLIENT` vs `ADMIN`)
+> Remember: **NO built-in Keycloak signup or reset password.** Only fetch JWT tokens and test `401` / `403` / `200`!
+- **Step A — Fetch JWT Tokens (PowerShell or Postman `POST`):**
+  ```powershell
+  $gw = "http://localhost:8080"
+  $kc = "http://localhost:8089/realms/driveaway/protocol/openid-connect/token"
+
+  # 1. CLIENT token (password grant)
+  $clientJwt = (Invoke-RestMethod -Method POST -Uri $kc -ContentType "application/x-www-form-urlencoded" `
+    -Body "grant_type=password&client_id=driveaway-gateway&client_secret=driveaway-gateway-secret&username=client&password=client123").access_token
+
+  # 2. ADMIN token (password grant)
+  $adminJwt = (Invoke-RestMethod -Method POST -Uri $kc -ContentType "application/x-www-form-urlencoded" `
+    -Body "grant_type=password&client_id=driveaway-gateway&client_secret=driveaway-gateway-secret&username=admin&password=admin123").access_token
+
+  # 3. Service Account token (client_credentials grant — machine-to-machine)
+  $svcJwt = (Invoke-RestMethod -Method POST -Uri $kc -ContentType "application/x-www-form-urlencoded" `
+    -Body "grant_type=client_credentials&client_id=driveaway-gateway&client_secret=driveaway-gateway-secret").access_token
+  ```
+- **Step B — Verify RBAC Security Matrix (Expected Results):**
+
+| Call | Token Sent | Expected Status | Meaning |
+| :--- | :--- | :---: | :--- |
+| `GET /api/vehicules` | None | **`200`** | Public catalog browsing |
+| `GET /api/agences` | None | **`200`** | Public agency lookup |
+| `GET /api/reservations` | None | **`401`** | Blocked — token required |
+| `GET /api/reservations` | `Bearer invalid.token` | **`401`** | Blocked — invalid JWT signature |
+| `GET /api/gateway/status` | `CLIENT` | **`403`** | Forbidden — Admin only |
+| `GET /api/maintenance/interventions` | `CLIENT` | **`403`** | Forbidden — Admin only |
+| `GET /api/factures/stats` | `CLIENT` | **`403`** | Forbidden — Admin only |
+| `GET /api/cautions` | `CLIENT` | **`403`** | Forbidden — Admin only (global list) |
+| `PUT /api/factures/1` | `CLIENT` | **`403`** | Forbidden — Admin only |
+| `PATCH /api/reservations/1/confirmation` | `CLIENT` | **`403`** | Forbidden — Admin only |
+| `POST /api/reservations/contrats` | `CLIENT` | **`403`** | Forbidden — Admin only |
+| `PATCH /api/reservations/contrats/1/depart` | `CLIENT` | **`403`** | Forbidden — Admin only |
+| `GET /api/gateway/status` | `ADMIN` or `svcJwt` | **`200`** | Authorized |
+| `GET /api/maintenance/interventions` | `ADMIN` | **`200`** | Authorized |
+| `GET /api/factures/stats` | `ADMIN` | **`200`** | Authorized |
+
+- **❌ If it flops:**
+  - `Connection refused` on `:8089` → Keycloak container is down (`docker start driveaway-keycloak`).
+  - `401` with a valid token → check token expiration (default 5 min) — re-run Step A.
+  - `200` where `403` was expected → check `SECURITY_ENABLED=true` on Gateway.
+
+### Test 5 — Atelier OpenFeign (Synchronous Inter-Microservice Calls)
+1. **Agence → Véhicule:** `GET http://localhost:4200/api/agences/1/vehicules-disponibles`
+   - **✅ Success:** `"modeDegrade": false`, `"vehiculesDisponiblesCount": 4` (real cars from `vehicule-service`).
+   - **❌ If it flops (`modeDegrade: true`):** `vehicule-service` is down or unregistered in Eureka.
+2. **Facturation → Véhicule:** `GET http://localhost:4200/api/factures/vehicules` (with `Bearer $clientJwt`)
+   - **✅ Success:** **7 vehicles**, all **7 priced** (`vehicule-1` Clio `145 DT`, `vehicule-4` Mercedes-Benz Classe E `490 DT`, etc.).
+   - **❌ If it flops:** Returns local IDs (`clio`, `3008`...) without `vehicule-` prefix → fallback activated because `vehicule-service` was unreachable.
+3. **Reservation → User + Véhicule + Agence:** Creating a reservation checks all 3 services; departing/returning flips vehicle status (`LOUE` → `DISPONIBLE`) and updates mileage!
+4. **Maintenance → Véhicule + Reservation:** Creating an immobilisation checks vehicle existence and reservation conflicts.
+
+### Test 6 — Atelier RabbitMQ (Asynchronous Events → DB Updates & MongoDB)
+- **Open RabbitMQ UI:** **`http://localhost:15672`** (`guest` / `guest`) → **Queues and Streams**.
+- **✅ Success:** Active consumers visible:
+  - `vehicule.immobilise` (`1` consumer: `vehicule-service`)
+  - `location.terminee` (`2` consumers: `vehicule-service` + `maintenance-service`)
+  - `notification.user` (`1` consumer: `notification-service`)
+  - `driveaway.notifications` (`1` consumer: `notification-service`, bound to `driveaway.reservation` topic exchange `#`)
+- **Live End-to-End Proofs:**
+  1. Create a user (`POST /api/users`) → Notification Bell receives `User Created` (`sourceService: utilisateur-service`, recipient = user email).
+  2. Immobilise vehicle (`POST /api/maintenance/immobilisations`) → Vehicle flips to **`EN_MAINTENANCE`** in `vehicule-service`! Release (`PATCH .../lever`) → flips back to **`DISPONIBLE`** + MongoDB alert (`sourceService: maintenance-service`).
+  3. Confirm reservation (`PATCH /api/reservations/{id}/confirmation`) → MongoDB saves `Réservation #{id} confirmée` (`sourceService: reservation-service`).
+  4. Pay invoice cash (`POST /api/factures/{id}/paiements/especes`) → MongoDB saves `Paiement confirmé` (`sourceService: facturation-service`).
+  5. Return rental (`PATCH /api/reservations/contrats/{id}/retour`) → `location.terminee` updates vehicle mileage & triggers `VidangeService` auto-check in `maintenance-service`.
+- **❌ If it flops:** Open `docker logs driveaway-notification` and confirm `Connected to RabbitMQ rabbitmq:5672` and `storageBackend: "mongodb"`.
+
+### Test 7 — Atelier Docker Compose (14 Containers)
+- **Action:** `docker compose up -d --build` then `docker ps --format "table {{.Names}}\t{{.Status}}"`.
+- **✅ Success:** **14 containers** running (`12` show **`(healthy)`** + `driveaway-frontend` `:4200` and `driveaway-keycloak` `:8089` Up).
+- **❌ If it flops:** Port already in use → stop local Windows RabbitMQ/MySQL/MongoDB/IntelliJ services occupying `3306`, `27017`, `5672`, `8080–8089`, or `8761`.
+
+---
+
+## PART 7 — Golden Rules Before Pushing Any Update
 
 1. **Never commit changes outside your own microservice folder (`Backend/<your-service>/`) and your Angular folder (`Frontend/DriveAway/src/app/<your-module>/`).**
 2. **Never hardcode `http://localhost:808X` or IPs** in Angular TypeScript files — always call relative `/api/...` paths.
