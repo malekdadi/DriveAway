@@ -1,0 +1,49 @@
+:host {
+  display: block;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  background: center / contain no-repeat;
+}
+:host(.picture-car) {
+  background-image: url('./icons/car.webp');
+}
+:host(.picture-dates) {
+  background-image: url('./icons/dates.webp');
+}
+:host(.picture-options) {
+  background-image: url('./icons/options.webp');
+}
+:host(.picture-summary) {
+  background-image: url('./icons/summary.webp');
+}
+:host(.picture-contract) {
+  background-image: url('./icons/contract.webp');
+}
+:host(.picture-key) {
+  background-image: url('./icons/key.webp');
+}
+:host(.picture-booked) {
+  background-image: url('./icons/booked.webp');
+}
+:host(.picture-waiting) {
+  background-image: url('./icons/waiting.webp');
+}
+:host(.picture-pin) {
+  background-image: url('./icons/pin.webp');
+}
+:host(.picture-flag) {
+  background-image: url('./icons/flag.webp');
+}
+:host(.picture-timer) {
+  background-image: url('./icons/timer.webp');
+}
+:host(.picture-licence) {
+  background-image: url('./icons/licence.webp');
+}
+:host(.picture-compass) {
+  background-image: url('./icons/compass.webp');
+}
+:host(.picture-baby) {
+  background-image: url('./icons/baby.webp');
+}

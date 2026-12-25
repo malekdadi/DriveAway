@@ -1,96 +1,781 @@
 <div class="stack">
-  <form ngNativeValidate class="actions" (ngSubmit)="load()">
-    <label>Du<input type="date" required name="start" [(ngModel)]="debut" /></label
-    ><label>Au<input type="date" required name="end" [min]="debut" [(ngModel)]="fin" /></label
-    ><button class="outline">Actualiser</button>
-  </form>
-  <app-feedback [state]="this" />
-  <div class="metrics">
-    <div>
-      Chiffre d’affaires<strong>{{ revenue() ?? '—' }} DT</strong>
-    </div>
-    <div>
-      En attente<strong>{{ pending()?.totalElements ?? '—' }}</strong>
-    </div>
-    <div>
-      Retards<strong>{{ late().length }}</strong>
-    </div>
-    <div>
-      Transferts<strong>{{ transfers().length }}</strong>
-    </div>
-  </div>
-  @for (r of late(); track r.numeroContrat) {
-    <p class="feedback">
-      {{ r.numeroContrat }} · {{ r.joursRetard }} j de retard · {{ r.fraisRetardEstimes }} DT
-      estimés
-    </p>
-  }
-  <h2>À confirmer</h2>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>N°</th>
-          <th>Client</th>
-          <th>Véhicule</th>
-          <th>Dates</th>
-          <th>Estimation</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (r of pending()?.content; track r.idReservation) {
-          <tr>
-            <td data-label="N°">#{{ r.idReservation }}</td>
-            <td data-label="Client">{{ r.clientId }}</td>
-            <td data-label="Véhicule">{{ r.vehiculeId }}</td>
-            <td data-label="Dates">{{ r.dateDebut }} → {{ r.dateFin }}</td>
-            <td data-label="Estimation">{{ r.montantEstime }} DT</td>
-            <td data-label="Action">
-              <button class="mini" (click)="confirm(r)">Confirmer</button>
-            </td>
-          </tr>
-        } @empty {
-          <tr>
-            <td colspan="6">Aucune réservation en attente.</td>
-          </tr>
+  <nav class="tabs" aria-label="Gestion des réservations">
+    @for (t of tabs; track t[0]) {
+      <button type="button" [attr.aria-pressed]="tab() === t[0]" (click)="show(t[0])">
+        {{ t[1] }}
+        @if (t[0] === 'attente' && toHandle()) {
+          <b>{{ toHandle() }}</b>
         }
-      </tbody>
-    </table>
-  </div>
-  @if ((pending()?.totalPages ?? 0) > 1) {
-    <div class="actions">
-      <button class="mini" [disabled]="!page" (click)="load(page - 1)">Précédent</button
-      ><button class="mini" [disabled]="page + 1 == pending()?.totalPages" (click)="load(page + 1)">
-        Suivant
       </button>
-    </div>
+    }
+  </nav>
+  <app-feedback [state]="this" />
+
+  @if (action(); as a) {
+    <form class="surface stack action" ngNativeValidate (ngSubmit)="submit()">
+      <h3>{{ a.title }}</h3>
+      <div class="actions">
+        @if (a.field) {
+          <label
+            >{{ a.field
+            }}<input
+              type="number"
+              name="value"
+              required
+              [min]="a.min ?? 0"
+              [step]="a.kind === 'contract' || a.kind === 'deposit' ? '0.01' : '1'"
+              [(ngModel)]="value"
+          /></label>
+        }
+        @if (a.kind === 'upgrade') {
+          <label
+            >Motif<select name="reason" [(ngModel)]="reason">
+              @for (r of reasons; track r[0]) {
+                <option [value]="r[0]">{{ r[1] }}</option>
+              }
+            </select></label
+          >
+        }
+        <button class="button" [disabled]="busy()">
+          <app-reservation-icon name="check" />Valider
+        </button>
+        <button class="outline" type="button" (click)="action.set(null)">
+          <app-reservation-icon name="close" />Fermer
+        </button>
+      </div>
+    </form>
   }
-  <form class="surface actions" ngNativeValidate (ngSubmit)="contract()">
-    <label
-      >N° réservation confirmée<input
-        type="number"
-        min="1"
-        name="reservation"
-        required
-        [(ngModel)]="reservationId" /></label
-    ><label
-      >Caution (DT)<input
-        type="number"
-        min="0"
-        name="caution"
-        step="0.01"
-        required
-        [(ngModel)]="caution" /></label
-    ><button class="button" [disabled]="busy()">Établir le contrat</button>
-  </form>
-  <h2>Rééquilibrage des véhicules</h2>
-  @for (t of transfers(); track $index) {
-    <div class="surface line">
-      Véhicule #{{ t.vehiculeId }} · Agence {{ t.agenceDepartId }} → {{ t.agenceArriveeId
-      }}<span class="badge" [class.danger]="t.urgent">Avant le {{ t.avantLe }}</span>
-    </div>
-  } @empty {
-    <p>Aucun transfert requis.</p>
+
+  @switch (tab()) {
+    @case ('bord') {
+      <form ngNativeValidate class="actions" (ngSubmit)="load()">
+        <label>Du<input type="date" required name="start" [(ngModel)]="debut" /></label>
+        <label>Au<input type="date" required name="end" [min]="debut" [(ngModel)]="fin" /></label>
+        <button class="outline" [disabled]="busy()">
+          <app-reservation-icon name="refresh" />Actualiser
+        </button>
+      </form>
+      @if (summary(); as s) {
+        <div class="metrics">
+          <div>
+            <app-reservation-icon name="money" />Chiffre d’affaires<strong>{{
+              money(s.chiffreAffaires.chiffreAffaires)
+            }}</strong>
+          </div>
+          <div>
+            <app-reservation-icon name="car" />Taux d’occupation<strong
+              >{{ s.occupation.tauxOccupationGlobal }} %</strong
+            >
+          </div>
+          <div>
+            <app-reservation-icon name="clock" />Durée moyenne<strong
+              >{{ s.dureeLocations.dureeMoyenneJours }} j</strong
+            >
+          </div>
+          <div>
+            <app-reservation-icon name="close" />Annulations<strong
+              >{{ s.annulations.tauxAnnulation }} %</strong
+            >
+          </div>
+        </div>
+        @for (r of late(); track r.numeroContrat) {
+          <p class="feedback">
+            {{ r.numeroContrat }} · {{ r.joursRetard }} j de retard ·
+            {{ money(r.fraisRetardEstimes) }} de frais estimés
+          </p>
+        }
+        <div class="two">
+          <section class="surface">
+            <h3>Chiffre d’affaires par mois en {{ fin.slice(0, 4) }}</h3>
+            <div class="chart">
+              @for (m of monthly()?.mois; track m.mois) {
+                <div [title]="m.libelle + ' : ' + money(m.chiffreAffaires)">
+                  <small>{{ m.chiffreAffaires ? money(m.chiffreAffaires) : '' }}</small>
+                  <i [style.height.%]="(m.chiffreAffaires / peak()) * 78"></i>
+                  <span>{{ months[m.mois - 1] }}</span>
+                </div>
+              }
+            </div>
+          </section>
+          <section class="surface">
+            <h3>Voitures les plus rentables</h3>
+            <ol class="rank">
+              @for (v of s.top5VehiculesRentables.classement; track v.vehiculeId) {
+                <li>
+                  <span
+                    >{{ car(v.vehiculeId) }}<small>{{ v.nombreLocations }} location(s)</small></span
+                  ><strong>{{ money(v.chiffreAffaires) }}</strong>
+                </li>
+              } @empty {
+                <li>Aucune location terminée sur la période.</li>
+              }
+            </ol>
+          </section>
+          <section class="surface">
+            <h3>Occupation par voiture</h3>
+            <ul class="bars">
+              @for (v of s.occupation.vehicules; track v.vehiculeId) {
+                <li>
+                  <span>{{ car(v.vehiculeId) }}</span><meter
+                    min="0"
+                    max="100"
+                    [value]="v.tauxOccupation"
+                    [attr.aria-label]="car(v.vehiculeId)"
+                  ></meter
+                  ><b>{{ v.tauxOccupation }} %</b>
+                </li>
+              } @empty {
+                <li>Aucune réservation sur la période.</li>
+              }
+            </ul>
+          </section>
+          <section class="surface">
+            <h3>Pourquoi les clients annulent</h3>
+            <ul class="rank">
+              @for (m of s.annulations.parMotif; track m.motif) {
+                <li>
+                  <span>{{ label(m.motif) }}</span><strong>{{ m.nombre }}</strong>
+                </li>
+              } @empty {
+                <li>Aucune annulation sur la période.</li>
+              }
+            </ul>
+            <p>Frais d’annulation : {{ money(s.annulations.fraisAnnulationEncaisses) }}</p>
+          </section>
+        </div>
+      }
+    }
+
+    @case ('reservations') {
+      <form class="actions" (ngSubmit)="load(0)">
+        <label
+          >Statut<select name="status" [(ngModel)]="status" (ngModelChange)="load(0)">
+            <option value="">Tous</option>
+            @for (s of ['EN_ATTENTE', 'CONFIRMEE', 'TERMINEE', 'ANNULEE']; track s) {
+              <option [value]="s">{{ label(s) }}</option>
+            }
+          </select></label
+        >
+        <label
+          >Client
+          @if (clients().length) {
+            <select name="client" [(ngModel)]="client" (ngModelChange)="load(0)">
+              <option [ngValue]="null">Tous</option>
+              @for (u of clients(); track u.idUser) {
+                <option [ngValue]="u.idUser">{{ u.prenom }} {{ u.nom }} (n° {{ u.idUser }})</option>
+              }
+            </select>
+          } @else {
+            <input type="number" min="1" name="client" placeholder="N°" [(ngModel)]="client" />
+          }
+        </label>
+        <label
+          >N° véhicule<input type="number" min="1" name="vehicle" [(ngModel)]="vehicle"
+        /></label>
+        <label>Du<input type="date" name="from" [(ngModel)]="from" /></label>
+        <label>Au<input type="date" name="until" [min]="from" [(ngModel)]="until" /></label>
+        <button class="outline" [disabled]="busy()">
+          <app-reservation-icon name="search" />Rechercher
+        </button>
+      </form>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>N°</th>
+              <th>Client</th>
+              <th>Voiture</th>
+              <th>Dates</th>
+              <th>Montant</th>
+              <th>Statut</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of reservations()?.content; track r.idReservation) {
+              <tr>
+                <td data-label="N°">
+                  {{ r.idReservation }}<br /><small>{{ frDateTime(r.dateReservation) }}</small>
+                </td>
+                <td data-label="Client">{{ clientName(r.clientId) }}</td>
+                <td data-label="Voiture">{{ car(r.vehiculeId) }}</td>
+                <td data-label="Dates">{{ frDate(r.dateDebut) }} → {{ frDate(r.dateFin) }}</td>
+                <td data-label="Montant">{{ money(r.montantEstime) }}</td>
+                <td data-label="Statut">
+                  <span
+                    class="badge"
+                    [class.good]="r.statut === 'CONFIRMEE'"
+                    [class.danger]="r.statut === 'ANNULEE'"
+                    [class.pending]="r.statut === 'EN_ATTENTE'"
+                    >{{ label(r.statut) }}</span
+                  >
+                </td>
+                <td data-label="Actions">
+                  <div class="actions">
+                    <button
+                      class="mini"
+                      type="button"
+                      [attr.aria-expanded]="opened() === r.idReservation"
+                      (click)="toggle(r.idReservation)"
+                    >
+                      <app-reservation-icon name="down" />Détails
+                    </button>
+                    @if (r.statut === 'EN_ATTENTE') {
+                      <button
+                        class="mini good"
+                        type="button"
+                        [disabled]="busy()"
+                        (click)="confirm(r)"
+                      >
+                        <app-reservation-icon name="check" />Confirmer
+                      </button>
+                    }
+                    @if (r.statut === 'CONFIRMEE') {
+                      <button class="mini" type="button" [disabled]="busy()" (click)="establish(r)">
+                        <app-reservation-icon name="document" />Contrat
+                      </button>
+                    }
+                    @if (r.statut === 'EN_ATTENTE' || r.statut === 'CONFIRMEE') {
+                      <button class="mini" type="button" [disabled]="busy()" (click)="upgrade(r)">
+                        <app-reservation-icon name="swap" />Remplacer la voiture
+                      </button>
+                      <button
+                        class="mini danger"
+                        type="button"
+                        [disabled]="busy()"
+                        (click)="cancel(r)"
+                      >
+                        <app-reservation-icon name="close" />Annuler
+                      </button>
+                    }
+                    @if (r.statut !== 'CONFIRMEE') {
+                      <button
+                        class="mini danger"
+                        type="button"
+                        [disabled]="busy()"
+                        (click)="remove(r)"
+                      >
+                        <app-reservation-icon name="delete" />Supprimer
+                      </button>
+                    }
+                  </div>
+                </td>
+              </tr>
+              @if (opened() === r.idReservation) {
+                <tr class="detail">
+                  <td colspan="7">
+                    <app-contract-panel
+                      [reservationId]="r.idReservation"
+                      [client]="clientName(r.clientId)"
+                      [contact]="contact(r.clientId)"
+                      [carName]="car"
+                      [agencyName]="agency"
+                      [admin]="true"
+                    />
+                  </td>
+                </tr>
+              }
+            } @empty {
+              <tr>
+                <td colspan="7">Aucune réservation ne correspond.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @case ('contrats') {
+      <label class="narrow"
+        >Statut<select name="contractStatus" [(ngModel)]="contractStatus" (ngModelChange)="load(0)">
+          <option value="">Tous</option>
+          @for (s of ['EN_COURS', 'TERMINE', 'RESILIE']; track s) {
+            <option [value]="s">{{ label(s) }}</option>
+          }
+        </select></label
+      >
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Contrat</th>
+              <th>Client</th>
+              <th>Voiture</th>
+              <th>Signature</th>
+              <th>Kilométrage</th>
+              <th>Montant</th>
+              <th>Caution</th>
+              <th>Statut</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of contracts()?.content; track c.idContrat) {
+              <tr>
+                <td data-label="Contrat">
+                  <strong class="number">{{ c.numeroContrat }}</strong><br /><small
+                    >Réservation n° {{ c.reservationId }}</small
+                  >
+                  @if (c.dateCreation) {
+                    <br /><small>{{ frDateTime(c.dateCreation) }}</small>
+                  }
+                </td>
+                <td data-label="Client">{{ clientName(c.clientId) }}</td>
+                <td data-label="Voiture">{{ car(c.vehiculeId) }}</td>
+                <td data-label="Signature">
+                  <span
+                    class="badge"
+                    [class.good]="c.signe"
+                    [class.pending]="!c.signe && c.statut === 'EN_COURS'"
+                    >{{
+                      c.signe ? 'Signé' : c.statut === 'EN_COURS' ? 'À signer' : 'Non signé'
+                    }}</span
+                  >
+                </td>
+                <td data-label="Kilométrage">
+                  {{ c.kilometrageDepart ?? '—' }} → {{ c.kilometrageRetour ?? '—' }}
+                </td>
+                <td data-label="Montant">{{ money(c.montantFinal ?? c.montantTotal) }}</td>
+                <td data-label="Caution">{{ money(c.caution) }}</td>
+                <td data-label="Statut">
+                  <span
+                    class="badge"
+                    [class.good]="c.statut === 'EN_COURS'"
+                    [class.danger]="c.statut === 'RESILIE'"
+                    >{{ label(c.statut) }}</span
+                  >
+                </td>
+                <td data-label="Actions">
+                  <div class="actions">
+                    <button
+                      class="mini"
+                      type="button"
+                      [attr.aria-expanded]="opened() === c.reservationId"
+                      (click)="toggle(c.reservationId)"
+                    >
+                      <app-reservation-icon name="down" />Détails
+                    </button>
+                    <button class="mini" type="button" [disabled]="busy()" (click)="pdf(c)">
+                      <app-reservation-icon name="document" />PDF
+                    </button>
+                    @if (c.statut === 'EN_COURS') {
+                      @if (c.kilometrageDepart != null) {
+                        <button
+                          class="mini good"
+                          type="button"
+                          [disabled]="busy()"
+                          (click)="comeBack(c)"
+                        >
+                          <app-reservation-icon name="back" />Retour
+                        </button>
+                      } @else if (c.signe) {
+                        <button
+                          class="mini good"
+                          type="button"
+                          [disabled]="busy()"
+                          (click)="departure(c)"
+                        >
+                          <app-reservation-icon name="next" />Départ
+                        </button>
+                      } @else {
+                        <button class="mini" type="button" [disabled]="busy()" (click)="deposit(c)">
+                          <app-reservation-icon name="money" />Caution
+                        </button>
+                      }
+                      @if (c.kilometrageDepart == null) {
+                        <button
+                          class="mini danger"
+                          type="button"
+                          [disabled]="busy()"
+                          (click)="terminate(c)"
+                        >
+                          <app-reservation-icon name="close" />Résilier
+                        </button>
+                      }
+                    }
+                    @if (c.statut !== 'EN_COURS' || c.kilometrageDepart == null) {
+                      <button
+                        class="mini danger"
+                        type="button"
+                        [disabled]="busy()"
+                        (click)="removeContract(c)"
+                      >
+                        <app-reservation-icon name="delete" />Supprimer
+                      </button>
+                    }
+                  </div>
+                </td>
+              </tr>
+              @if (opened() === c.reservationId) {
+                <tr class="detail">
+                  <td colspan="9">
+                    <app-contract-panel
+                      [reservationId]="c.reservationId"
+                      [client]="clientName(c.clientId)"
+                      [contact]="contact(c.clientId)"
+                      [carName]="car"
+                      [agencyName]="agency"
+                      [admin]="true"
+                    />
+                  </td>
+                </tr>
+              }
+            } @empty {
+              <tr>
+                <td colspan="9">Aucun contrat ne correspond.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @case ('options') {
+      <h2>Catalogue</h2>
+      @for (o of options(); track o.code) {
+        <form class="surface option" ngNativeValidate (ngSubmit)="save(o)">
+          <label>Nom<input [name]="'l' + o.code" required [(ngModel)]="o.libelle" /></label>
+          <label
+            >Prix / jour (DT)<input
+              type="number"
+              min="0"
+              step="0.01"
+              [name]="'p' + o.code"
+              required
+              [(ngModel)]="o.prixJournalier"
+          /></label>
+          <label
+            >Plafond (DT)<input
+              type="number"
+              min="0"
+              step="0.01"
+              [name]="'m' + o.code"
+              placeholder="Aucun"
+              [(ngModel)]="o.plafond"
+          /></label>
+          <label
+            >Quantité max<input
+              type="number"
+              min="1"
+              [name]="'q' + o.code"
+              required
+              [(ngModel)]="o.quantiteMax"
+          /></label>
+          <label class="check"
+            ><input type="checkbox" [name]="'a' + o.code" [(ngModel)]="o.actif" /> Proposée</label
+          >
+          <button class="mini" [disabled]="busy()">
+            <app-reservation-icon name="save" />Enregistrer
+          </button>
+        </form>
+      }
+      <details class="surface">
+        <summary><app-reservation-icon name="plus" />Ajouter une option</summary>
+        <form class="option" ngNativeValidate (ngSubmit)="add()">
+          <label
+            >Code<input
+              name="code"
+              required
+              pattern="[A-Za-z0-9_]+"
+              placeholder="PORTE_VELO"
+              [(ngModel)]="draft.code"
+          /></label>
+          <label
+            >Nom<input name="libelle" required placeholder="Porte-vélo" [(ngModel)]="draft.libelle"
+          /></label>
+          <label
+            >Prix / jour (DT)<input
+              type="number"
+              min="0"
+              step="0.01"
+              name="prix"
+              required
+              [(ngModel)]="draft.prixJournalier"
+          /></label>
+          <label
+            >Quantité max<input
+              type="number"
+              min="1"
+              name="max"
+              required
+              [(ngModel)]="draft.quantiteMax"
+          /></label>
+          <label class="check"
+            ><input type="checkbox" name="limite" [(ngModel)]="draft.stockLimite" /> Stock par
+            agence</label
+          >
+          <button class="button" [disabled]="busy()">
+            <app-reservation-icon name="plus" />Ajouter l’option
+          </button>
+        </form>
+      </details>
+      <h2>Stock par agence</h2>
+      <label class="narrow"
+        >Agence
+        @if (agencies().length) {
+          <select name="stockAgency" [(ngModel)]="stockAgency" (ngModelChange)="load()">
+            @for (a of agencies(); track a.id) {
+              <option [ngValue]="a.id">{{ a.nom }}</option>
+            }
+          </select>
+        } @else {
+          <input
+            type="number"
+            min="1"
+            name="stockAgency"
+            [(ngModel)]="stockAgency"
+            (change)="load()"
+          />
+        }
+      </label>
+      @for (s of stock(); track s.code) {
+        <form class="surface line" ngNativeValidate (ngSubmit)="saveStock(s)">
+          <span
+            ><strong>{{ s.libelle }}</strong
+            ><br /><small>{{ s.restant }} disponible(s) aujourd’hui</small></span
+          >
+          <span class="actions stock"
+            ><input
+              type="number"
+              min="0"
+              required
+              [name]="s.code"
+              [attr.aria-label]="'Stock de ' + s.libelle"
+              [(ngModel)]="s.stock"
+            /><button class="mini" [disabled]="busy()">
+              <app-reservation-icon name="save" />Enregistrer
+            </button></span
+          >
+        </form>
+      }
+    }
+
+    @case ('attente') {
+      <div class="line">
+        <p>
+          Si la voiture demandée se libère, le client est prévenu automatiquement. En attendant,
+          vous pouvez lui proposer une voiture semblable.
+        </p>
+        <button class="outline" type="button" [disabled]="busy()" (click)="process()">
+          <app-reservation-icon name="send" />Envoyer les offres maintenant
+        </button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Position</th>
+              <th>Client</th>
+              <th>Voiture</th>
+              <th>Dates</th>
+              <th>Statut</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (w of waits(); track w.idDemande) {
+              <tr>
+                <td data-label="Position">{{ w.position ?? '—' }}</td>
+                <td data-label="Client">{{ clientName(w.clientId) }}</td>
+                <td data-label="Voiture">{{ car(w.vehiculeId) }}</td>
+                <td data-label="Dates">{{ frDate(w.dateDebut) }} → {{ frDate(w.dateFin) }}</td>
+                <td data-label="Statut">
+                  <span
+                    class="badge wrap"
+                    [class.good]="w.statut === 'OFFRE_ENVOYEE' || !!openProposals(w).length"
+                    [class.pending]="w.statut === 'EN_ATTENTE' && !openProposals(w).length"
+                    >{{ waitState(w) }}</span
+                  >
+                </td>
+                <td data-label="Action">
+                  <div class="actions">
+                    @if (w.statut === 'EN_ATTENTE' && !openProposals(w).length) {
+                      <button
+                        class="mini main"
+                        type="button"
+                        [disabled]="busy()"
+                        [attr.aria-expanded]="proposing()?.idDemande === w.idDemande"
+                        (click)="propose(w)"
+                      >
+                        <app-reservation-icon name="car" />Proposer une voiture
+                      </button>
+                    }
+                    @if (w.statut === 'EN_ATTENTE' || w.statut === 'OFFRE_ENVOYEE') {
+                      <button
+                        class="mini danger"
+                        type="button"
+                        [disabled]="busy()"
+                        (click)="leave(w)"
+                      >
+                        <app-reservation-icon name="close" />Retirer
+                      </button>
+                    }
+                  </div>
+                </td>
+              </tr>
+              @if (proposing()?.idDemande === w.idDemande) {
+                <tr>
+                  <td colspan="6">
+                    <div class="stack">
+                      <h3>
+                        Voitures libres du {{ frDate(w.dateDebut) }} au {{ frDate(w.dateFin) }}
+                      </h3>
+                      <p>
+                        Demandée : {{ car(w.vehiculeId) }}, {{ money(w.prixJournalier) }} / jour.
+                        Choisissez 1 à 3 voitures : elles seront bloquées 2 h pour
+                        {{ clientName(w.clientId) }}.
+                      </p>
+                      <div class="candidates">
+                        @for (c of candidates(); track c.vehiculeId) {
+                          <label class="candidate">
+                            <input
+                              type="checkbox"
+                              [checked]="picked().includes(c.vehiculeId)"
+                              [disabled]="
+                                !c.prix ||
+                                (picked().length === 3 && !picked().includes(c.vehiculeId))
+                              "
+                              (change)="pick(c.vehiculeId)"
+                            />
+                            <span>
+                              <strong>{{ c.marque }} {{ c.modele }}</strong>
+                              <small
+                                >{{ c.categorie }} ·
+                                {{ c.memeCategorie ? 'même catégorie' : 'catégorie supérieure' }} ·
+                                {{ c.immatriculation }}</small
+                              >
+                              <small>{{
+                                c.prix
+                                  ? money(c.prix) +
+                                    ' / jour (' +
+                                    (c.ecart > 0 ? '+' : '') +
+                                    money(c.ecart) +
+                                    ')'
+                                  : 'Pas de tarif : ne peut pas être proposée'
+                              }}</small>
+                            </span>
+                          </label>
+                        } @empty {
+                          <p>
+                            Aucune voiture de même catégorie ou de catégorie supérieure n’est libre
+                            à ces dates.
+                          </p>
+                        }
+                      </div>
+                      <div class="actions">
+                        @if (candidates().length) {
+                          <button
+                            class="button"
+                            type="button"
+                            [disabled]="busy() || !picked().length"
+                            (click)="sendProposals(w)"
+                          >
+                            <app-reservation-icon name="send" />Envoyer au client{{
+                              picked().length ? ' (' + picked().length + ')' : ''
+                            }}
+                          </button>
+                        }
+                        <button class="outline" type="button" (click)="proposing.set(null)">
+                          <app-reservation-icon name="close" />Fermer
+                        </button>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              }
+            } @empty {
+              <tr>
+                <td colspan="6">Personne n’attend de voiture.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @case ('flotte') {
+      <div class="line">
+        <h2>Voitures par agence</h2>
+        <button class="outline" type="button" [disabled]="busy()" (click)="check()">
+          <app-reservation-icon name="swap" />Remplacer les voitures en panne
+        </button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Agence</th>
+              <th>Présentes</th>
+              <th>Départs prévus</th>
+              <th>Retours prévus</th>
+              <th>Situation</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (a of fleet()?.agences; track a.agenceId) {
+              <tr>
+                <td data-label="Agence">{{ agency(a.agenceId) }}</td>
+                <td data-label="Présentes">{{ a.vehiculesPresents }}</td>
+                <td data-label="Départs prévus">{{ a.departsPrevus }}</td>
+                <td data-label="Retours prévus">{{ a.retoursPrevus }}</td>
+                <td data-label="Situation">
+                  <span
+                    class="badge"
+                    [class.danger]="a.statut === 'DEFICIT'"
+                    [class.good]="a.statut === 'EQUILIBRE'"
+                    >{{ label(a.statut) }}</span
+                  >
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5">Aucune donnée de flotte.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <h2>Voitures à déplacer</h2>
+      @for (t of transfers(); track $index) {
+        <div class="surface line">
+          <span
+            ><strong>{{ car(t.vehiculeId) }}</strong
+            ><br />{{ agency(t.agenceDepartId) }} → {{ agency(t.agenceArriveeId) }}</span
+          >
+          <span class="badge" [class.danger]="t.urgent"
+            >{{ t.urgent ? 'Urgent · ' : '' }}Avant le {{ frDate(t.avantLe) }}</span
+          >
+        </div>
+      } @empty {
+        <p>Aucun déplacement nécessaire.</p>
+      }
+      @for (s of fleet()?.suggestions; track $index) {
+        <p>
+          Conseil : déplacer {{ s.nombreVehicules }} voiture(s) de
+          {{ agency(s.agenceSourceId) }} vers {{ agency(s.agenceDestinationId) }}.
+        </p>
+      }
+    }
+  }
+
+  @if (tab() === 'reservations' || tab() === 'contrats') {
+    @let pages =
+      (tab() === 'reservations' ? reservations()?.totalPages : contracts()?.totalPages) ?? 0;
+    @if (pages > 1) {
+      <div class="actions">
+        <button class="mini" type="button" [disabled]="!page || busy()" (click)="load(page - 1)">
+          <app-reservation-icon name="back" />Précédent
+        </button>
+        <span class="page">Page {{ page + 1 }} sur {{ pages }}</span>
+        <button
+          class="mini"
+          type="button"
+          [disabled]="page + 1 >= pages || busy()"
+          (click)="load(page + 1)"
+        >
+          Suivant<app-reservation-icon name="next" />
+        </button>
+      </div>
+    }
   }
 </div>

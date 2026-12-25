@@ -1,0 +1,101 @@
+/* Barre des étapes : verte = terminée, rouge = en cours, estompée = à venir. */
+.steps {
+  display: flex;
+  justify-self: start;
+  max-width: 100%;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.steps li {
+  display: flex;
+  align-items: center;
+}
+.steps button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 12px 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 750;
+  white-space: nowrap;
+  transition: background 0.2s;
+}
+.steps button:enabled:hover {
+  background: var(--blue-tint);
+}
+.steps button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.steps [aria-current],
+.steps [aria-current]:enabled:hover {
+  background: var(--red-tint);
+  color: var(--red-dark);
+}
+.steps .past button {
+  color: var(--success);
+}
+.steps .next button {
+  color: var(--muted);
+}
+.next app-reservation-picture {
+  opacity: 0.6;
+}
+.mark {
+  position: relative;
+}
+.mark app-reservation-picture {
+  width: 28px;
+  height: 28px;
+}
+.seal {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--surface);
+  border-radius: 50%;
+  background: #0b7a5e;
+  color: #fff;
+  font-size: 0.5rem;
+}
+.link {
+  display: flex;
+  margin-inline: 5px;
+  color: #9fb0c4;
+  font-size: 0.72rem;
+}
+.past .link {
+  color: var(--success);
+}
+@media (max-width: 760px) {
+  .steps {
+    justify-self: stretch;
+    justify-content: space-between;
+  }
+  .steps button {
+    gap: 6px;
+    padding: 4px;
+    font-size: 0.76rem;
+  }
+  .link {
+    margin-inline: 0;
+    font-size: 0.6rem;
+  }
+  /* Sur téléphone, seul le nom de l'étape en cours reste affiché. */
+  .steps li button:not([aria-current]) .label {
+    display: none;
+  }
+}

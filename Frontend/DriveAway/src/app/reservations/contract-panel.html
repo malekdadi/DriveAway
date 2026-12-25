@@ -1,0 +1,180 @@
+<app-feedback [state]="this" />
+@if (reservation(); as r) {
+  <article class="contract">
+    <header>
+      <div>
+        <small>DriveAway · Contrat de location</small>
+        <h3>{{ contract()?.numeroContrat ?? 'Contrat pas encore établi' }}</h3>
+        @if (contract()?.dateCreation; as date) {
+          <p>Établi le {{ frDateTime(date) }}</p>
+        }
+      </div>
+      @if (contract(); as c) {
+        <span
+          class="badge"
+          [class.good]="c.signe"
+          [class.pending]="!c.signe && c.statut === 'EN_COURS'"
+          [class.danger]="c.statut === 'RESILIE'"
+          >{{ c.statut === 'RESILIE' ? 'Résilié' : c.signe ? 'Signé' : 'À signer' }}</span
+        >
+      }
+    </header>
+    <dl class="facts">
+      <div>
+        <dt>Client</dt>
+        <dd>
+          {{ client() || 'Client n° ' + r.clientId }}<small>n° {{ r.clientId }}</small>
+          @if (contact()) {
+            <small>{{ contact() }}</small>
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>Voiture</dt>
+        <dd>{{ carName()(r.vehiculeId) }}</dd>
+      </div>
+      <div>
+        <dt>Départ</dt>
+        <dd>
+          {{ frDate(r.dateDebut) }}<small>{{ agencyName()(r.agenceRetraitId) }}</small>
+        </dd>
+      </div>
+      <div>
+        <dt>Retour</dt>
+        <dd>
+          {{ frDate(r.dateFin) }}<small>{{ agencyName()(r.agenceRetourId) }}</small>
+        </dd>
+      </div>
+      <div>
+        <dt>Réservation</dt>
+        <dd>
+          n° {{ r.idReservation }} · {{ label(r.statut)
+          }}<small>faite le {{ frDateTime(r.dateReservation) }}</small>
+        </dd>
+      </div>
+    </dl>
+    <dl class="prices">
+      <div>
+        <dt>
+          Location, {{ countDays(r.dateDebut, r.dateFin) }} jour(s) à
+          {{ money(r.prixJournalier) }}
+        </dt>
+        <dd>{{ money(rental(r)) }}</dd>
+      </div>
+      @if (r.fraisAllerSimple) {
+        <div>
+          <dt>
+            {{ r.fraisAllerSimple < 0 ? 'Bonus agence de retour' : 'Retour dans une autre agence' }}
+          </dt>
+          <dd>{{ money(r.fraisAllerSimple) }}</dd>
+        </div>
+      }
+      @for (l of options()?.lignes; track l.code) {
+        <div>
+          <dt>
+            {{ l.libelle }}{{ l.quantite > 1 ? ' × ' + l.quantite : '' }}
+            @for (d of l.conducteurs; track $index) {
+              <small>{{ d.nomComplet }}, né(e) le {{ frDate(d.dateNaissance) }}</small>
+            }
+          </dt>
+          <dd>{{ money(l.montant) }}</dd>
+        </div>
+      }
+      <div class="total">
+        <dt>Total</dt>
+        <dd>{{ money(contract()?.montantTotal ?? r.montantEstime) }}</dd>
+      </div>
+      @if (contract(); as c) {
+        @if (c.fraisRetard) {
+          <div>
+            <dt>Frais de retard</dt>
+            <dd>{{ money(c.fraisRetard) }}</dd>
+          </div>
+        }
+        @if (c.montantFinal != null) {
+          <div class="total">
+            <dt>Total final</dt>
+            <dd>{{ money(c.montantFinal) }}</dd>
+          </div>
+        }
+        <div>
+          <dt>Caution</dt>
+          <dd>{{ money(c.caution) }}</dd>
+        </div>
+      }
+      @if (r.fraisAnnulation) {
+        <div>
+          <dt>Frais d’annulation</dt>
+          <dd>{{ money(r.fraisAnnulation) }}</dd>
+        </div>
+      }
+    </dl>
+    @if (contract(); as c) {
+      @if (c.signeLe) {
+        <p class="signed">
+          <app-reservation-icon name="check" /> Signé électroniquement le
+          {{ frDateTime(c.signeLe) }}
+        </p>
+      } @else if (!admin() && c.statut === 'EN_COURS') {
+        @if (!sent()) {
+          <div class="sign">
+            <button class="button" type="button" [disabled]="busy()" (click)="otp(c)">
+              <app-reservation-icon name="edit" />Signer le contrat
+            </button>
+            <small>Vous recevrez un code à 6 chiffres pour confirmer votre signature.</small>
+          </div>
+        } @else {
+          <form ngNativeValidate class="code" (ngSubmit)="sign(c)">
+            <p role="status">
+              @if (sent()!.codeDemo; as demo) {
+                Votre code de signature : <strong>{{ demo }}</strong><small
+                  >Affiché ici pour la démonstration. Il est valable 10 minutes.</small
+                >
+              } @else {
+                {{ sent()!.message }}
+              }
+            </p>
+            <div class="sign">
+              <input
+                name="code"
+                required
+                pattern="[0-9]{6}"
+                maxlength="6"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                placeholder="Recopiez le code"
+                aria-label="Code de signature à 6 chiffres"
+                [(ngModel)]="code"
+              />
+              <button class="button" [disabled]="busy()">
+                <app-reservation-icon name="check" />Confirmer la signature
+              </button>
+              <button class="mini" type="button" [disabled]="busy()" (click)="otp(c)">
+                <app-reservation-icon name="refresh" />Nouveau code
+              </button>
+            </div>
+          </form>
+        }
+      }
+      <div class="sign">
+        <button class="mini" type="button" [disabled]="busy()" (click)="togglePdf(c)">
+          <app-reservation-icon name="document" />{{ pdf() ? 'Fermer le PDF' : 'Voir le PDF' }}
+        </button>
+        @if (pdf()) {
+          <a class="mini" [href]="url" [download]="c.numeroContrat + '.pdf'"
+            ><app-reservation-icon name="download" />Télécharger</a
+          >
+        }
+      </div>
+      @if (pdf(); as src) {
+        <iframe [src]="src" title="Aperçu du contrat"></iframe>
+      }
+    }
+  </article>
+} @else if (error()) {
+  <button class="mini" type="button" (click)="load()">
+    <app-reservation-icon name="refresh" />Réessayer
+  </button>
+} @else {
+  <p role="status">Préparation du contrat…</p>
+}

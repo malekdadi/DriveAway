@@ -1,0 +1,178 @@
+/* Boutons, onglets, filtres et statuts communs aux écrans du module réservation. */
+:host {
+  --amber: #7a4a00;
+  --amber-tint: #fff1d2;
+}
+:host-context(.night-mode) {
+  --amber: #ffd58a;
+  --amber-tint: #3a2d14;
+}
+
+/* 1. Action principale, 2. action secondaire, 3. petites actions */
+.button,
+.outline {
+  border-radius: 8px;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s,
+    transform 0.2s;
+}
+.button {
+  padding-inline: 22px;
+}
+.button:hover {
+  transform: none;
+}
+.button.warn {
+  background: var(--surface);
+  border-color: var(--red-dark);
+  color: var(--red-dark);
+  box-shadow: none;
+}
+.button.warn:hover {
+  background: var(--red-dark);
+  color: var(--surface);
+}
+.mini {
+  min-height: 38px;
+  padding: 7px 13px;
+  border-radius: 8px;
+  transition:
+    background 0.18s,
+    color 0.18s,
+    border-color 0.18s;
+}
+.mini:hover,
+.mini[aria-expanded='true'] {
+  border-color: var(--ink);
+}
+.mini.main {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.mini.main:hover {
+  background: var(--action-red);
+  border-color: var(--action-red);
+  color: #fff;
+}
+.mini.good,
+.mini.danger {
+  border-color: transparent;
+}
+.mini.good:hover {
+  background: var(--success);
+  color: var(--surface);
+}
+.mini.danger:hover {
+  background: var(--red-dark);
+  color: var(--surface);
+}
+.mini.round {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0.9rem;
+}
+:is(.button, .outline, .mini):active {
+  transform: scale(0.97);
+}
+:is(.button, .outline, .mini):disabled {
+  box-shadow: none;
+  transform: none;
+  pointer-events: none;
+}
+
+/* Onglets : une ligne, l’onglet actif est souligné */
+.tabs {
+  display: flex;
+  gap: 28px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 48px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+  transition:
+    border-color 0.2s,
+    color 0.2s;
+}
+.tabs button:focus-visible {
+  outline-offset: -3px;
+}
+.tabs button:hover {
+  color: var(--ink);
+}
+.tabs [aria-pressed='true'] {
+  border-color: var(--action-red);
+  color: var(--ink);
+}
+.tabs b {
+  min-width: 21px;
+  padding: 2px 6px;
+  border-radius: 20px;
+  background: var(--action-red);
+  color: #fff;
+  font-size: 0.7rem;
+  text-align: center;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chips button {
+  min-height: 38px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.81rem;
+  font-weight: 750;
+  transition:
+    background 0.18s,
+    border-color 0.18s;
+}
+.chips button:hover {
+  border-color: var(--ink);
+}
+.chips [aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+/* Statuts : un point et une couleur par situation */
+.badge {
+  gap: 7px;
+  padding: 6px 11px;
+  font-size: 0.72rem;
+}
+.badge::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.badge.pending {
+  background: var(--amber-tint);
+  color: var(--amber);
+}

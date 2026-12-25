@@ -1,0 +1,246 @@
+/* Options, récapitulatif et résumé « Votre location ». */
+.options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: dense;
+  gap: 12px;
+}
+.options:empty {
+  display: none;
+}
+.option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 13px 14px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.option app-reservation-picture {
+  width: 36px;
+  height: 36px;
+}
+.option.on {
+  border-color: var(--action-red);
+  background: var(--red-tint);
+}
+/* Les fiches des conducteurs ont besoin de toute la largeur. */
+.option:has(fieldset) {
+  grid-column: 1 / -1;
+}
+.option h3 {
+  font-size: 0.95rem;
+}
+.option p {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.option .note {
+  color: var(--accent);
+  font-weight: 700;
+}
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.7rem;
+  transition:
+    border-color 0.18s,
+    color 0.18s;
+}
+.stepper button:hover {
+  border-color: var(--ink);
+}
+.stepper button:disabled {
+  border-color: var(--line);
+  color: var(--muted);
+}
+.stepper output {
+  min-width: 28px;
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+.recap {
+  display: grid;
+  margin: 0;
+  padding: 2px 18px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.recap > div {
+  display: grid;
+  grid-template-columns: 140px 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.recap > div:last-child {
+  border: 0;
+}
+.recap dt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.recap dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 750;
+}
+.recap small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.terms {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.7;
+}
+
+.summary {
+  position: sticky;
+  top: 126px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 28px #071e3a0f;
+}
+.cover img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+}
+.cover > div {
+  padding: 18px 20px 0;
+}
+.cover h3 {
+  font-size: 1.15rem;
+}
+.cover p {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.body {
+  display: grid;
+  gap: 14px;
+  padding: 14px 20px 16px;
+}
+.when,
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+.when app-reservation-icon,
+.waiting app-reservation-icon {
+  color: var(--muted);
+}
+.body dl {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  font-size: 0.86rem;
+}
+.body dl div,
+.total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.body dt {
+  color: var(--muted);
+}
+.body dd {
+  margin: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.gain,
+.body .gain dt {
+  color: var(--success);
+}
+.total {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 0.85rem;
+}
+.total strong {
+  font-size: 1.5rem;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.body .button {
+  gap: 8px;
+  padding-inline: 10px;
+  white-space: normal;
+}
+.body .button:disabled {
+  opacity: 0.45;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.back:hover {
+  color: var(--accent);
+}
+@media (max-width: 900px) {
+  .summary {
+    position: static;
+  }
+  .cover img {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stepper button {
+    width: 36px;
+    height: 36px;
+  }
+  .recap > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .recap dt {
+    grid-column: 1/-1;
+  }
+  fieldset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

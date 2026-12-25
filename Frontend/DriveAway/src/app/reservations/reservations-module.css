@@ -1,0 +1,246 @@
+/* Les trois espaces du client, en petites cartes séparées */
+.tab-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.tab-cards button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 7px 16px 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 750;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+.tab-cards button:hover {
+  border-color: var(--muted);
+}
+.tab-cards [aria-pressed='true'],
+.tab-cards [aria-pressed='true']:hover {
+  border-color: var(--action-red);
+  background: var(--red-tint);
+  color: var(--red-dark);
+}
+.tab-cards b {
+  min-width: 21px;
+  padding: 2px 6px;
+  border-radius: 20px;
+  background: var(--action-red);
+  color: #fff;
+  font-size: 0.7rem;
+  text-align: center;
+}
+@media (max-width: 560px) {
+  .tab-cards {
+    gap: 8px;
+  }
+  .tab-cards button {
+    position: relative;
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px 4px;
+    font-size: 0.72rem;
+  }
+  .tab-cards b {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+  }
+}
+.booking {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) auto;
+  gap: 18px 22px;
+  align-items: start;
+}
+.thumb {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16/10;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--blue-tint);
+  color: var(--muted);
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.thumb .icon {
+  font-size: 42px;
+}
+.about {
+  gap: 9px;
+}
+.about p {
+  color: var(--muted);
+}
+.about .line {
+  justify-content: flex-start;
+}
+.about .upgrade {
+  color: var(--success);
+}
+.price {
+  text-align: right;
+}
+.price strong {
+  font-size: 1.35rem;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+.price small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.track {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.track li::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+}
+.track .reached {
+  color: var(--ink);
+}
+.track .reached::before {
+  background: var(--success);
+  border-color: var(--success);
+}
+.bar,
+.details {
+  grid-column: 1/-1;
+}
+.bar {
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.details {
+  padding: 18px;
+  border-radius: 11px;
+  background: var(--paper);
+}
+.details .actions {
+  align-items: end;
+}
+.empty {
+  justify-items: start;
+}
+.wait p {
+  margin-top: 5px;
+  color: var(--muted);
+}
+.wait.offer {
+  border-color: var(--success);
+}
+@media (max-width: 760px) {
+  .booking {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .price {
+    text-align: left;
+  }
+  .thumb {
+    max-height: 190px;
+    width: 100%;
+  }
+}
+.wait {
+  flex-wrap: wrap;
+}
+.proposals {
+  flex-basis: 100%;
+  justify-items: start;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 14px;
+  width: 100%;
+}
+.proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.proposal .button {
+  margin-top: auto;
+}
+.proposal h4 {
+  margin: 0;
+}
+.alert {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 15px 18px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--positive);
+  color: var(--success);
+  font-weight: 750;
+  font-size: 0.88rem;
+  text-align: left;
+}
+.alert span {
+  flex: 1;
+}
+.alert:hover {
+  border-color: var(--success);
+}
+.booking,
+.proposal {
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.booking:hover,
+.proposal:hover {
+  box-shadow: 0 12px 28px #071e3a14;
+}
+.proposal:hover {
+  border-color: var(--action-red);
+}
+.wait {
+  align-items: flex-start;
+}
+@media (max-width: 560px) {
+  .bar .mini {
+    flex: 1 1 auto;
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
+  .bar .mini.main {
+    flex-basis: 100%;
+  }
+}

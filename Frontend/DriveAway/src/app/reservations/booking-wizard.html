@@ -1,0 +1,552 @@
+<ol class="steps" aria-label="Étapes de la réservation">
+  @for (s of steps; track s.name) {
+    <li [class.past]="completed($index)" [class.next]="$index > step()">
+      <button
+        type="button"
+        [disabled]="!!result() || !reachable($index) || busy()"
+        [attr.aria-label]="s.name + (completed($index) ? ', étape terminée' : '')"
+        [attr.aria-current]="$index === step() && !completed($index) ? 'step' : null"
+        (click)="go($index)"
+      >
+        <span class="mark">
+          <app-reservation-picture [name]="s.icon" />
+          @if (completed($index)) {
+            <span class="seal"><app-reservation-icon name="check" /></span>
+          }
+        </span>
+        <span class="label">{{ s.name }}</span>
+      </button>
+      @if (!$last) {
+        <span class="link"><app-reservation-icon name="next" /></span>
+      }
+    </li>
+  }
+</ol>
+@if (result(); as r) {
+  <section class="done" role="status">
+    <span class="tick"><app-reservation-icon name="check" /></span>
+    <h2>{{ editing() ? 'Réservation modifiée' : 'Votre réservation est enregistrée' }}</h2>
+    @if (r.warning) {
+      <p class="feedback" role="alert">
+        Votre réservation n° {{ r.id }} est enregistrée, mais pas les options : {{ r.warning }}
+        Choisissez-les de nouveau avec « Modifier » pour obtenir votre contrat.
+      </p>
+    } @else {
+      <p>Voici votre contrat. Signez-le en ligne avant le départ.</p>
+    }
+  </section>
+  @if (!r.warning) {
+    <app-contract-panel
+      [reservationId]="r.id"
+      [client]="clientName()"
+      [carName]="carLabel"
+      [agencyName]="agencyLabel"
+      (changed)="saved.emit()"
+      (signed)="contractSigned.set(true)"
+    />
+  }
+  <button class="outline after" type="button" (click)="closed.emit()">
+    <app-reservation-icon name="calendar" />Voir mes réservations
+  </button>
+} @else {
+  @if (editing(); as old) {
+    <div class="line editing">
+      <strong>Modification de la réservation n° {{ old.idReservation }}</strong>
+      <button class="mini" type="button" (click)="closed.emit()">
+        <app-reservation-icon name="close" />Abandonner
+      </button>
+    </div>
+  }
+
+  <div class="layout" [class.wide]="step() === 0">
+    <div class="stack main">
+      <app-feedback [state]="this" />
+      @switch (step()) {
+        @case (0) {
+          <div class="line">
+            <h2>Choisissez votre voiture</h2>
+            <select
+              aria-label="Trier par prix"
+              class="sort"
+              [ngModel]="sort()"
+              (ngModelChange)="sort.set($event)"
+            >
+              <option value="asc">Prix croissant</option>
+              <option value="desc">Prix décroissant</option>
+            </select>
+          </div>
+          <div class="chips" role="group" aria-label="Catégories">
+            @for (c of categories(); track c) {
+              <button
+                type="button"
+                [attr.aria-pressed]="category() === c"
+                (click)="category.set(c)"
+              >
+                {{ c }}
+              </button>
+            }
+          </div>
+          <div class="cars">
+            @for (c of shown(); track c.id) {
+              <button
+                type="button"
+                class="car-card"
+                [class.chosen]="car()?.id === c.id"
+                [attr.aria-label]="'Choisir ' + c.nom + ', ' + money(c.prix) + ' par jour'"
+                (click)="choose(c)"
+              >
+                <span class="photo">
+                  <span class="tag">{{ c.categorie }}</span>
+                  @if (c.image) {
+                    <img [src]="c.image" alt="" loading="lazy" />
+                  } @else {
+                    <i class="icon" aria-hidden="true">directions_car</i>
+                  }
+                </span>
+                <span class="info">
+                  <small>{{ c.annee ? 'Modèle ' + c.annee : c.immatriculation }}</small>
+                  <strong>{{ c.nom }}</strong>
+                  <span class="line"
+                    ><span
+                      ><b>{{ money(c.prix) }}</b> / jour</span
+                    ><span class="cta">Choisir<app-reservation-icon name="next" /></span
+                  ></span>
+                </span>
+              </button>
+            } @empty {
+              <p class="surface">Aucune voiture disponible à la réservation pour le moment.</p>
+            }
+          </div>
+        }
+        @case (1) {
+          <h2>Où et quand ?</h2>
+          <section class="trip" aria-label="Agences et durée">
+            <label class="field"
+              ><app-reservation-picture name="pin" /><span class="field-body"
+                ><span class="field-name">Départ</span
+                ><select
+                  name="pickup"
+                  aria-label="Agence de départ"
+                  [ngModel]="pickup()"
+                  (ngModelChange)="setAgency('pickup', $event)"
+                >
+                  @for (a of agencies(); track a.id) {
+                    <option [ngValue]="a.id">{{ a.nom }}</option>
+                  }
+                </select></span
+              ></label
+            >
+            <label class="field"
+              ><app-reservation-picture name="flag" /><span class="field-body"
+                ><span class="field-name">Retour</span
+                ><select
+                  name="dropoff"
+                  aria-label="Agence de retour"
+                  [ngModel]="dropoff()"
+                  (ngModelChange)="setAgency('dropoff', $event)"
+                >
+                  <option [ngValue]="null">Même agence</option>
+                  @for (a of agencies(); track a.id) {
+                    @if (a.id !== pickup()) {
+                      <option [ngValue]="a.id">{{ a.nom }}</option>
+                    }
+                  }
+                </select></span
+              ></label
+            >
+            <div class="field">
+              <app-reservation-picture name="timer" />
+              <div class="field-body">
+                <span class="field-name">Durée</span>
+                <div class="counter" role="group" aria-label="Durée">
+                  <button
+                    type="button"
+                    aria-label="Un jour de moins"
+                    [disabled]="days() <= 1"
+                    (click)="setDays(days() - 1)"
+                  >
+                    <app-reservation-icon name="minus" />
+                  </button>
+                  <output
+                    ><strong>{{ days() }}</strong> {{ days() > 1 ? 'jours' : 'jour' }}</output
+                  >
+                  <button
+                    type="button"
+                    aria-label="Un jour de plus"
+                    [disabled]="days() >= maxDays"
+                    (click)="setDays(days() + 1)"
+                  >
+                    <app-reservation-icon name="plus" />
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="presets" role="group" aria-label="Durées rapides">
+              @for (d of durations; track d.days) {
+                <button
+                  type="button"
+                  [attr.aria-pressed]="days() === d.days"
+                  (click)="setDays(d.days)"
+                >
+                  {{ d.name }}
+                  @if (discountFor(d.days); as p) {
+                    <b>−{{ p }} %</b>
+                  }
+                </button>
+              }
+            </div>
+            <p class="trip-dates" aria-live="polite">
+              @if (offer(); as o) {
+                <strong>{{ frPeriod(o.dateDebut, o.dateFin) }}</strong>
+              } @else {
+                Choisissez votre jour de départ
+              }
+            </p>
+          </section>
+          <section class="calendar" aria-label="Date de départ">
+            <div class="calendar-head">
+              <div>
+                <h3>Quel jour partez-vous ?</h3>
+                <p>
+                  @if (samePrice(); as p) {
+                    {{ money(p) }} pour {{ days() }} {{ days() > 1 ? 'jours' : 'jour' }}, quel que
+                    soit le jour.
+                  } @else {
+                    Prix total pour {{ days() }} {{ days() > 1 ? 'jours' : 'jour' }}.
+                  }
+                </p>
+              </div>
+              <div class="months" role="group" aria-label="Choisir la période">
+                <button
+                  class="nav"
+                  type="button"
+                  aria-label="Jours précédents"
+                  [disabled]="!canGoBack"
+                  (click)="moveDays(-1)"
+                >
+                  <app-reservation-icon name="back" />
+                </button>
+                @for (m of months(); track m.id) {
+                  <button
+                    type="button"
+                    [attr.aria-label]="m.title"
+                    [attr.aria-pressed]="firstDay().slice(0, 7) === m.id"
+                    (click)="showMonth(m.id)"
+                  >
+                    {{ m.name }}
+                  </button>
+                }
+                <button class="nav" type="button" aria-label="Jours suivants" (click)="moveDays(1)">
+                  <app-reservation-icon name="next" />
+                </button>
+              </div>
+            </div>
+            @if (calendarError()) {
+              <p class="feedback" role="alert">
+                {{ calendarError() }}
+                <button class="mini" type="button" (click)="refresh()">
+                  <app-reservation-icon name="refresh" />Réessayer
+                </button>
+              </p>
+            }
+            <div
+              class="days"
+              [class.loading]="calendarBusy()"
+              [attr.aria-busy]="calendarBusy()"
+              (mouseleave)="hovered.set('')"
+            >
+              @for (c of cells(); track c.date) {
+                @if (c.offer; as o) {
+                  <button
+                    type="button"
+                    class="day"
+                    [attr.data-date]="c.date"
+                    [class.taken]="!o.disponible && !mine(o)"
+                    [class.best]="o.meilleureOffre && !samePrice()"
+                    [class.range]="
+                      offer() && c.date > offer()!.dateDebut && c.date <= offer()!.dateFin
+                    "
+                    [class.start]="offer()?.dateDebut === c.date"
+                    [class.end]="offer()?.dateFin === c.date"
+                    [class.preview]="
+                      preview() && c.date >= preview()!.from && c.date <= preview()!.to
+                    "
+                    (mouseenter)="hovered.set(o.disponible ? c.date : '')"
+                    [attr.aria-pressed]="start() === c.date"
+                    [attr.aria-label]="
+                      frDate(c.date) +
+                      (o.disponible
+                        ? ', ' + money(o.montantTotal)
+                        : mine(o)
+                          ? ', vos dates'
+                          : ', déjà pris')
+                    "
+                    (click)="pick(o)"
+                  >
+                    <span>{{ c.weekday }}</span><b>{{ c.day }}</b
+                    ><small>{{
+                      offer()?.dateDebut === c.date
+                        ? 'Départ'
+                        : offer()?.dateFin === c.date
+                          ? 'Retour'
+                          : !o.disponible
+                            ? mine(o)
+                              ? 'Vos dates'
+                              : 'Pris'
+                            : samePrice()
+                              ? c.month
+                              : money(o.montantTotal)
+                    }}</small>
+                  </button>
+                } @else {
+                  <span class="day off" [attr.data-date]="c.date"
+                    ><span>{{ c.weekday }}</span
+                    ><b>{{ c.day }}</b
+                    ><small>{{ c.month }}</small></span
+                  >
+                }
+              }
+            </div>
+          </section>
+          @if (blocked(); as b) {
+            <section class="surface stack taken-note" role="status">
+              <h3>
+                {{ car()?.nom }} est déjà réservée du {{ frDate(b.dateDebut) }} au
+                {{ frDate(b.dateFin) }}
+              </h3>
+              @if (editing()) {
+                <p>Choisissez une autre date de départ.</p>
+              } @else {
+                <p>
+                  Choisissez une autre date, ou demandez cette voiture quand même : votre demande
+                  reste en attente. Si la voiture se libère, ou si l’agence vous propose une voiture
+                  semblable, vous aurez 2 h pour répondre.
+                </p>
+                <button
+                  class="outline"
+                  type="button"
+                  [disabled]="busy()"
+                  (click)="joinWaitingList()"
+                >
+                  <app-reservation-icon name="clock" />Demander cette voiture (en attente)
+                </button>
+              }
+            </section>
+          }
+        }
+        @case (2) {
+          <h2>Ajoutez des options</h2>
+          @if (extrasError()) {
+            <p class="feedback" role="alert">
+              {{ extrasError() }}
+              <button class="mini" type="button" (click)="loadExtras()">
+                <app-reservation-icon name="refresh" />Réessayer
+              </button>
+            </p>
+          } @else if (!extras().length) {
+            <div class="skeleton" role="status">Chargement des options…</div>
+          }
+          <div class="options">
+            @for (x of extras(); track x.code) {
+              <article class="surface option" [class.on]="quantity(x) > 0">
+                <app-reservation-picture [name]="optionIcon(x.code)" />
+                <div>
+                  <h3>{{ x.libelle }}</h3>
+                  <p>
+                    {{ money(x.prixJournalier) }} / jour{{
+                      x.plafond ? ' · ' + money(x.plafond) + ' maximum' : ''
+                    }}
+                  </p>
+                  @if (locked(x)) {
+                    <p class="note">Obligatoire pour un SUV</p>
+                  } @else if (!x.max) {
+                    <p class="note">Pas disponible dans cette agence à ces dates</p>
+                  } @else if (x.stockLimite && x.max < x.quantiteMax) {
+                    <p class="note">Il en reste {{ x.max }}</p>
+                  }
+                </div>
+                <div class="stepper" role="group" [attr.aria-label]="x.libelle">
+                  <button
+                    type="button"
+                    [attr.aria-label]="'Retirer ' + x.libelle"
+                    [disabled]="!quantity(x) || locked(x)"
+                    (click)="change(x, -1)"
+                  >
+                    <app-reservation-icon name="minus" />
+                  </button>
+                  <output>{{ quantity(x) }}</output>
+                  <button
+                    type="button"
+                    [attr.aria-label]="'Ajouter ' + x.libelle"
+                    [disabled]="quantity(x) >= x.max || locked(x)"
+                    (click)="change(x, 1)"
+                  >
+                    <app-reservation-icon name="plus" />
+                  </button>
+                </div>
+                @if (x.conducteurRequis) {
+                  @for (d of drivers(); track d) {
+                    <fieldset>
+                      <legend>Conducteur {{ $index + 1 }}</legend>
+                      <label
+                        >Nom complet<input
+                          [name]="'nom' + $index"
+                          autocomplete="off"
+                          [(ngModel)]="d.nomComplet"
+                      /></label>
+                      <label
+                        >Date de naissance<input
+                          type="date"
+                          [name]="'naissance' + $index"
+                          [max]="today()"
+                          [(ngModel)]="d.dateNaissance"
+                      /></label>
+                      <label
+                        >N° de permis (facultatif)<input
+                          [name]="'permis' + $index"
+                          autocomplete="off"
+                          [(ngModel)]="d.numeroPermis"
+                      /></label>
+                      @if (tooYoung(d)) {
+                        <p class="feedback" role="alert">
+                          Le conducteur doit avoir au moins 21 ans au départ.
+                        </p>
+                      }
+                    </fieldset>
+                  }
+                }
+              </article>
+            }
+          </div>
+        }
+        @case (3) {
+          <h2>Vérifiez votre réservation</h2>
+          <dl class="surface recap">
+            <div>
+              <dt><app-reservation-picture name="car" />Voiture</dt>
+              <dd>
+                {{ car()?.nom }}<small>{{ car()?.categorie }} · {{ car()?.immatriculation }}</small>
+              </dd>
+              <button class="mini" type="button" (click)="go(0)">
+                <app-reservation-icon name="edit" />Changer
+              </button>
+            </div>
+            <div>
+              <dt><app-reservation-picture name="pin" />Départ</dt>
+              <dd>
+                {{ frDate(offer()!.dateDebut) }}<small>{{ agencyName(pickup()) }}</small>
+              </dd>
+              <button class="mini" type="button" (click)="go(1)">
+                <app-reservation-icon name="edit" />Changer
+              </button>
+            </div>
+            <div>
+              <dt><app-reservation-picture name="flag" />Retour</dt>
+              <dd>
+                {{ frDate(offer()!.dateFin) }}<small>{{ agencyName(dropoff() ?? pickup()) }}</small>
+              </dd>
+            </div>
+            <div>
+              <dt><app-reservation-picture name="options" />Options</dt>
+              <dd>
+                @for (l of optionLines(); track l.code) {
+                  <span>{{ l.label }}{{ l.quantity > 1 ? ' × ' + l.quantity : '' }}</span>
+                } @empty {
+                  Aucune
+                }
+              </dd>
+              <button class="mini" type="button" (click)="go(2)">
+                <app-reservation-icon name="edit" />Changer
+              </button>
+            </div>
+          </dl>
+          <ul class="terms">
+            <li>Annulation gratuite jusqu’à 48 h avant le départ, puis 20 % du montant.</li>
+            <li>En réservant, votre contrat est établi tout de suite. Vous le signez en ligne.</li>
+          </ul>
+        }
+      }
+    </div>
+
+    @if (step() > 0) {
+      <aside class="summary" aria-label="Votre location">
+        @if (car(); as c) {
+          <div class="cover">
+            @if (c.image) {
+              <img [src]="c.image" alt="" />
+            }
+            <div>
+              <h3>{{ c.nom }}</h3>
+              <p>{{ c.categorie }} · {{ money(price()) }} / jour</p>
+            </div>
+          </div>
+          <div class="body">
+            @if (offer(); as o) {
+              <p class="when">
+                <app-reservation-icon name="calendar" />{{ frDate(o.dateDebut) }} →
+                {{ frDate(o.dateFin) }}
+              </p>
+              <dl>
+                <div>
+                  <dt>{{ days() }} {{ days() > 1 ? 'jours' : 'jour' }}</dt>
+                  <dd>{{ money(price() * days()) }}</dd>
+                </div>
+                @if (discount() > 0) {
+                  <div class="gain">
+                    <dt>Remise longue durée</dt>
+                    <dd>−{{ money(discount()) }}</dd>
+                  </div>
+                }
+                @if (o.fraisAllerSimple) {
+                  <div [class.gain]="o.fraisAllerSimple < 0">
+                    <dt>
+                      {{
+                        o.fraisAllerSimple < 0
+                          ? 'Bonus agence de retour'
+                          : 'Retour dans une autre agence'
+                      }}
+                    </dt>
+                    <dd>{{ money(o.fraisAllerSimple) }}</dd>
+                  </div>
+                }
+                @for (l of optionLines(); track l.code) {
+                  <div>
+                    <dt>{{ l.label }}{{ l.quantity > 1 ? ' × ' + l.quantity : '' }}</dt>
+                    <dd>{{ money(l.amount) }}</dd>
+                  </div>
+                }
+              </dl>
+              <div class="total" aria-live="polite">
+                <span>Total estimé</span><strong>{{ money(total()) }}</strong>
+              </div>
+            } @else {
+              <p class="waiting">
+                <app-reservation-icon name="calendar" />Choisissez une date de départ pour voir le
+                prix.
+              </p>
+            }
+            @if (step() < 3) {
+              <button
+                class="button"
+                type="button"
+                [disabled]="!reachable(step() + 1)"
+                (click)="go(step() + 1)"
+              >
+                Continuer<app-reservation-icon name="next" />
+              </button>
+            } @else {
+              <button class="button" type="button" [disabled]="busy()" (click)="submit()">
+                <app-reservation-icon name="check" />{{
+                  editing() ? 'Enregistrer les changements' : 'Réserver et voir mon contrat'
+                }}
+              </button>
+            }
+            <button class="back" type="button" [disabled]="busy()" (click)="go(step() - 1)">
+              <app-reservation-icon name="back" />Retour
+            </button>
+          </div>
+        }
+      </aside>
+    }
+  </div>
+}

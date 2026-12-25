@@ -1,208 +1,385 @@
-import { Component, inject, signal, input, DestroyRef } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { forkJoin, switchMap, throwError, catchError, of } from 'rxjs';
-import { FacturationApiService } from '../facturation/facturation-api.service';
-import { Vehicle } from '../facturation/facturation.models';
-import { UtilisateurApi } from '../utilisateurs/utilisateur-api.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  EMPTY,
+  Observable,
+  catchError,
+  exhaustMap,
+  filter,
+  forkJoin,
+  interval,
+  map,
+  of,
+  switchMap,
+  throwError,
+} from 'rxjs';
 import { AgenceApiService } from '../agences/agence-api.service';
 import { AgenceResponse } from '../agences/agence.models';
-import { Car } from '../vehicules/vehicule.models';
-import { Workspace } from '../workspace';
+import { FacturationApiService } from '../facturation/facturation-api.service';
 import { Feedback } from '../feedback';
-import { base, Reservation, Contract } from './reservation.models';
+import { UtilisateurApi } from '../utilisateurs/utilisateur-api.service';
+import { Car, photo } from '../vehicules/vehicule.models';
+import { Workspace } from '../workspace';
+import { BookingWizard } from './booking-wizard';
+import { ContractPanel } from './contract-panel';
+import {
+  CatalogOption,
+  Contract,
+  INSURANCE,
+  Page,
+  Proposal,
+  RentCar,
+  Reservation,
+  Waiting,
+  addDays,
+  base,
+  countDays,
+  frDate,
+  label,
+  money,
+  needsInsurance,
+  openProposals,
+} from './reservation.models';
+import { ReservationIcon } from './reservation-icon';
+import { ReservationPicture } from './reservation-picture';
+
+type Tab = 'reserver' | 'reservations' | 'attente';
 
 @Component({
   selector: 'app-reservations-module',
-  imports: [Feedback, FormsModule, RouterLink],
+  imports: [
+    ReservationIcon,
+    ReservationPicture,
+    Feedback,
+    FormsModule,
+    RouterLink,
+    BookingWizard,
+    ContractPanel,
+  ],
   templateUrl: './reservations-module.html',
+  styleUrls: ['./reservation-ui.css', './reservations-module.css'],
 })
 export class ReservationsModule extends Workspace {
   private userApi = inject(UtilisateurApi);
   private billing = inject(FacturationApiService);
   private agenciesApi = inject(AgenceApiService);
-  private sanitizer = inject(DomSanitizer);
-  private route = inject(ActivatedRoute);
+  private query = inject(ActivatedRoute).snapshot.queryParamMap;
   start = input('');
   end = input('');
   today = input('');
   agency = input('');
   model = input('');
+
+  readonly money = money;
+  readonly frDate = frDate;
+  readonly label = label;
+  readonly addDays = addDays;
+  readonly openProposals = openProposals;
+  readonly needsInsurance = needsInsurance;
+  readonly filters = ['', 'EN_ATTENTE', 'CONFIRMEE', 'TERMINEE', 'ANNULEE'];
+
   clientId = signal<number | null | undefined>(undefined);
-  vehicles = signal<Vehicle[]>([]);
+  clientName = signal('');
+  ready = signal(false);
+  catalogError = signal('');
+  cars = signal<RentCar[]>([]);
   agencies = signal<AgenceResponse[]>([]);
   rows = signal<Reservation[]>([]);
-  contract = signal<Contract | null>(null);
-  carId = '';
-  pickup: number | null = null;
-  dropoff: number | null = null;
-  from = '';
-  until = '';
-  code = '';
-  pdf = signal<SafeResourceUrl | null>(null);
-  url = '';
-  get car() {
-    return this.vehicles().find((v) => v.id === this.carId);
-  }
-  get days() {
-    return (Date.parse(this.until) - Date.parse(this.from)) / 86400000;
-  }
-  get estimate() {
-    return this.days > 0 ? this.days * (this.car?.prix || 0) : 0;
-  }
+  waits = signal<Waiting[]>([]);
+  insurance = signal<CatalogOption | null>(null);
+  tab = signal<Tab>('reserver');
+  filter = signal('');
+  editing = signal<Reservation | null>(null);
+  /** Change à chaque nouveau parcours, pour repartir d'un assistant vide. */
+  session = signal(1);
+  /** Carte ouverte et action en cours dans cette carte. */
+  opened = signal<{ id: number; action: 'extend' | 'cancel' | 'contract' } | null>(null);
+  newEnd = '';
+  initial: { carId?: number; agencyId?: number; from?: string; until?: string } = {};
+
+  shown = computed(() => this.rows().filter((r) => !this.filter() || r.statut === this.filter()));
+  active = computed(() => this.rows().filter((r) => this.isActive(r)).length);
+  offers = computed(() => this.waits().filter((w) => w.statut === 'OFFRE_ENVOYEE').length);
+  proposals = computed(() => this.waits().filter((w) => openProposals(w).length).length);
+  openWaits = computed(
+    () => this.waits().filter((w) => ['EN_ATTENTE', 'OFFRE_ENVOYEE'].includes(w.statut)).length,
+  );
+
   constructor() {
     super();
-    inject(DestroyRef).onDestroy(() => this.clearPdf());
+    // Une offre ou une proposition de l'agence apparaît sans recharger la page.
+    interval(30_000)
+      .pipe(
+        filter(() => this.ready() && !this.busy()),
+        exhaustMap(() => this.waitingList().pipe(catchError(() => EMPTY))),
+        takeUntilDestroyed(),
+      )
+      .subscribe((waits) => {
+        if (!this.busy()) this.waits.set(waits);
+      });
   }
   ngOnInit() {
-    this.from = this.start();
-    this.until = this.end();
     this.run(this.userApi.current(), (u) => {
+      this.clientName.set(u ? u.prenom + ' ' + u.nom : '');
       this.clientId.set(u?.idUser ?? null);
-      if (!u) return;
-      this.run(
-        forkJoin({
-          existing: this.http
-            .get<Reservation[]>(base + '/client/' + u.idUser + '/en-cours')
-            .pipe(catchError(() => of(null))),
-          rates: this.billing.vehicles().pipe(catchError(() => of(null))),
-          available: this.http
-            .get<Car[]>('/api/vehicules/disponibles')
-            .pipe(catchError(() => of(null))),
-          network: this.agenciesApi.findAll().pipe(catchError(() => of(null))),
-        }),
-        (d) => {
-          if (d.existing) this.rows.set(d.existing);
-          else this.error.set('Réservations indisponibles. Actualisez la liste.');
-          if (!d.rates || !d.available || !d.network) {
-            this.error.set(
-              'Catalogue ou agences indisponibles. La prise de réservation est suspendue.',
-            );
-            return;
-          }
-          const ids = new Set(d.available.map((c) => 'vehicule-' + c.idVehicule));
-          this.vehicles.set(d.rates.filter((v) => v.prix && ids.has(v.id)));
-          this.agencies.set(d.network.filter((a) => a.statut === 'ACTIVE'));
-          const id = this.route.snapshot.queryParamMap.get('vehiculeId');
-          this.carId =
-            this.vehicles().find((v) =>
-              id ? v.id === 'vehicule-' + id : v.modele === this.model(),
-            )?.id ?? '';
-          const agency = this.route.snapshot.queryParamMap.get('agence') || this.agency();
-          this.pickup = this.agencies().find((a) => a.nom === agency)?.id ?? null;
-        },
-      );
+      if (u) this.loadAll();
     });
   }
-  load() {
+  loadAll() {
+    const optional = <T>(request: Observable<T>) => request.pipe(catchError(() => of(null)));
     this.run(
-      this.http.get<Reservation[]>(base + '/client/' + this.clientId() + '/en-cours'),
-      (rows) => this.rows.set(rows),
+      forkJoin({
+        rows: optional(this.reservations()),
+        waits: optional(this.waitingList()),
+        cars: optional(this.http.get<Car[]>('/api/vehicules')),
+        rates: optional(this.billing.vehicles()),
+        network: optional(this.agenciesApi.findAll()),
+        catalog: optional(this.http.get<CatalogOption[]>(base + '/options/catalogue')),
+      }),
+      (d) => {
+        if (d.rows) this.rows.set(d.rows.content);
+        if (d.waits) this.waits.set(d.waits);
+        if (!d.rows || !d.waits)
+          this.error.set('Vos réservations sont indisponibles pour le moment.');
+        this.insurance.set(d.catalog?.find((o) => o.code === INSURANCE) ?? null);
+        const rates = new Map(d.rates?.map((r) => [r.id, r]));
+        this.cars.set(
+          (d.cars ?? []).map((c) => {
+            const rate = rates.get('vehicule-' + c.idVehicule);
+            return {
+              id: c.idVehicule,
+              nom: rate?.modele || c.marque + ' ' + c.modele,
+              categorie: c.categorie?.nom ?? '',
+              immatriculation: c.immatriculation,
+              annee: c.annee,
+              image: rate?.image ? 'media/' + rate.image + '.jpg' : photo(c),
+              prix: rate?.prix ?? null,
+              disponible: c.statut === 'DISPONIBLE',
+            };
+          }),
+        );
+        this.agencies.set((d.network ?? []).filter((a) => a.statut === 'ACTIVE'));
+        const missing = [
+          !d.cars && 'véhicules',
+          !d.rates && 'tarifs',
+          !d.network && 'agences',
+        ].filter(Boolean);
+        this.catalogError.set(
+          missing.length
+            ? 'La réservation est suspendue : service ' + missing.join(', ') + ' indisponible.'
+            : '',
+        );
+        this.readLink();
+        this.ready.set(true);
+      },
     );
   }
-  reserve() {
-    const car = this.car;
-    if (
-      !car?.prix ||
-      this.from < this.today() ||
-      !this.estimate ||
-      !this.pickup ||
-      !this.clientId()
-    )
-      return;
-    const dates = {
-      vehiculeId: Number(car.id.slice('vehicule-'.length)),
-      dateDebut: this.from,
-      dateFin: this.until,
+  /** Voiture, agence et dates choisies sur une autre page du site. */
+  private readLink() {
+    const id = this.query.get('vehiculeId');
+    const agency = this.query.get('agence') || this.agency();
+    this.initial = {
+      carId: id
+        ? Number(id)
+        : this.query.has('voiture')
+          ? this.cars().find((c) => c.nom === this.model())?.id
+          : undefined,
+      agencyId: this.agencies().find((a) => a.nom === agency)?.id,
+      from: this.start(),
+      until: this.end(),
     };
-    const body = {
-      ...dates,
-      clientId: this.clientId(),
-      agenceRetraitId: this.pickup,
-      agenceRetourId: this.dropoff ?? this.pickup,
-      prixJournalier: car.prix,
-    };
+  }
+  private reservations() {
+    return this.http.get<Page<Reservation>>(base, {
+      params: { clientId: this.clientId()!, size: 100, sort: 'dateReservation,desc' },
+    });
+  }
+  private waitingList() {
+    return this.http.get<Waiting[]>(base + '/attente', { params: { clientId: this.clientId()! } });
+  }
+  reload(message = '') {
+    this.run(
+      forkJoin({ rows: this.reservations(), waits: this.waitingList() }),
+      (d) => {
+        this.rows.set(d.rows.content);
+        this.waits.set(d.waits);
+      },
+      message,
+    );
+  }
+
+  // ---------- Affichage ----------
+  isActive(r: Reservation) {
+    return r.statut === 'EN_ATTENTE' || r.statut === 'CONFIRMEE';
+  }
+  car(id: number) {
+    return this.cars().find((c) => c.id === id);
+  }
+  readonly carName = (id: number) => this.car(id)?.nom ?? 'Véhicule n° ' + id;
+  readonly agencyName = (id: number) =>
+    this.agencies().find((a) => a.id === id)?.nom ?? 'Agence n° ' + id;
+  progress(r: Reservation) {
+    return ['EN_ATTENTE', 'CONFIRMEE', 'TERMINEE'].indexOf(r.statut);
+  }
+  /** Même règle que ReservationService : gratuit plus de 48 h avant le départ, sinon 20 %. */
+  cancelFee(r: Reservation) {
+    const start = new Date(r.dateDebut + 'T00:00:00').getTime();
+    return start - Date.now() > 48 * 3_600_000 ? 0 : r.montantEstime * 0.2;
+  }
+
+  // ---------- Parcours ----------
+  show(tab: Tab) {
+    this.close();
+    this.editing.set(null);
+    this.error.set('');
+    this.success.set('');
+    if (tab === 'reserver') this.restart();
+    this.tab.set(tab);
+  }
+  private restart() {
+    this.session.update((n) => n + 1);
+  }
+  edit(r: Reservation) {
+    this.close();
     this.run(
       this.http
-        .get<{ disponible: boolean }>(base + '/disponibilite', { params: dates })
-        .pipe(
-          switchMap((data) =>
-            data.disponible
-              ? this.http.post<Reservation>(base, body)
-              : throwError(
-                  () => new Error('DriveAway · Ce véhicule est indisponible aux dates choisies.'),
-                ),
-          ),
-        ),
-      (row) => {
-        this.rows.update((rows) => [row, ...rows]);
-        this.success.set('Réservation n° ' + row.idReservation + ' · ' + row.montantEstime + ' DT');
+        .get<Contract>(base + '/' + r.idReservation + '/contrat')
+        .pipe(catchError((e) => (e.status === 404 ? of(null) : throwError(() => e)))),
+      (c) => {
+        if (c?.signe) {
+          this.error.set(
+            'Le contrat est signé : la réservation ne se modifie plus. Vous pouvez la prolonger ou l’annuler.',
+          );
+          return;
+        }
+        this.editing.set(r);
+        this.restart();
+        this.tab.set('reserver');
+      },
+    );
+  }
+  finish() {
+    this.initial = {};
+    this.show('reservations');
+    this.reload();
+  }
+  joined() {
+    this.initial = {};
+    this.show('attente');
+    this.reload('Vous êtes inscrit sur la liste d’attente.');
+  }
+
+  // ---------- Actions sur une réservation ----------
+  toggle(r: Reservation, action: 'extend' | 'cancel' | 'contract') {
+    const same = this.opened()?.id === r.idReservation && this.opened()?.action === action;
+    this.close();
+    if (same) return;
+    this.opened.set({ id: r.idReservation, action });
+    this.newEnd = addDays(r.dateFin, 1);
+  }
+  close() {
+    this.opened.set(null);
+  }
+  extend(r: Reservation) {
+    this.run(
+      this.http.patch<Reservation>(base + '/' + r.idReservation + '/prolongation', {
+        nouvelleDateFin: this.newEnd,
+      }),
+      (updated) => {
+        this.close();
+        this.reload(
+          'Location prolongée jusqu’au ' +
+            frDate(updated.dateFin) +
+            ' · nouveau total ' +
+            money(updated.montantEstime),
+        );
       },
     );
   }
   cancel(r: Reservation) {
-    if (!confirm('Annuler la réservation ' + r.idReservation + ' ? Des frais peuvent s’appliquer.'))
-      return;
     this.run(
-      this.http.patch(base + '/' + r.idReservation + '/annulation', {}),
-      () => {
-        this.clearPdf();
-        this.contract.set(null);
-        this.load();
-      },
-      'Réservation annulée.',
-    );
-  }
-  view(r: Reservation) {
-    this.clearPdf();
-    this.code = '';
-    this.contract.set(null);
-    this.run(this.http.get<Contract>(base + '/' + r.idReservation + '/contrat'), (c) => {
-      this.contract.set(c);
-      this.preview(c);
-    });
-  }
-  preview(c: Contract) {
-    this.clearPdf();
-    this.run(
-      this.http.get(base + '/contrats/' + c.idContrat + '/pdf', { responseType: 'blob' }),
-      async (blob) => {
-        if ((await blob.slice(0, 5).text()) !== '%PDF-') {
-          this.error.set('Document PDF invalide.');
-          return;
-        }
-        this.url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
-        this.pdf.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.url));
+      this.http.patch<Reservation>(base + '/' + r.idReservation + '/annulation', {}),
+      (updated) => {
+        this.close();
+        this.reload(
+          updated.fraisAnnulation
+            ? 'Réservation annulée · frais ' + money(updated.fraisAnnulation)
+            : 'Réservation annulée sans frais.',
+        );
       },
     );
   }
-  private clearPdf() {
-    if (this.url) URL.revokeObjectURL(this.url);
-    this.url = '';
-    this.pdf.set(null);
-  }
-  otp(c: Contract) {
+
+  // ---------- Liste d'attente ----------
+  answer(w: Waiting, accept: boolean) {
     this.run(
-      this.http.post<{ message: string; codeDemo?: string }>(
-        base + '/contrats/' + c.idContrat + '/signature/code',
+      this.http.post<Waiting>(
+        base + '/attente/' + w.idDemande + (accept ? '/accepter' : '/refuser'),
         {},
       ),
       (r) =>
-        this.success.set(r.message + (r.codeDemo ? ' · Code de démonstration ' + r.codeDemo : '')),
+        this.reload(
+          !accept
+            ? 'Offre refusée.'
+            : 'Réservation n° ' +
+                r.reservationId +
+                ' créée. Ouvrez-la pour obtenir votre contrat.' +
+                (needsInsurance(this.car(w.vehiculeId))
+                  ? ' Ajoutez l’assurance tous risques avec « Modifier » : elle est obligatoire pour un SUV.'
+                  : ''),
+        ),
     );
   }
-  sign(c: Contract) {
+  /** Prix de l'assurance obligatoire pour cette voiture, 0 si elle n'est pas obligatoire. */
+  insuranceCost(w: Waiting, p: Proposal) {
+    const o = this.insurance();
+    if (!o || !needsInsurance(this.car(p.vehiculeId))) return 0;
+    return Math.min(o.prixJournalier * countDays(w.dateDebut, w.dateFin), o.plafond ?? Infinity);
+  }
+  /** La réservation est créée, avec l'assurance si elle est obligatoire, puis le contrat s'ouvre. */
+  choose(w: Waiting, p: Proposal) {
+    const url = base + '/attente/' + w.idDemande + '/propositions/' + p.idProposition;
     this.run(
-      this.http.post<Contract>(base + '/contrats/' + c.idContrat + '/signature', {
-        code: this.code,
-      }),
-      (signed) => {
-        this.code = '';
-        this.contract.set(signed);
-        this.preview(signed);
+      this.http.post<Waiting>(url + '/accepter', {}).pipe(
+        switchMap((r) =>
+          needsInsurance(this.car(p.vehiculeId))
+            ? this.http
+                .put(base + '/' + r.reservationId + '/options', {
+                  options: [{ code: INSURANCE, quantite: 1 }],
+                })
+                .pipe(
+                  map(() => ({ id: r.reservationId!, insured: true })),
+                  catchError(() => of({ id: r.reservationId!, insured: false })),
+                )
+            : of({ id: r.reservationId!, insured: true }),
+        ),
+      ),
+      ({ id, insured }) => {
+        this.filter.set('');
+        this.show('reservations');
+        // Le contrat est établi à l'ouverture de ses détails.
+        if (insured) this.opened.set({ id, action: 'contract' });
+        this.reload(
+          'Réservation n° ' +
+            id +
+            ' créée : ' +
+            this.carName(p.vehiculeId) +
+            (insured
+              ? '. Voici votre contrat.'
+              : '. Ajoutez l’assurance tous risques avec « Modifier » pour obtenir le contrat.'),
+        );
       },
-      'Contrat signé.',
     );
+  }
+  declineAll(w: Waiting) {
+    this.run(
+      this.http.post<Waiting>(base + '/attente/' + w.idDemande + '/propositions/refuser', {}),
+      () => this.reload('Propositions refusées. Vous gardez votre place dans la liste d’attente.'),
+    );
+  }
+  time(iso: string) {
+    return iso.slice(11, 16);
   }
 }

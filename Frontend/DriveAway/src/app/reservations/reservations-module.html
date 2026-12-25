@@ -1,121 +1,361 @@
 <div class="stack">
-  <app-feedback [state]="this" />
   @if (clientId() === null) {
     <div class="surface stack">
-      Créez d’abord votre fiche client.<a class="button" routerLink="/utilisateurs"
-        >Mon espace client</a
-      >
+      <h2>Complétez votre fiche client</h2>
+      <p>Elle est nécessaire pour réserver une voiture.</p>
+      <a class="button" routerLink="/utilisateurs"
+        >Mon espace client<app-reservation-icon name="next"
+      /></a>
     </div>
-  } @else if (clientId()) {
-    <div class="module-grid">
-      <form class="surface stack" ngNativeValidate (ngSubmit)="reserve()">
-        <h2>Votre location</h2>
-        <label
-          >Véhicule<select name="car" required [(ngModel)]="carId">
-            <option value="">Choisir le véhicule</option>
-            @for (v of vehicles(); track v.id) {
-              <option [value]="v.id">
-                {{ v.modele }} · {{ v.immatriculation }} · {{ v.prix }} DT/j
-              </option>
-            }
-          </select></label
-        >
-        @if (!vehicles().length && !busy()) {
-          <p>Pas de véhicule disponible avec tarif confirmé.</p>
+  } @else if (!ready()) {
+    <app-feedback [state]="this" />
+  } @else {
+    <nav class="tab-cards" aria-label="Réservations">
+      <button type="button" [attr.aria-pressed]="tab() === 'reserver'" (click)="show('reserver')">
+        <app-reservation-picture name="key" />Réserver
+      </button>
+      <button
+        type="button"
+        [attr.aria-pressed]="tab() === 'reservations'"
+        (click)="show('reservations')"
+      >
+        <app-reservation-picture name="booked" />Mes réservations
+        @if (active()) {
+          <b>{{ active() }}</b>
         }
-        <label
-          >Retrait<select name="pickup" required [(ngModel)]="pickup">
-            <option [ngValue]="null">Choisir une agence</option>
-            @for (a of agencies(); track a.id) {
-              <option [ngValue]="a.id">{{ a.nom }}</option>
-            }
-          </select></label
-        >
-        <label
-          >Retour<select name="dropoff" [(ngModel)]="dropoff">
-            <option [ngValue]="null">Même agence</option>
-            @for (a of agencies(); track a.id) {
-              <option [ngValue]="a.id">{{ a.nom }}</option>
-            }
-          </select></label
-        >
-        <div class="form-row">
-          <label
-            >Départ<input required type="date" name="depart" [min]="today()" [(ngModel)]="from"
-          /></label>
-          <label
-            >Retour<input
-              required
-              type="date"
-              name="retour"
-              [min]="from || today()"
-              [(ngModel)]="until"
-          /></label>
-        </div>
-        @if (estimate) {
-          <div class="line">
-            {{ days }} j · Hors frais de retour<strong>{{ estimate }} DT</strong>
-          </div>
+      </button>
+      <button type="button" [attr.aria-pressed]="tab() === 'attente'" (click)="show('attente')">
+        <app-reservation-picture name="waiting" />Liste d’attente
+        @if (openWaits()) {
+          <b>{{ openWaits() }}</b>
         }
-        <button class="button" [disabled]="busy() || !estimate || !pickup">
-          Vérifier et réserver
-        </button>
-      </form>
-      <div class="stack">
-        @if (car; as v) {
-          @if (v.image) {
-            <figure class="vehicle-preview">
-              <img [src]="'media/' + v.image + '.jpg'" [alt]="v.modele" />
-            </figure>
+      </button>
+    </nav>
+    @if (offers() && tab() !== 'attente') {
+      <button class="alert" type="button" (click)="show('attente')">
+        <app-reservation-icon name="car" /><span
+          >Une voiture que vous attendiez s’est libérée. Répondez avant l’expiration de
+          l’offre.</span
+        ><app-reservation-icon name="next" />
+      </button>
+    }
+
+    @if (proposals() && tab() !== 'attente') {
+      <button class="alert" type="button" (click)="show('attente')">
+        <app-reservation-icon name="car" /><span
+          >L’agence vous propose des voitures semblables à vos dates. Répondez avant
+          l’expiration.</span
+        ><app-reservation-icon name="next" />
+      </button>
+    }
+
+    @switch (tab()) {
+      @case ('reserver') {
+        @if (catalogError()) {
+          <p class="feedback" role="alert">
+            {{ catalogError() }}
+            <button class="mini" type="button" [disabled]="busy()" (click)="loadAll()">
+              <app-reservation-icon name="refresh" />Réessayer
+            </button>
+          </p>
+        } @else {
+          @for (key of [session()]; track key) {
+            <app-booking-wizard
+              [clientId]="clientId()!"
+              [clientName]="clientName()"
+              [cars]="cars()"
+              [agencies]="agencies()"
+              [today]="today()"
+              [editing]="editing()"
+              [initial]="initial"
+              (saved)="reload()"
+              (waiting)="joined()"
+              (closed)="finish()"
+            />
           }
         }
+      }
+      @case ('reservations') {
+        <app-feedback [state]="this" />
         <div class="line">
-          <h2>En cours</h2>
-          <button class="mini" (click)="load()">Actualiser</button>
+          <div class="chips" role="group" aria-label="Filtrer par statut">
+            @for (f of filters; track f) {
+              <button type="button" [attr.aria-pressed]="filter() === f" (click)="filter.set(f)">
+                {{ f ? label(f) : 'Toutes' }}
+              </button>
+            }
+          </div>
+          <button class="mini" type="button" [disabled]="busy()" (click)="reload()">
+            <app-reservation-icon name="refresh" />Actualiser
+          </button>
         </div>
-        @for (r of rows(); track r.idReservation) {
-          <article class="surface stack">
-            <div class="line">
-              <code>#{{ r.idReservation }}</code
-              ><span class="badge">{{ r.statut }}</span>
-            </div>
-            <p>{{ r.dateDebut }} → {{ r.dateFin }} · {{ r.montantEstime }} DT</p>
-            <div class="actions">
-              @if (r.statut === 'CONFIRMEE') {
-                <button class="mini" (click)="view(r)">Voir le contrat PDF</button>
+        @for (r of shown(); track r.idReservation) {
+          <article class="surface booking">
+            <div class="thumb">
+              @if (car(r.vehiculeId)?.image; as src) {
+                <img [src]="src" alt="" loading="lazy" />
+              } @else {
+                <i class="icon" aria-hidden="true">directions_car</i>
               }
-              <button class="mini danger" (click)="cancel(r)">Annuler</button>
             </div>
+            <div class="stack about">
+              <div class="line">
+                <h3>{{ carName(r.vehiculeId) }}</h3>
+                <span
+                  class="badge"
+                  [class.good]="r.statut === 'CONFIRMEE'"
+                  [class.danger]="r.statut === 'ANNULEE'"
+                  [class.pending]="r.statut === 'EN_ATTENTE'"
+                  >{{ label(r.statut) }}</span
+                >
+              </div>
+              <p>
+                {{ frDate(r.dateDebut) }} → {{ frDate(r.dateFin) }}<br />{{
+                  agencyName(r.agenceRetraitId)
+                }}{{
+                  r.agenceRetourId !== r.agenceRetraitId ? ' → ' + agencyName(r.agenceRetourId) : ''
+                }}
+                · n° {{ r.idReservation }}
+              </p>
+              @if (r.vehiculeIdInitial) {
+                <p class="upgrade">
+                  Voiture remplacée par l’agence, au même prix (au départ :
+                  {{ carName(r.vehiculeIdInitial) }}).
+                </p>
+              }
+              @if (r.statut === 'ANNULEE') {
+                <p>
+                  {{ label(r.motifAnnulation)
+                  }}{{ r.fraisAnnulation ? ' · frais ' + money(r.fraisAnnulation) : '' }}
+                </p>
+              } @else {
+                <ol class="track" aria-label="Avancement">
+                  @for (s of ['Demande envoyée', 'Confirmée', 'Terminée']; track s) {
+                    <li [class.reached]="$index <= progress(r)">{{ s }}</li>
+                  }
+                </ol>
+              }
+            </div>
+            <div class="price">
+              <strong>{{ money(r.montantEstime) }}</strong>
+              @if (r.montantOptions) {
+                <small>dont {{ money(r.montantOptions) }} d’options</small>
+              }
+            </div>
+            @if (isActive(r) || r.statut === 'TERMINEE') {
+              <div class="actions bar">
+                <button
+                  class="mini main"
+                  type="button"
+                  [disabled]="busy()"
+                  (click)="toggle(r, 'contract')"
+                >
+                  <app-reservation-icon name="document" />{{
+                    r.statut === 'EN_ATTENTE' ? 'Obtenir mon contrat' : 'Contrat et détails'
+                  }}
+                </button>
+                @if (isActive(r)) {
+                  <button
+                    class="mini"
+                    type="button"
+                    [disabled]="busy() || !!catalogError()"
+                    (click)="edit(r)"
+                  >
+                    <app-reservation-icon name="edit" />Modifier
+                  </button>
+                  <button
+                    class="mini"
+                    type="button"
+                    [disabled]="busy()"
+                    (click)="toggle(r, 'extend')"
+                  >
+                    <app-reservation-icon name="clock" />Prolonger
+                  </button>
+                  <button
+                    class="mini danger"
+                    type="button"
+                    [disabled]="busy()"
+                    (click)="toggle(r, 'cancel')"
+                  >
+                    <app-reservation-icon name="close" />Annuler
+                  </button>
+                }
+              </div>
+            }
+            @if (opened()?.id === r.idReservation) {
+              <div class="details stack">
+                @switch (opened()?.action) {
+                  @case ('extend') {
+                    <form class="actions" ngNativeValidate (ngSubmit)="extend(r)">
+                      <label
+                        >Nouvelle date de retour<input
+                          type="date"
+                          name="newEnd"
+                          required
+                          [min]="addDays(r.dateFin, 1)"
+                          [(ngModel)]="newEnd"
+                      /></label>
+                      <button class="button" [disabled]="busy()">
+                        <app-reservation-icon name="check" />Prolonger la location
+                      </button>
+                    </form>
+                  }
+                  @case ('cancel') {
+                    <p>
+                      @if (cancelFee(r); as fee) {
+                        Le départ est dans moins de 48 h : l’annulation coûte
+                        <strong>{{ money(fee) }}</strong>.
+                      } @else {
+                        L’annulation est gratuite, le départ est dans plus de 48 h.
+                      }
+                    </p>
+                    <div class="actions">
+                      <button
+                        class="button warn"
+                        type="button"
+                        [disabled]="busy()"
+                        (click)="cancel(r)"
+                      >
+                        <app-reservation-icon name="close" />Annuler la réservation
+                      </button>
+                      <button class="outline" type="button" (click)="close()">
+                        <app-reservation-icon name="check" />Garder la réservation
+                      </button>
+                    </div>
+                  }
+                  @case ('contract') {
+                    <app-contract-panel
+                      [reservationId]="r.idReservation"
+                      [client]="clientName()"
+                      [carName]="carName"
+                      [agencyName]="agencyName"
+                      (changed)="reload()"
+                    />
+                  }
+                }
+              </div>
+            }
           </article>
         } @empty {
-          <p>Aucune réservation en cours.</p>
+          <div class="surface stack empty">
+            <h3>
+              {{
+                filter()
+                  ? 'Aucune réservation avec ce statut'
+                  : 'Vous n’avez pas encore de réservation'
+              }}
+            </h3>
+            <button class="button" type="button" (click)="show('reserver')">
+              Choisir une voiture<app-reservation-icon name="next" />
+            </button>
+          </div>
         }
-      </div>
-    </div>
-    @if (contract(); as c) {
-      <article class="surface stack">
-        <h2>Contrat {{ c.numeroContrat }}</h2>
-        @if (pdf(); as src) {
-          <iframe [src]="src" width="100%" height="500" title="Aperçu du contrat"></iframe
-          ><a class="outline" [href]="url" [download]="c.numeroContrat + '.pdf'"
-            >Télécharger le PDF</a
-          >
+      }
+      @case ('attente') {
+        <app-feedback [state]="this" />
+        @for (w of waits(); track w.idDemande) {
+          <article class="surface line wait" [class.offer]="w.statut === 'OFFRE_ENVOYEE'">
+            <div>
+              <h3>{{ carName(w.vehiculeId) }}</h3>
+              <p>{{ frDate(w.dateDebut) }} → {{ frDate(w.dateFin) }}</p>
+              @if (w.statut === 'OFFRE_ENVOYEE' && w.offreExpireA) {
+                <p>
+                  <strong>Répondez avant {{ time(w.offreExpireA) }}</strong
+                  >, sinon la voiture sera proposée au client suivant.
+                </p>
+              } @else if (w.position) {
+                <p>
+                  Position {{ w.position }} dans la file.
+                  @if (!openProposals(w).length) {
+                    L’agence peut aussi vous proposer une voiture semblable.
+                  }
+                </p>
+              }
+            </div>
+            <div class="actions">
+              @if (w.statut === 'OFFRE_ENVOYEE') {
+                <button class="button" type="button" [disabled]="busy()" (click)="answer(w, true)">
+                  <app-reservation-icon name="check" />Accepter
+                </button>
+                <button
+                  class="outline"
+                  type="button"
+                  [disabled]="busy()"
+                  (click)="answer(w, false)"
+                >
+                  <app-reservation-icon name="close" />Refuser
+                </button>
+              } @else {
+                <span class="badge" [class.pending]="w.statut === 'EN_ATTENTE'">{{
+                  label(w.statut)
+                }}</span>
+              }
+            </div>
+            @if (openProposals(w); as list) {
+              @if (list.length) {
+                <section class="proposals stack" aria-label="Voitures proposées">
+                  <p>
+                    <strong>L’agence vous propose, aux mêmes dates :</strong> répondez avant
+                    {{ time(list[0].expireA) }}. Ces voitures sont bloquées pour vous.
+                  </p>
+                  <div class="offers">
+                    @for (p of list; track p.idProposition) {
+                      <div class="proposal">
+                        <div class="thumb">
+                          @if (car(p.vehiculeId)?.image; as src) {
+                            <img [src]="src" alt="" loading="lazy" />
+                          } @else {
+                            <i class="icon" aria-hidden="true">directions_car</i>
+                          }
+                        </div>
+                        <h4>{{ carName(p.vehiculeId) }}</h4>
+                        <p>
+                          {{ car(p.vehiculeId)?.categorie }} · {{ money(p.prixJournalier) }} / jour
+                        </p>
+                        <p>
+                          <strong>{{ money(p.montantEstime + insuranceCost(w, p)) }}</strong> au
+                          total
+                          @if (needsInsurance(car(p.vehiculeId))) {
+                            <br /><small>Assurance tous risques obligatoire comprise</small>
+                          }
+                          <br /><small>{{
+                            p.differencePrix > 0
+                              ? 'Location : ' + money(p.differencePrix) + ' de plus que votre choix'
+                              : p.differencePrix < 0
+                                ? 'Location : ' +
+                                  money(-p.differencePrix) +
+                                  ' de moins que votre choix'
+                                : 'Location au même prix que votre choix'
+                          }}</small>
+                        </p>
+                        <button
+                          class="button"
+                          type="button"
+                          [disabled]="busy()"
+                          (click)="choose(w, p)"
+                        >
+                          <app-reservation-icon name="check" />Choisir cette voiture
+                        </button>
+                      </div>
+                    }
+                  </div>
+                  <button class="outline" type="button" [disabled]="busy()" (click)="declineAll(w)">
+                    <app-reservation-icon name="clock" />Aucune ne me convient, je garde ma place
+                  </button>
+                </section>
+              }
+            }
+          </article>
+        } @empty {
+          <div class="surface stack empty">
+            <h3>Vous n’attendez aucune voiture</h3>
+            <p>
+              Si une voiture est déjà réservée à vos dates, vous pourrez rejoindre sa liste
+              d’attente depuis le calendrier.
+            </p>
+          </div>
         }
-        @if (!c.signe) {
-          <form ngNativeValidate class="actions" (ngSubmit)="sign(c)">
-            <button class="outline" type="button" (click)="otp(c)">Demander le code</button
-            ><input
-              name="code"
-              required
-              pattern="[0-9]{6}"
-              inputmode="numeric"
-              placeholder="Code à 6 chiffres"
-              aria-label="Code de signature"
-              [(ngModel)]="code"
-            /><button class="button" [disabled]="busy()">Signer le contrat</button>
-          </form>
-        }
-      </article>
+      }
     }
   }
 </div>

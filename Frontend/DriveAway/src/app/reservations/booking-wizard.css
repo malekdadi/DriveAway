@@ -1,0 +1,171 @@
+:host {
+  display: grid;
+  gap: 32px;
+  scroll-margin-top: 130px;
+}
+.editing {
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--blue-tint);
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 32px;
+  align-items: start;
+}
+.layout.wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sort {
+  width: auto !important;
+  margin: 0 !important;
+}
+.cars {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 20px;
+}
+.car-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.car-card.chosen {
+  border-color: var(--action-red);
+  box-shadow: 0 0 0 2px var(--action-red);
+}
+.photo {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16/10;
+  background: var(--blue-tint);
+  overflow: hidden;
+}
+.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo .icon {
+  font-size: 52px;
+  color: var(--muted);
+}
+.info {
+  display: grid;
+  gap: 5px;
+  padding: 16px;
+}
+.info small {
+  color: var(--muted);
+  font-weight: 700;
+}
+.info > strong {
+  font-size: 1.12rem;
+  letter-spacing: -0.03em;
+}
+.info .line {
+  margin-top: 10px;
+  font-size: 0.85rem;
+}
+.info b {
+  font-size: 1.15rem;
+}
+fieldset {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 0;
+}
+fieldset .feedback {
+  grid-column: 1/-1;
+}
+legend {
+  font-size: 0.8rem;
+  font-weight: 800;
+  padding-inline: 6px;
+}
+.done {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+  padding-block: 24px;
+}
+.after {
+  justify-self: center;
+}
+.tick {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  font-size: 1.8rem;
+  background: var(--positive);
+  color: var(--success);
+}
+.car-card:hover {
+  border-color: var(--muted);
+  box-shadow: 0 8px 24px #071e3a14;
+}
+.photo img {
+  transition: transform 0.4s;
+}
+.car-card:hover .photo img {
+  transform: scale(1.04);
+}
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-weight: 800;
+}
+.car-card:is(:hover, :focus-visible, .chosen) .cta {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.photo {
+  position: relative;
+}
+.tag {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+.main {
+  gap: 20px;
+}
+.main h2 {
+  font-size: 1.5rem;
+}
+.main > app-feedback:empty {
+  display: none;
+}
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
