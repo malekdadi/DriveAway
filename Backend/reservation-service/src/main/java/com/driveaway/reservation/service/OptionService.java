@@ -182,7 +182,10 @@ public class OptionService {
         r.setMontantOptions(nouveauTotal);
         r.setMontantEstime(r.getMontantEstime().subtract(ancienTotal).add(nouveauTotal));
         reservationRepository.save(r);
-        contrat.ifPresent(c -> c.setMontantTotal(r.getMontantEstime()));   // contrat pas encore signé : il suit
+        contrat.ifPresent(c -> {   // contrat pas encore signé : il suit
+            c.setMontantTotal(r.getMontantEstime());
+            c.annulerCodeSignature();
+        });
 
         log.info("Réservation {} : {} option(s), total options {}", reservationId, nouvelles.size(), nouveauTotal);
         return reponse(r, nouvelles);

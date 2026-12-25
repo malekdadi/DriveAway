@@ -29,6 +29,10 @@ public class Contrat {
     @Column(name = "numero_contrat", nullable = false, unique = true, length = 30)
     private String numeroContrat;
 
+    /** Date et heure d'établissement du contrat (null pour les contrats créés avant l'ajout de cette colonne). */
+    @Column(name = "date_creation")
+    private LocalDateTime dateCreation;
+
     @Column(name = "date_signature")
     private LocalDate dateSignature;
 
@@ -90,6 +94,13 @@ public class Contrat {
     /** 1 à la signature, +1 à chaque avenant (ex. prolongation) qui modifie les conditions scellées. */
     @Column(name = "version_contrat")
     private Integer versionContrat;
+
+    /** Les conditions ont changé avant la signature : un code déjà envoyé ne doit plus pouvoir les signer. */
+    public void annulerCodeSignature() {
+        signatureOtpHash = null;
+        signatureOtpExpiration = null;
+        signatureOtpTentatives = null;
+    }
 
     public boolean estSigne() {
         return signatureDateHeure != null;

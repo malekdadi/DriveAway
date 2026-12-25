@@ -48,6 +48,13 @@ public class ContratController {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.creer(req));
     }
 
+    /** POST /api/reservations/{id}/contrat (200, contrat créé ou déjà existant · 404 · 409) */
+    @Operation(summary = "Fin du parcours client : confirmer la réservation et établir son contrat")
+    @PostMapping("/{reservationId}/contrat")
+    public ContratResponse etablir(@PathVariable Long reservationId) {
+        return service.etablir(reservationId);
+    }
+
     @Operation(summary = "Lister les contrats (filtre statut, paginé)")
     @GetMapping("/contrats")
     public Page<ContratResponse> lister(@RequestParam(required = false) StatutContrat statut,

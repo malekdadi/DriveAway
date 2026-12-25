@@ -1,5 +1,6 @@
 package com.driveaway.reservation.service;
 
+import com.driveaway.reservation.dto.options.LigneOptionResponse;
 import com.driveaway.reservation.config.SignatureProperties;
 import com.driveaway.reservation.model.Contrat;
 import com.driveaway.reservation.model.Reservation;
@@ -31,6 +32,7 @@ import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Map;
 
 /** Construit le document PDF d'un contrat de location (OpenPDF). */
@@ -58,7 +60,7 @@ public class ContratPdfGenerator {
     }
 
     /** Le contrat et sa réservation doivent être chargés (appel dans une transaction). */
-    public byte[] generer(Contrat c) {
+    public byte[] generer(Contrat c, List<LigneOptionResponse> options) {
         Reservation r = c.getReservation();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Document doc = new Document(PageSize.A4, 50, 50, 50, 50);
@@ -77,6 +79,9 @@ public class ContratPdfGenerator {
             doc.add(section("Informations générales"));
             PdfPTable infos = tableau();
             ligne(infos, "Statut du contrat", String.valueOf(c.getStatut()));
+            if (c.getDateCreation() != null) {
+                ligne(infos, "Établi le", c.getDateCreation().format(FORMAT_DATE_HEURE));
+            }
             ligne(infos, "Date de signature", date(c.getDateSignature()));
             ligne(infos, "Réservation n°", String.valueOf(r.getIdReservation()));
             ligne(infos, "Client (id)", String.valueOf(r.getClientId()));
@@ -102,6 +107,10 @@ public class ContratPdfGenerator {
             doc.add(section("Montants"));
             PdfPTable montants = tableau();
             ligne(montants, "Prix journalier", montant(r.getPrixJournalier()));
+            for (LigneOptionResponse o : options) {
+                ligne(montants, "Option : " + o.libelle() + (o.quantite() > 1 ? " × " + o.quantite() : ""),
+                        montant(o.montant()));
+            }
             ligne(montants, "Montant total", montant(c.getMontantTotal()));
             ligne(montants, "Caution", montant(c.getCaution()));
             ligne(montants, "Frais de retard", montant(c.getFraisRetard()));

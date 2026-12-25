@@ -70,7 +70,11 @@ class CalendrierPrixIntegrationTest {
                 .andExpect(jsonPath("$.suggestionsDuree[0].prixMoyenParJour").value(95.0))
                 .andExpect(jsonPath("$.suggestionsDuree[0].economieParJourPourcent").value(5.0))
                 .andExpect(jsonPath("$.suggestionsDuree[1].dureeJours").value(14))
-                .andExpect(jsonPath("$.suggestionsDuree[1].prixMoyenParJour").value(90.0));
+                .andExpect(jsonPath("$.suggestionsDuree[1].prixMoyenParJour").value(90.0))
+                .andExpect(jsonPath("$.remisesDuree.length()").value(2))
+                .andExpect(jsonPath("$.remisesDuree[0].joursMinimum").value(7))
+                .andExpect(jsonPath("$.remisesDuree[0].pourcent").value(5))
+                .andExpect(jsonPath("$.remisesDuree[1].pourcent").value(10));
     }
 
     @Test

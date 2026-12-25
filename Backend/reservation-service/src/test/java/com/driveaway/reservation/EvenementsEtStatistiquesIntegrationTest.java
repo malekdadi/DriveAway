@@ -14,6 +14,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -43,6 +44,8 @@ class EvenementsEtStatistiquesIntegrationTest {
     MockMvc mvc;
     @Autowired
     ObjectMapper json;
+    @Autowired
+    JdbcTemplate jdbc;
     @Autowired
     ReservationService reservationService;
     @Autowired
@@ -76,7 +79,10 @@ class EvenementsEtStatistiquesIntegrationTest {
         long vehiculeId = 902;
         LocalDate debut = LocalDate.now().minusDays(10);
         LocalDate finPrevue = LocalDate.now().minusDays(5);
-        long reservationId = creerReservation(vehiculeId, debut, finPrevue);
+        // Réservée normalement, puis avancée dans le temps : une date de début passée est refusée à la création
+        long reservationId = creerReservation(vehiculeId, LocalDate.now(), LocalDate.now().plusDays(5));
+        jdbc.update("update reservation set date_debut = ?, date_fin = ? where id_reservation = ?",
+                debut, finPrevue, reservationId);
         mvc.perform(patch("/api/reservations/{id}/confirmation", reservationId)).andExpect(status().isOk());
 
         long contratId = idDe(mvc.perform(post("/api/reservations/contrats").contentType(MediaType.APPLICATION_JSON)

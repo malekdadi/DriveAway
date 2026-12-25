@@ -10,7 +10,10 @@ import java.time.LocalDateTime;
 public record ContratResponse(
         Long idContrat,
         Long reservationId,
+        Long clientId,
+        Long vehiculeId,
         String numeroContrat,
+        LocalDateTime dateCreation,
         LocalDate dateSignature,
         LocalDate dateDebutEffective,
         LocalDate dateFinPrevue,
@@ -30,8 +33,9 @@ public record ContratResponse(
 ) {
     public static ContratResponse from(Contrat c) {
         return new ContratResponse(
-                c.getIdContrat(), c.getReservation().getIdReservation(), c.getNumeroContrat(),
-                c.getDateSignature(), c.getDateDebutEffective(), c.getDateFinPrevue(),
+                c.getIdContrat(), c.getReservation().getIdReservation(),
+                c.getReservation().getClientId(), c.getReservation().getVehiculeId(), c.getNumeroContrat(),
+                c.getDateCreation(), c.getDateSignature(), c.getDateDebutEffective(), c.getDateFinPrevue(),
                 c.getDateRetourEffective(), c.getKilometrageDepart(), c.getKilometrageRetour(),
                 calculerKilometrageParcouru(c.getKilometrageDepart(), c.getKilometrageRetour()),
                 c.getMontantTotal(), c.getFraisRetard(), c.getMontantFinal(),

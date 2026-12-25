@@ -98,15 +98,18 @@ public class SignatureService {
         if (c.estSigne()) {
             throw new ConflictException("Le contrat " + c.getNumeroContrat() + " est déjà signé");
         }
+        if (c.getStatut() != StatutContrat.EN_COURS) {
+            throw new ConflictException("Le contrat est " + c.getStatut() + " : il ne peut plus être signé");
+        }
         if (c.getSignatureOtpHash() == null) {
             throw new ConflictException("Aucun code en attente : demandez d'abord un code de signature");
         }
         if (LocalDateTime.now().isAfter(c.getSignatureOtpExpiration())) {
-            effacerCode(c);
+            c.annulerCodeSignature();
             throw new ConflictException("Le code a expiré : demandez-en un nouveau");
         }
         if (c.getSignatureOtpTentatives() >= props.tentativesMax()) {
-            effacerCode(c);
+            c.annulerCodeSignature();
             throw new ConflictException("Trop de tentatives : demandez un nouveau code");
         }
 
@@ -118,14 +121,14 @@ public class SignatureService {
             c.setSignatureOtpTentatives(tentatives);
             int restantes = props.tentativesMax() - tentatives;
             if (restantes <= 0) {
-                effacerCode(c);
+                c.annulerCodeSignature();
                 throw new BadRequestException("Code incorrect. Plus aucune tentative : demandez un nouveau code");
             }
             throw new BadRequestException("Code incorrect. Tentative(s) restante(s) : " + restantes);
         }
 
         // Signature + sceau
-        effacerCode(c);
+        c.annulerCodeSignature();
         LocalDateTime maintenant = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);  // précision de la base
         c.setSignatureDateHeure(maintenant);
         c.setDateSignature(maintenant.toLocalDate());
@@ -238,12 +241,6 @@ public class SignatureService {
             sb.append(ALPHABET_CODE.charAt(random.nextInt(ALPHABET_CODE.length())));
         }
         return sb.toString();
-    }
-
-    private static void effacerCode(Contrat c) {
-        c.setSignatureOtpHash(null);
-        c.setSignatureOtpExpiration(null);
-        c.setSignatureOtpTentatives(null);
     }
 
     private Contrat trouver(Long id) {

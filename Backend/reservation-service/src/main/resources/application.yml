@@ -69,6 +69,10 @@ driveaway:
     assurance-obligatoire: ASSURANCE_TOUS_RISQUES
     categories-assurance-obligatoire: SUV      # liste séparée par des virgules
 
+# --- Contrat créé à la fin du parcours client (l'admin peut changer la caution avant la signature) ---
+  contrat:
+    caution-par-defaut: 500    # DT
+
 # --- Signature électronique des contrats (code OTP + QR code de vérification) ---
   signature:
     duree-validite-code-minutes: 10

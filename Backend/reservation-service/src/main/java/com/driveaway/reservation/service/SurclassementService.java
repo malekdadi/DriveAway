@@ -13,9 +13,11 @@ import com.driveaway.reservation.exception.ServiceIndisponibleException;
 import com.driveaway.reservation.messaging.ReservationProducer;
 import com.driveaway.reservation.messaging.SurclassementEvenement;
 import com.driveaway.reservation.model.MotifSurclassement;
+import com.driveaway.reservation.model.Contrat;
 import com.driveaway.reservation.model.Reservation;
 import com.driveaway.reservation.model.StatutReservation;
 import com.driveaway.reservation.repository.ContratRepository;
+import com.driveaway.reservation.repository.DemandeAttenteRepository;
 import com.driveaway.reservation.repository.ReservationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,15 +60,18 @@ public class SurclassementService {
 
     private final ReservationRepository reservationRepository;
     private final ContratRepository contratRepository;
+    private final DemandeAttenteRepository demandeAttenteRepository;
     private final VehiculeClient vehiculeClient;
     private final ReservationProducer reservationProducer;
     private final SurclassementProperties props;
 
     public SurclassementService(ReservationRepository reservationRepository, ContratRepository contratRepository,
+                                DemandeAttenteRepository demandeAttenteRepository,
                                 VehiculeClient vehiculeClient, ReservationProducer reservationProducer,
                                 SurclassementProperties props) {
         this.reservationRepository = reservationRepository;
         this.contratRepository = contratRepository;
+        this.demandeAttenteRepository = demandeAttenteRepository;
         this.vehiculeClient = vehiculeClient;
         this.reservationProducer = reservationProducer;
         this.props = props;
@@ -112,7 +117,7 @@ public class SurclassementService {
 
         int reaffectees = 0;
         for (Reservation r : impactees) {
-            if (contratRepository.existsByReservationIdReservation(r.getIdReservation())) {
+            if (contratSigne(r)) {
                 continue; // contrat déjà signé : c'est à l'agent de décider
             }
             VehiculeDto actuel = flotte.stream()
@@ -141,16 +146,27 @@ public class SurclassementService {
                                                    SurclassementProperties props,
                                                    Predicate<VehiculeDto> libreSurLaPeriode,
                                                    boolean departImminent) {
+        return remplacants(actuel, flotte, props, libreSurLaPeriode, departImminent).stream().findFirst();
+    }
+
+    /** Tous les remplaçants possibles, le meilleur d'abord (aussi proposés aux clients en liste d'attente). */
+    static List<VehiculeDto> remplacants(VehiculeDto actuel, List<VehiculeDto> flotte,
+                                         SurclassementProperties props, Predicate<VehiculeDto> libreSurLaPeriode,
+                                         boolean departImminent) {
         int rangActuel = props.rang(actuel.nomCategorie());
+        // Catégorie hors classement (ex. Utilitaire) : seulement la même catégorie
+        Predicate<VehiculeDto> semblable = v -> rangActuel >= 0 ? props.rang(v.nomCategorie()) >= rangActuel
+                : actuel.nomCategorie() != null && actuel.nomCategorie().equalsIgnoreCase(v.nomCategorie());
         return flotte.stream()
                 .filter(v -> v.idVehicule() != null && !v.idVehicule().equals(actuel.idVehicule()))
-                .filter(v -> props.rang(v.nomCategorie()) >= rangActuel)
+                .filter(semblable)
                 .filter(v -> !props.estIndisponible(v.statut()))
                 .filter(v -> !(departImminent && STATUT_LOUE.equalsIgnoreCase(v.statut())))
                 .filter(libreSurLaPeriode)
-                .min(Comparator.<VehiculeDto>comparingInt(v -> props.rang(v.nomCategorie()))
+                .sorted(Comparator.<VehiculeDto>comparingInt(v -> props.rang(v.nomCategorie()))
                         .thenComparing(VehiculeDto::kilometrage, Comparator.nullsLast(Comparator.naturalOrder()))
-                        .thenComparing(VehiculeDto::idVehicule));
+                        .thenComparing(VehiculeDto::idVehicule))
+                .toList();
     }
 
     private SurclassementResponse appliquer(Reservation r, VehiculeDto actuel, List<VehiculeDto> flotte,
@@ -162,7 +178,10 @@ public class SurclassementService {
         }
         boolean departImminent = !r.getDateDebut().isAfter(LocalDate.now().plusDays(1));
         Predicate<VehiculeDto> libre = v -> !reservationRepository.existsChevauchement(
-                v.idVehicule(), r.getDateDebut(), r.getDateFin(), STATUTS_BLOQUANTS, r.getIdReservation());
+                v.idVehicule(), r.getDateDebut(), r.getDateFin(), STATUTS_BLOQUANTS, r.getIdReservation())
+                // Une voiture proposée à un client de la liste d'attente lui est réservée
+                && !demandeAttenteRepository.existsOffreActive(
+                v.idVehicule(), r.getDateDebut(), r.getDateFin(), LocalDateTime.now());
 
         VehiculeDto nouveau = choisirRemplacant(actuel, flotte, props, libre, departImminent)
                 .orElseThrow(() -> new ConflictException("Aucun véhicule de catégorie " + actuel.nomCategorie()
@@ -175,6 +194,8 @@ public class SurclassementService {
         }
         r.setVehiculeId(nouveau.idVehicule());
         r.setDateSurclassement(LocalDateTime.now());
+        contratRepository.findByReservationIdReservation(r.getIdReservation())
+                .ifPresent(Contrat::annulerCodeSignature);
         reservationRepository.save(r);
 
         reservationProducer.publierSurclassement(new SurclassementEvenement(RabbitMQConfig.RESERVATION_SURCLASSEE,
@@ -196,10 +217,16 @@ public class SurclassementService {
             throw new ConflictException("Seule une réservation EN_ATTENTE ou CONFIRMEE peut changer de véhicule (statut : "
                     + r.getStatut() + ")");
         }
-        if (contratRepository.existsByReservationIdReservation(r.getIdReservation())) {
-            throw new ConflictException("Un contrat existe déjà pour la réservation " + r.getIdReservation()
+        if (contratSigne(r)) {
+            throw new ConflictException("Le contrat est déjà signé pour la réservation " + r.getIdReservation()
                     + " : le véhicule ne peut plus être changé");
         }
+    }
+
+    /** Un contrat non signé ne bloque pas : il lit le véhicule dans la réservation. */
+    private boolean contratSigne(Reservation r) {
+        return contratRepository.findByReservationIdReservation(r.getIdReservation())
+                .map(Contrat::estSigne).orElse(false);
     }
 
     private List<VehiculeDto> flotte() {

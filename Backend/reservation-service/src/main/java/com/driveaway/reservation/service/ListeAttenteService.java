@@ -13,14 +13,17 @@ import com.driveaway.reservation.messaging.AttenteOffreEvenement;
 import com.driveaway.reservation.messaging.ReservationProducer;
 import com.driveaway.reservation.model.DemandeAttente;
 import com.driveaway.reservation.model.StatutDemandeAttente;
+import com.driveaway.reservation.model.StatutProposition;
 import com.driveaway.reservation.model.StatutReservation;
 import com.driveaway.reservation.repository.DemandeAttenteRepository;
 import com.driveaway.reservation.repository.ReservationRepository;
+import com.driveaway.reservation.repository.VerrouVehiculeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,10 +41,11 @@ import java.util.Set;
  *       période est maintenant libre reçoit une <b>offre limitée dans le temps</b> (2 h par défaut).
  *       Pendant ce délai, le véhicule lui est réservé : personne d'autre ne peut le prendre.</li>
  *   <li>S'il accepte, la réservation est créée. S'il refuse ou ne répond pas, l'offre passe au suivant.</li>
+ *   <li>En attendant, l'agence peut lui proposer des voitures semblables ({@link PropositionService}).</li>
  * </ul>
  */
 @Service
-@Transactional
+@Transactional(isolation = Isolation.READ_COMMITTED)   // relit les données validées pendant l'attente d'un verrou
 public class ListeAttenteService {
 
     private static final Logger log = LoggerFactory.getLogger(ListeAttenteService.class);
@@ -56,15 +60,20 @@ public class ListeAttenteService {
     private final ReservationService reservationService;
     private final ReservationProducer reservationProducer;
     private final ListeAttenteProperties props;
+    private final PropositionService propositionService;
+    private final VerrouVehiculeRepository verrouVehiculeRepository;
 
     public ListeAttenteService(DemandeAttenteRepository demandeRepository, ReservationRepository reservationRepository,
                                ReservationService reservationService, ReservationProducer reservationProducer,
-                               ListeAttenteProperties props) {
+                               ListeAttenteProperties props, PropositionService propositionService,
+                               VerrouVehiculeRepository verrouVehiculeRepository) {
         this.demandeRepository = demandeRepository;
         this.reservationRepository = reservationRepository;
         this.reservationService = reservationService;
         this.reservationProducer = reservationProducer;
         this.props = props;
+        this.propositionService = propositionService;
+        this.verrouVehiculeRepository = verrouVehiculeRepository;
     }
 
     // ---------- Côté client ----------
@@ -113,7 +122,7 @@ public class ListeAttenteService {
 
     /** Le client accepte l'offre : la réservation est créée (statut EN_ATTENTE, à confirmer comme les autres). */
     public DemandeAttenteResponse accepter(Long id) {
-        DemandeAttente d = trouver(id);
+        DemandeAttente d = verrouiller(id);
         if (d.getStatut() != StatutDemandeAttente.OFFRE_ENVOYEE) {
             throw new ConflictException("Aucune offre en cours pour la demande " + id + " (statut : " + d.getStatut() + ")");
         }
@@ -122,6 +131,7 @@ public class ListeAttenteService {
         }
         // L'offre n'est plus "active" : elle ne bloque plus le véhicule pour la création de la réservation
         d.setStatut(StatutDemandeAttente.ACCEPTEE);
+        propositionService.clore(id, StatutProposition.RETIREE);
         demandeRepository.saveAndFlush(d);
 
         ReservationResponse reservation = reservationService.creer(new ReservationRequest(d.getClientId(),
@@ -134,11 +144,12 @@ public class ListeAttenteService {
 
     /** Le client refuse l'offre : elle passe immédiatement au suivant. */
     public DemandeAttenteResponse refuser(Long id) {
-        DemandeAttente d = trouver(id);
+        DemandeAttente d = verrouiller(id);
         if (d.getStatut() != StatutDemandeAttente.OFFRE_ENVOYEE) {
             throw new ConflictException("Aucune offre en cours pour la demande " + id + " (statut : " + d.getStatut() + ")");
         }
         d.setStatut(StatutDemandeAttente.REFUSEE);
+        propositionService.clore(id, StatutProposition.RETIREE);
         demandeRepository.saveAndFlush(d);
         proposerOffres(d.getVehiculeId());
         return reponse(d);
@@ -146,12 +157,13 @@ public class ListeAttenteService {
 
     /** Le client quitte la file (s'il avait une offre, elle passe au suivant). */
     public DemandeAttenteResponse annuler(Long id) {
-        DemandeAttente d = trouver(id);
+        DemandeAttente d = verrouiller(id);
         if (!STATUTS_ACTIFS.contains(d.getStatut())) {
             throw new ConflictException("La demande " + id + " est déjà " + d.getStatut());
         }
         boolean avaitUneOffre = d.getStatut() == StatutDemandeAttente.OFFRE_ENVOYEE;
         d.setStatut(StatutDemandeAttente.ANNULEE);
+        propositionService.clore(id, StatutProposition.RETIREE);
         demandeRepository.saveAndFlush(d);
         if (avaitUneOffre) {
             proposerOffres(d.getVehiculeId());
@@ -167,7 +179,7 @@ public class ListeAttenteService {
      * n'empêche jamais l'annulation elle-même.
      */
     @EventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
     public void surVehiculeLibere(VehiculeLibereEvent evenement) {
         try {
             proposerOffres(evenement.vehiculeId());
@@ -187,20 +199,29 @@ public class ListeAttenteService {
         LocalDateTime maintenant = LocalDateTime.now();
         List<DemandeAttente> offresExpirees = demandeRepository
                 .findByStatutAndOffreExpireABefore(StatutDemandeAttente.OFFRE_ENVOYEE, maintenant);
-        offresExpirees.forEach(d -> d.setStatut(StatutDemandeAttente.EXPIREE));
+        offresExpirees.forEach(d -> {
+            d.setStatut(StatutDemandeAttente.EXPIREE);
+            propositionService.clore(d.getIdDemande(), StatutProposition.RETIREE);
+        });
+        // Voitures semblables sans réponse : elles redeviennent libres, le client garde sa place
+        int propositionsExpirees = propositionService.expirer(maintenant);
 
         List<DemandeAttente> demandesPassees = demandeRepository
                 .findByStatutInAndDateDebutBefore(STATUTS_ACTIFS, LocalDate.now());
-        demandesPassees.forEach(d -> d.setStatut(StatutDemandeAttente.EXPIREE));
+        demandesPassees.forEach(d -> {
+            d.setStatut(StatutDemandeAttente.EXPIREE);
+            propositionService.clore(d.getIdDemande(), StatutProposition.RETIREE);
+        });
         demandeRepository.flush();
 
         int offres = 0;
         for (Long vehiculeId : demandeRepository.vehiculesAvecStatut(StatutDemandeAttente.EN_ATTENTE)) {
             offres += proposerOffres(vehiculeId);
         }
-        if (!offresExpirees.isEmpty() || !demandesPassees.isEmpty() || offres > 0) {
-            log.info("Liste d'attente : {} offre(s) expirée(s), {} demande(s) périmée(s), {} offre(s) envoyée(s)",
-                    offresExpirees.size(), demandesPassees.size(), offres);
+        if (!offresExpirees.isEmpty() || !demandesPassees.isEmpty() || propositionsExpirees > 0 || offres > 0) {
+            log.info("Liste d'attente : {} offre(s) expirée(s), {} proposition(s) expirée(s), {} demande(s) périmée(s), "
+                            + "{} offre(s) envoyée(s)",
+                    offresExpirees.size(), propositionsExpirees, demandesPassees.size(), offres);
         }
         return new TraitementAttenteResponse(offresExpirees.size(), demandesPassees.size(), offres);
     }
@@ -213,8 +234,8 @@ public class ListeAttenteService {
      * @return nombre d'offres envoyées
      */
     int proposerOffres(Long vehiculeId) {
-        List<DemandeAttente> file = demandeRepository
-                .findByVehiculeIdAndStatutOrderByDateInscriptionAscIdDemandeAsc(vehiculeId, StatutDemandeAttente.EN_ATTENTE);
+        verrouVehiculeRepository.verrouiller(vehiculeId);
+        List<DemandeAttente> file = demandeRepository.verrouillerFile(vehiculeId);
         int envoyees = 0;
         for (DemandeAttente d : file) {
             if (d.getDateDebut().isBefore(LocalDate.now()) || !estLibre(vehiculeId, d.getDateDebut(), d.getDateFin())) {
@@ -259,7 +280,13 @@ public class ListeAttenteService {
     }
 
     private DemandeAttenteResponse reponse(DemandeAttente d) {
-        return DemandeAttenteResponse.from(d, position(d));
+        return DemandeAttenteResponse.from(d, position(d), propositionService.lister(d));
+    }
+
+    /** Pour répondre à une offre : la demande est verrouillée jusqu'à la fin de la transaction. */
+    private DemandeAttente verrouiller(Long id) {
+        return demandeRepository.verrouiller(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Demande de liste d'attente introuvable : " + id));
     }
 
     private DemandeAttente trouver(Long id) {
