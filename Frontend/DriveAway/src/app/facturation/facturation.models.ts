@@ -18,6 +18,7 @@ export interface Invoice {
   total: number;
   solde: number;
   emailStatut: string;
+  copieCompte?: boolean;
   caution: number;
   cautionId: string | null;
   operations: number;

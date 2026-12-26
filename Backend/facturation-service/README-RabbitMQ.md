@@ -25,7 +25,7 @@ Paiement confirmé dans MySQL
   RabbitMQ est joint sur `localhost:5672` avec `guest` / `guest`.
 - [BillingService](Backend/facturation-service/src/main/java/tn/driveaway/billing/service/BillingService.java)
   enregistre un callback `afterCommit` pour les espèces et les confirmations
-  Konnect. Le rejeu d’une référence en espèces réutilise le paiement existant.
+  Stripe. Le rejeu d’une référence en espèces réutilise le paiement existant.
   Une caution rattachée à une facture relève du flux de cautions.
 - [PaiementProducer](Backend/facturation-service/src/main/java/tn/driveaway/billing/messaging/PaiementProducer.java)
   envoie le message `String` et journalise la confirmation du courtier ou
@@ -133,7 +133,7 @@ vérification en port 18083. Le compteur a été lu via l’API de gestion Rabbi
 La collection reste à exécuter dans Postman pour la présentation.
 Les commandes `rabbitmqctl status` et `list_queues` ont échoué à
 l’authentification Erlang dans la session de vérification. La démonstration
-ne couvre pas un paiement Konnect, l’enregistrement Eureka, le Gateway ni Angular.
+ne couvre pas un paiement Stripe, l’enregistrement Eureka, le Gateway ni Angular.
 
 Les JAR vérifiés sont dans les sous-dossiers `target` des modules sous
 `target/rabbitmq-verification`. La compilation a utilisé cet emplacement

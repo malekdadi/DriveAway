@@ -1,5 +1,8 @@
 ﻿import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Auth } from './auth/auth';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { routes } from './app.routes';
@@ -67,6 +70,29 @@ describe('DriveAway', () => {
         link.querySelector('.nav-label')?.firstChild?.textContent?.trim(),
       );
     }
+  });
+
+  it('opens billing directly from an authenticated home page', async () => {
+    const email = 'client@example.test';
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: Auth, useValue: { user: () => ({ email }) } },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create('/');
+    await harness.navigateByUrl('/facturation');
+    http.expectOne(req => req.url === '/api/factures' && req.params.get('mine') === 'true').flush([]);
+    http.expectOne('/api/factures/vehicules').flush([]);
+    http.expectOne('/api/paiements/disponibilite').flush({ stripeConfigured: true, mailConfigured: true });
+    harness.detectChanges();
+    expect(harness.routeNativeElement!.querySelector('app-facturation-module')?.textContent)
+      .toContain('Nouvelle facture');
+    const field = harness.routeNativeElement!.querySelector<HTMLInputElement>('input[name="email"]')!;
+    expect(field.readOnly).toBe(false);
+    http.verify();
   });
 
   it('shows the Porsche Macan in the homepage campaign', async () => {

@@ -33,6 +33,10 @@ import tn.driveaway.billing.messaging.PaiementProducer;
 
 @SpringBootTest(properties = {
     "eureka.client.enabled=false",
+    "driveaway.mail.from=",
+    "driveaway.mail.stripe-only=false",
+    "driveaway.stripe.secret-key=",
+    "driveaway.stripe.webhook-secret=",
     "spring.datasource.url=jdbc:h2:mem:billingtest;MODE=MySQL;DATABASE_TO_LOWER=TRUE",
     "spring.datasource.username=sa",
     "spring.datasource.password="
@@ -48,6 +52,9 @@ class BillingIntegrationTest {
 
     @Autowired
     private ObjectMapper json;
+
+    @Autowired
+    private tn.driveaway.billing.repository.BillingRepository repository;
 
     @MockBean
     private PaiementProducer notifications;
@@ -177,6 +184,79 @@ class BillingIntegrationTest {
         } finally {
             VEHICLE_STATUS.set(200);
         }
+    }
+
+    @Test
+    void rejectsForeignCheckoutAndNeverBooksAnUnconfiguredOrUnsignedPayment() throws Exception {
+        var owner = jwt().jwt(t -> t.subject("owner-id").claim("email", "owner@example.invalid"))
+            .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
+        var other = jwt().jwt(t -> t.subject("other-id").claim("email", "other@example.invalid"))
+            .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
+        var response = mvc.perform(post("/api/factures").with(owner).contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"email":"other@example.invalid","vehicule":"clio","jours":1}
+                """)).andExpect(status().isCreated()).andReturn().getResponse();
+        String url = "/api/factures/" + json.readTree(response.getContentAsByteArray()).path("id").asLong();
+        mvc.perform(get("/api/factures").param("mine", "true").with(owner))
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].email").value("other@example.invalid"))
+            .andExpect(jsonPath("$[0].copieCompte").value(true))
+            .andExpect(jsonPath("$[0].emailCompte").doesNotExist())
+            .andExpect(jsonPath("$[0].compteClient").doesNotExist());
+        mvc.perform(get("/api/factures").with(other)).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(url + "/pdf").with(owner)).andExpect(status().isOk());
+        mvc.perform(get(url + "/pdf").with(other)).andExpect(status().isForbidden());
+        mvc.perform(get(url).with(other)).andExpect(status().isForbidden());
+        mvc.perform(post(url + "/checkout").with(other)).andExpect(status().isForbidden());
+        mvc.perform(post(url + "/checkout").with(owner)).andExpect(status().isServiceUnavailable());
+        mvc.perform(post("/api/stripe/webhook").contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post(url + "/paiements/annuler").param("sessionId", "unrelated").with(owner))
+            .andExpect(status().isConflict());
+        mvc.perform(post(url + "/paiements/verifier").with(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.etat").value("NONE"))
+            .andExpect(jsonPath("$.facture.solde").value(145)).andExpect(jsonPath("$.facture.operations").value(0));
+    }
+
+    @Test
+    void backofficeInvoicesStillBelongToTheRecipient() throws Exception {
+        var admin = jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+        var client = jwt().jwt(t -> t.subject("legacy-id").claim("email", "LEGACY@example.invalid"))
+            .authorities(new SimpleGrantedAuthority("ROLE_CLIENT"));
+        var response = mvc.perform(post("/api/factures").with(admin).contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"email":"legacy@example.invalid","vehicule":"clio","jours":1}
+                """)).andExpect(status().isCreated()).andReturn().getResponse();
+        long id = json.readTree(response.getContentAsByteArray()).path("id").asLong();
+        mvc.perform(get("/api/factures").with(client)).andExpect(jsonPath("$[0].id").value(id));
+        mvc.perform(get("/api/factures/" + id).with(client)).andExpect(status().isOk());
+    }
+
+    @Test
+    void anOpenCheckoutIsNotAPaymentAndProtectsTheRemainingBalance() throws Exception {
+        var admin = jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+        var response = mvc.perform(post("/api/factures").with(admin).contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"email":"checkout@example.invalid","vehicule":"clio","jours":1}
+                """)).andExpect(status().isCreated()).andReturn().getResponse();
+        long id = json.readTree(response.getContentAsByteArray()).path("id").asLong();
+        String url = "/api/factures/" + id;
+        String session = "cs_test_" + UUID.randomUUID();
+        repository.openCheckout(id, session, new java.math.BigDecimal("145.00"),
+            new tn.driveaway.billing.model.CheckoutPrice("eur", 4142));
+        org.junit.jupiter.api.Assertions.assertEquals(4142L, repository.checkout(id).orElseThrow().price().minorUnits());
+        mvc.perform(get(url).with(admin)).andExpect(jsonPath("$.operations").value(0))
+            .andExpect(jsonPath("$.solde").value(145));
+        mvc.perform(post(url + "/paiements/especes").with(admin).contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"montant":145,"reference":"%s"}
+                """.formatted(UUID.randomUUID()))).andExpect(status().isConflict());
+        mvc.perform(delete(url).with(admin)).andExpect(status().isConflict());
+        org.junit.jupiter.api.Assertions.assertTrue(repository.closeCheckout(session, null));
+        org.junit.jupiter.api.Assertions.assertFalse(repository.closeCheckout(session, null));
+        mvc.perform(post(url + "/paiements/verifier").with(admin)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.etat").value("EXPIRED")).andExpect(jsonPath("$.facture.solde").value(145))
+            .andExpect(jsonPath("$.facture.operations").value(0));
     }
 
     private static HttpServer startVehicleServer() {

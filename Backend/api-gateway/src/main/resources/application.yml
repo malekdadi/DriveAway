@@ -94,7 +94,7 @@ spring:
         - id: facturation-service-routes
           uri: lb://FACTURATION-SERVICE
           predicates:
-            - Path=/api/factures/**, /api/paiements/**, /api/cautions/**, /api/konnect/**, /factures/**, /paiements/**
+            - Path=/api/factures/**, /api/paiements/**, /api/cautions/**, /api/stripe/webhook, /factures/**, /paiements/**
 
         # 5. Utilisateur & Auth Service
         - id: utilisateur-service-routes

@@ -8,7 +8,6 @@ import org.apache.pdfbox.pdmodel.*;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -24,14 +23,14 @@ import tn.driveaway.billing.model.Invoice;
 public class InvoiceDocuments {
     private final BillingService billing;
     private final JavaMailSender mail;
-    private final String sender;
+    private final InvoiceMailSettings settings;
     private final TransactionTemplate transactions;
 
     InvoiceDocuments(BillingService billing, JavaMailSender mail, PlatformTransactionManager manager,
-              @Value("${driveaway.mail.from}") String sender) {
+                     InvoiceMailSettings settings) {
         this.billing = billing;
         this.mail = mail;
-        this.sender = sender;
+        this.settings = settings;
         this.transactions = new TransactionTemplate(manager);
     }
 
@@ -74,7 +73,7 @@ public class InvoiceDocuments {
     }
 
     public boolean hasSender() {
-        return !sender.isBlank();
+        return settings.configured();
     }
 
     @Scheduled(initialDelayString = "${driveaway.mail.delay:5000}", fixedDelayString = "${driveaway.mail.delay:5000}")
@@ -87,18 +86,35 @@ public class InvoiceDocuments {
 
     private void sendIfQueued(long id) {
         Invoice invoice = billing.lock(id);
-        if (invoice.solde().signum() != 0 || !"A_ENVOYER".equals(invoice.emailStatut())) return;
+        if (invoice.solde().signum() != 0 || !settings.queue().equals(invoice.emailStatut())) return;
+        byte[] attachment;
+        try {
+            attachment = pdf(invoice);
+        } catch (IOException exception) {
+            billing.emailStatus(id, "ECHEC");
+            return;
+        }
+        boolean clientSent = sendCopy(invoice, invoice.email(), attachment);
+        String result = clientSent ? "ENVOYE" : "ECHEC";
+        if (invoice.copieCompte()) {
+            boolean accountSent = sendCopy(invoice, invoice.emailCompte(), attachment);
+            if (accountSent != clientSent) result = clientSent ? "ECHEC_COPIE" : "ECHEC_CLIENT";
+        }
+        billing.emailStatus(id, result);
+    }
+
+    private boolean sendCopy(Invoice invoice, String recipient, byte[] attachment) {
         try {
             var message = new MimeMessageHelper(mail.createMimeMessage(), true, "UTF-8");
-            message.setFrom(sender);
-            message.setTo(invoice.email());
+            message.setFrom(settings.sender());
+            message.setTo(recipient);
             message.setSubject("DriveAway · Facture " + invoice.numero());
             message.setText("Bonjour,\n\nVotre paiement a été confirmé. Votre facture acquittée est jointe à ce message.\n\nDriveAway");
-            message.addAttachment(invoice.numero() + ".pdf", new ByteArrayResource(pdf(invoice)));
+            message.addAttachment(invoice.numero() + ".pdf", new ByteArrayResource(attachment), "application/pdf");
             mail.send(message.getMimeMessage());
-            billing.emailStatus(id, "ENVOYE");
-        } catch (MessagingException | MailException | IOException exception) {
-            billing.emailStatus(id, "ECHEC");
+            return true;
+        } catch (MessagingException | MailException exception) {
+            return false;
         }
     }
 

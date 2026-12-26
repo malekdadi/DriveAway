@@ -15,7 +15,7 @@ public class OpenApiConfig {
         return new OpenAPI()
             .info(new Info()
                 .title("DriveAway — Microservice Facturation & Paiements")
-                .description("API REST de gestion des factures, cautions, paiements espèces/Konnect et génération PDF.")
+                .description("API REST de gestion des factures, cautions, paiements espèces/Stripe Checkout (test) et génération PDF.")
                 .version("1.0.0"))
             .servers(List.of(
                 new Server().url("/").description("Serveur courant (API Gateway ou Direct)")

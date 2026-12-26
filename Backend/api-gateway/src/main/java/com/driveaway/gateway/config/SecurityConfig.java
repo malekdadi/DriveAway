@@ -50,6 +50,7 @@ public class SecurityConfig {
         return http
                 .authorizeExchange(exchange -> exchange
                         // CORS preflight & static/infra/Swagger/health endpoints
+                        .pathMatchers(HttpMethod.POST, "/api/stripe/webhook").permitAll()
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers(
                                 "/",
@@ -118,7 +119,6 @@ public class SecurityConfig {
                                 "/api/factures/**",
                                 "/api/paiements/**",
                                 "/api/cautions/**",
-                                "/api/konnect/**",
                                 "/factures/**",
                                 "/paiements/**",
                                 "/api/users/**",

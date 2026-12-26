@@ -5,7 +5,8 @@ import java.util.List;
 import jakarta.validation.Valid;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
-import tn.driveaway.billing.client.KonnectClient;
+import org.springframework.security.core.Authentication;
+import tn.driveaway.billing.service.StripePaymentService;
 import tn.driveaway.billing.model.Advance;
 import tn.driveaway.billing.model.CashPayment;
 import tn.driveaway.billing.model.Checkout;
@@ -24,19 +25,21 @@ class BillingController {
     private final BillingService billing;
     private final VehicleCatalogue catalogue;
     private final InvoiceDocuments documents;
-    private final KonnectClient konnect;
+    private final StripePaymentService stripe;
 
-    BillingController(BillingService billing, VehicleCatalogue catalogue, InvoiceDocuments documents, KonnectClient konnect) {
+    BillingController(BillingService billing, VehicleCatalogue catalogue, InvoiceDocuments documents, StripePaymentService stripe) {
         this.billing = billing;
         this.catalogue = catalogue;
         this.documents = documents;
-        this.konnect = konnect;
+        this.stripe = stripe;
     }
 
-    record PaymentAvailability(boolean konnectConfigured, boolean mailConfigured) {}
+    record PaymentAvailability(boolean stripeConfigured, boolean webhookConfigured, boolean mailConfigured,
+                               String testCurrency, java.math.BigDecimal dinarsPerUnit) {}
 
     @GetMapping("/paiements/disponibilite")
-    PaymentAvailability paymentAvailability() { return new PaymentAvailability(konnect.isConfigured(), documents.hasSender()); }
+    PaymentAvailability paymentAvailability() { return new PaymentAvailability(stripe.isConfigured(), stripe.webhookConfigured(),
+            documents.hasSender(), stripe.currency().name(), stripe.currency().dinarsPerUnit()); }
 
     @GetMapping("/factures/vehicules/local")
     List<Vehicle> legacyVehicles() { return catalogue.localVehicles(); }
@@ -45,17 +48,19 @@ class BillingController {
     List<Vehicle> vehicles() { return catalogue.vehicles(); }
 
     @GetMapping("/factures")
-    List<Invoice> list(@RequestParam(defaultValue = "") String q) { return billing.list(q); }
+    List<Invoice> list(@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "false") boolean mine,
+                       Authentication user) { return billing.list(q, user, mine); }
 
     @GetMapping("/factures/stats")
     Stats stats() { return billing.stats(); }
 
     @GetMapping("/factures/{id}")
-    Invoice get(@PathVariable long id) { return billing.get(id); }
+    Invoice get(@PathVariable long id, Authentication user) { return billing.getForUser(id, user); }
 
     @PostMapping("/factures")
     @ResponseStatus(HttpStatus.CREATED)
-    Invoice create(@Valid @RequestBody Input input) { return billing.create(input); }
+    Invoice create(@Valid @RequestBody Input input, @RequestParam(defaultValue = "false") boolean mine,
+                   Authentication user) { return billing.create(input, user, mine); }
 
     @PutMapping("/factures/{id}")
     Invoice update(@PathVariable long id, @Valid @RequestBody Input input) {
@@ -78,23 +83,33 @@ class BillingController {
 
 
     @PostMapping("/factures/{id}/checkout")
-    Checkout checkout(@PathVariable long id) { return billing.checkout(id); }
+    Checkout checkout(@PathVariable long id, Authentication user) { return billing.checkout(id, user); }
 
     @PostMapping("/factures/{id}/paiements/especes")
-    Invoice receiveCash(@PathVariable long id, @Valid @RequestBody CashPayment payment) {
-        return billing.receiveCash(id, payment);
+    Invoice receiveCash(@PathVariable long id, @Valid @RequestBody CashPayment payment, Authentication user) {
+        return billing.receiveCash(id, payment, user);
     }
 
     @PostMapping("/factures/{id}/paiements/verifier")
-    Invoice refresh(@PathVariable long id) { return billing.refresh(id); }
+    BillingService.Verification refresh(@PathVariable long id, Authentication user,
+                                        @RequestParam(required = false) String sessionId) {
+        return billing.refresh(id, user, sessionId, false);
+    }
 
-    @GetMapping("/konnect/webhook")
+    @PostMapping("/factures/{id}/paiements/annuler")
+    BillingService.Verification cancel(@PathVariable long id, Authentication user, @RequestParam String sessionId) {
+        return billing.refresh(id, user, sessionId, true);
+    }
+
+    @PostMapping(value = "/stripe/webhook", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void webhook(@RequestParam("payment_ref") String reference) { billing.notice(reference); }
+    void webhook(@RequestHeader("Stripe-Signature") String signature, @RequestBody byte[] payload) {
+        billing.notice(stripe.verifiedSession(payload, signature));
+    }
 
     @GetMapping("/factures/{id}/pdf")
-    ResponseEntity<byte[]> pdf(@PathVariable long id) throws IOException {
-        var invoice = billing.get(id);
+    ResponseEntity<byte[]> pdf(@PathVariable long id, Authentication user) throws IOException {
+        var invoice = billing.getForUser(id, user);
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
             .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                 .filename(invoice.numero() + ".pdf").build().toString())

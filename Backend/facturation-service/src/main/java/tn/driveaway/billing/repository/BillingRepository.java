@@ -12,7 +12,8 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
 import tn.driveaway.billing.model.Advance;
 import tn.driveaway.billing.model.Invoice;
-import tn.driveaway.billing.model.Payment;
+import tn.driveaway.billing.model.StripeCheckout;
+import tn.driveaway.billing.model.CheckoutPrice;
 import tn.driveaway.billing.model.Stats;
 
 @Repository
@@ -41,12 +42,14 @@ public class BillingRepository {
         this.jdbc = jdbc;
     }
 
-    public List<Invoice> list(String search) {
+    public List<Invoice> list(String search, String account, String email) {
         String term = search.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_");
         return jdbc.query(INVOICES + """
             WHERE CONCAT_WS(' ', f.numero, f.modele_vehicule, f.email_destinataire) LIKE ? ESCAPE '!'
+              AND (? IS NULL OR f.compte_client = ?
+                   OR (f.compte_client IS NULL AND LOWER(f.email_destinataire) = LOWER(?)))
             ORDER BY f.date_emission DESC, f.id DESC
-            """, this::invoice, "%" + term + "%");
+            """, this::invoice, "%" + term + "%", account, account, email);
     }
 
     public Stats stats() {
@@ -91,12 +94,13 @@ public class BillingRepository {
             paymentId, amount, date);
     }
 
-    public long insertInvoice(String number, String email, String model, LocalDateTime date,
+    public long insertInvoice(String number, String email, String account, String accountEmail,
+                              String model, LocalDateTime date,
                               int days, int dailyRate, BigDecimal total) {
         return insert("""
-            INSERT INTO facture (numero,email_destinataire,modele_vehicule,date_emission,nombre_jours,
-                prix_journalier,montant_total,reste_a_payer) VALUES (?,?,?,?,?,?,?,?)
-            """, number, email, model, date, days, dailyRate, total, total);
+            INSERT INTO facture (numero,email_destinataire,compte_client,email_compte,modele_vehicule,date_emission,
+                nombre_jours,prix_journalier,montant_total,reste_a_payer) VALUES (?,?,?,?,?,?,?,?,?,?)
+            """, number, email, account, accountEmail, model, date, days, dailyRate, total, total);
     }
 
     public void updateInvoice(long id, String email, String model, int days, int dailyRate, BigDecimal total) {
@@ -127,38 +131,49 @@ public class BillingRepository {
             """, BigDecimal.class, id, reference);
     }
 
-    public List<Payment> findKonnectPayments(String reference) {
-        return jdbc.query("""
-            SELECT * FROM paiement WHERE reference_transaction=? AND mode_paiement IN ('KONNECT','KONNECT_CAUTION')
-            """, this::payment, reference);
-    }
-
     public void emailStatus(long id, String status) {
         jdbc.update("UPDATE facture SET statut_envoi_email=? WHERE id=?", status, id);
     }
 
-    public List<Long> queuedEmails() {
+    public List<Long> queuedEmails(String queue) {
         return jdbc.queryForList("""
-            SELECT id FROM facture WHERE statut_envoi_email='A_ENVOYER' AND reste_a_payer=0
+            SELECT id FROM facture WHERE statut_envoi_email=? AND reste_a_payer=0
             ORDER BY id LIMIT 20
-            """, Long.class);
+            """, Long.class, queue);
     }
 
-    public void confirmPayment(long paymentId, LocalDateTime date) {
-        jdbc.update("UPDATE paiement SET statut='CONFIRME',date_paiement=? WHERE id=?", date, paymentId);
-        jdbc.update("UPDATE caution SET statut='BLOQUEE',date_depot=? WHERE paiement_id=?", date, paymentId);
+    public Optional<StripeCheckout> checkout(long id) {
+        return jdbc.query("SELECT *, COALESCE(montant_stripe_minor, montant*1000) AS units FROM stripe_checkout WHERE facture_id=?", (rs, row) ->
+            new StripeCheckout(id, rs.getString("session_id"), rs.getBigDecimal("montant"),
+                rs.getString("etat"), new CheckoutPrice(rs.getString("devise_stripe"), rs.getLong("units"))), id).stream().findFirst();
     }
 
-    public void expirePayment(long paymentId) {
-        jdbc.update("UPDATE paiement SET statut='EXPIRE' WHERE id=?", paymentId);
-        jdbc.update("UPDATE caution SET statut='EXPIREE' WHERE paiement_id=?", paymentId);
+    public Optional<Long> checkoutInvoice(String session) {
+        return jdbc.queryForList("SELECT facture_id FROM stripe_checkout WHERE session_id=?",
+            Long.class, session).stream().findFirst();
     }
 
-    public List<Payment> pending(long id) {
-        return jdbc.query("""
-            SELECT * FROM paiement WHERE facture_id=? AND statut='EN_ATTENTE'
-                AND mode_paiement IN ('KONNECT','KONNECT_CAUTION') ORDER BY id
-            """, this::payment, id);
+    public void openCheckout(long id, String session, BigDecimal amount, CheckoutPrice price) {
+        if (jdbc.update("""
+            UPDATE stripe_checkout SET session_id=?, montant=?, etat='OPEN', devise_stripe=?, montant_stripe_minor=?
+            WHERE facture_id=? AND etat='EXPIRED'
+            """, session, amount, price.currency(), price.minorUnits(), id) == 0) {
+            jdbc.update("""
+                INSERT INTO stripe_checkout(facture_id,session_id,montant,etat,devise_stripe,montant_stripe_minor)
+                VALUES (?,?,?,'OPEN',?,?)
+                """, id, session, amount, price.currency(), price.minorUnits());
+        }
+    }
+
+    public boolean closeCheckout(String session, String intent) {
+        return jdbc.update("""
+            UPDATE stripe_checkout SET etat=?, payment_intent=? WHERE session_id=? AND etat='OPEN'
+            """, intent == null ? "EXPIRED" : "PAID", intent, session) == 1;
+    }
+
+    public boolean hasUnresolvedPayment(long id) {
+        return !jdbc.queryForList("SELECT id FROM paiement WHERE facture_id=? AND statut='EN_ATTENTE'",
+            Long.class, id).isEmpty();
     }
 
     public long insertPayment(long id, BigDecimal amount, LocalDateTime date, String mode, String ref, String status) {
@@ -168,11 +183,11 @@ public class BillingRepository {
             """, id, amount, date, mode, ref, status);
     }
 
-    public boolean reduceBalance(long id, BigDecimal amount) {
+    public boolean reduceBalance(long id, BigDecimal amount, String settledEmailStatus) {
         return jdbc.update("""
-            UPDATE facture SET statut_envoi_email=CASE WHEN reste_a_payer=? THEN 'A_ENVOYER' ELSE statut_envoi_email END,
+            UPDATE facture SET statut_envoi_email=CASE WHEN reste_a_payer=? THEN ? ELSE statut_envoi_email END,
                 reste_a_payer=reste_a_payer-? WHERE id=? AND reste_a_payer>=?
-            """, amount, amount, id, amount) == 1;
+            """, amount, settledEmailStatus, amount, id, amount) == 1;
     }
 
     private long insert(String sql, Object... values) {
@@ -191,12 +206,8 @@ public class BillingRepository {
             rs.getInt("nombre_jours"), rs.getBigDecimal("prix_journalier"), rs.getBigDecimal("montant_total"),
             rs.getBigDecimal("reste_a_payer"), rs.getString("statut_envoi_email"), rs.getBigDecimal("caution_versee"),
             rs.getString("caution_id"), rs.getLong("operations"),
-            rs.getObject("date_depart", LocalDate.class), rs.getObject("date_retour", LocalDate.class));
-    }
-
-    private Payment payment(ResultSet rs, int row) throws SQLException {
-        return new Payment(rs.getLong("id"), rs.getLong("facture_id"), rs.getBigDecimal("montant"),
-            rs.getString("mode_paiement"), rs.getString("statut"), rs.getString("reference_transaction"));
+            rs.getObject("date_depart", LocalDate.class), rs.getObject("date_retour", LocalDate.class),
+            rs.getString("compte_client"), rs.getString("email_compte"));
     }
 
     private Advance advance(ResultSet rs, int row) throws SQLException {

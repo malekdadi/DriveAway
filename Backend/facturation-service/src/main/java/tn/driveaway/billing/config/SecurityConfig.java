@@ -43,15 +43,16 @@ public class SecurityConfig {
 
         return http
             .authorizeHttpRequests(auth -> auth
+                .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/stripe/webhook").permitAll()
                 .requestMatchers(
                     "/actuator/**",
                     "/swagger-ui.html",
                     "/swagger-ui/**",
                     "/v3/api-docs/**",
                     "/api/paiements/disponibilite",
-                    "/api/factures/vehicules/**",
-                    "/api/konnect/webhook"
+                    "/api/factures/vehicules/**"
                 ).permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/factures/stats", "/api/cautions").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/api/factures/**").hasRole("ADMIN")

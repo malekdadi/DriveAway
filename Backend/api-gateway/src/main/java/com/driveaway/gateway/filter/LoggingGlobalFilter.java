@@ -74,7 +74,7 @@ public class LoggingGlobalFilter implements GlobalFilter, Ordered {
     private String resolveServiceFromPath(String path) {
         if (path.startsWith("/api/vehicules") || path.startsWith("/api/categories") || path.startsWith("/backoffice")) {
             return "VEHICULE-SERVICE";
-        } else if (path.startsWith("/api/factures") || path.startsWith("/api/paiements") || path.startsWith("/api/cautions") || path.startsWith("/api/konnect") || path.startsWith("/factures") || path.startsWith("/paiements")) {
+        } else if (path.startsWith("/api/factures") || path.startsWith("/api/paiements") || path.startsWith("/api/cautions") || path.equals("/api/stripe/webhook") || path.startsWith("/factures") || path.startsWith("/paiements")) {
             return "FACTURATION-SERVICE";
         } else if (path.startsWith("/api/reservations")) {
             return "RESERVATION-SERVICE";

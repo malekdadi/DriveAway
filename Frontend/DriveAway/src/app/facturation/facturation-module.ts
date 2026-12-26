@@ -2,19 +2,16 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Observable, catchError, finalize, forkJoin, of, Subscription } from 'rxjs';
+import { Observable, catchError, finalize, forkJoin, of, retry, Subscription, throwError, timer } from 'rxjs';
 import { FacturationApiService } from './facturation-api.service';
 import type { Advance, FactureInput, Invoice, Stats, Vehicle } from './facturation.models';
 
-export function konnectLink(value: string): boolean {
+const checkoutStorage = 'driveaway.stripe.checkout';
+
+export function stripeLink(value: string): boolean {
   try {
-    const { protocol, hostname } = new URL(value);
-    return (
-      protocol === 'https:' &&
-      (hostname === 'knct.me' ||
-        hostname === 'konnect.network' ||
-        hostname.endsWith('.konnect.network'))
-    );
+    const url = new URL(value);
+    return url.origin === 'https://checkout.stripe.com' && !url.username && !url.password;
   } catch {
     return false;
   }
@@ -36,9 +33,14 @@ export class FacturationModule {
   readonly vehicles = signal<Vehicle[]>([]);
   readonly advances = signal<Advance[]>([]);
   readonly stats = signal<Stats | null>(null);
-  readonly konnect = signal<boolean | null>(null);
+  readonly demo = signal<{ currency: string; rate: number } | null>(null);
+  readonly stripe = signal<boolean | null>(null);
+  readonly mailConfigured = signal<boolean | null>(null);
+  readonly processing = signal('');
   readonly busy = signal(false);
   readonly loading = signal(false);
+  readonly reconnecting = signal(false);
+  readonly loadFailed = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
   readonly warnings = signal<string[]>([]);
@@ -52,7 +54,26 @@ export class FacturationModule {
   amount: number | null = null;
 
   ngOnInit() {
+    const url = new URL(location.href);
+    const result = url.searchParams.get('stripe');
+    if (result !== 'success' && result !== 'cancel') {
+      this.load();
+      return;
+    }
+    const saved = sessionStorage.getItem(checkoutStorage);
+    const [id, sessionId, context] = saved?.split(':') ?? [];
+    if (context === 'admin' && !this.admin()) {
+      location.replace('/backoffice?tab=facturation&stripe=' + result);
+      return;
+    }
+    url.searchParams.delete('stripe');
+    history.replaceState(history.state, '', url);
     this.load();
+    if (!id || !/^\d+$/.test(id) || !sessionId?.startsWith('cs_test_')) {
+      this.notice.set('Retrouvez votre facture et sélectionnez « Vérifier mon paiement ».');
+      return;
+    }
+    this.reconcile(Number(id), sessionId, result === 'cancel');
   }
   load() {
     if (!this.admin() && !this.email()) {
@@ -61,17 +82,29 @@ export class FacturationModule {
     }
     this.searchRequest?.unsubscribe();
     this.loading.set(true);
+    this.loadFailed.set(false);
     this.error.set('');
     this.warnings.set([]);
+    // Only retry reads. A payment or invoice creation must never be replayed here.
+    const read = <T>(source: Observable<T>) => source.pipe(
+      retry({
+        count: 16,
+        delay: (failure, attempt) => {
+          if (![0, 500, 502, 503, 504].includes(failure.status)) return throwError(() => failure);
+          this.reconnecting.set(true);
+          return timer(Math.min(1000 * attempt, 5000));
+        },
+      }),
+    );
     const optional = <T>(source: Observable<T>, name: string, fallback: T) =>
-      source.pipe(
+      read(source).pipe(
         catchError(() => {
           this.warnings.update((list) => [...list, name]);
           return of(fallback);
         }),
       );
     this.searchRequest = forkJoin({
-      rows: this.api.invoices(this.admin() ? this.query.trim() : this.email()),
+      rows: read(this.api.invoices(this.admin() ? this.query.trim() : '', !this.admin())),
       cars: optional(this.api.vehicles(), 'Catalogue indisponible.', []),
       advances: this.admin()
         ? optional(this.api.advances(), 'Cautions indisponibles.', [])
@@ -79,32 +112,42 @@ export class FacturationModule {
       stats: this.admin()
         ? optional(this.api.stats(), 'Indicateurs indisponibles.', null)
         : of(null),
-      config: optional(this.api.availability(), 'Configuration Konnect indisponible.', null),
+      config: optional(this.api.availability(), 'Impossible de vérifier la configuration du paiement en ligne.', null),
     })
       .pipe(
         takeUntilDestroyed(this.destroy),
-        finalize(() => this.loading.set(false)),
+        finalize(() => {
+          this.loading.set(false);
+          this.reconnecting.set(false);
+        }),
       )
       .subscribe({
         next: (data) => {
-          this.rows.set(data.rows.filter((row) => this.owns(row)));
+          this.rows.set(data.rows);
           this.vehicles.set(data.cars);
           this.advances.set(data.advances);
           this.stats.set(data.stats);
-          this.konnect.set(data.config?.konnectConfigured ?? null);
+          this.stripe.set(data.config?.stripeConfigured ?? null);
+          this.mailConfigured.set(data.config?.mailConfigured ?? null);
+          const cfg = data.config;
+          this.demo.set(cfg?.stripeConfigured && cfg.testCurrency !== 'TND' && cfg.dinarsPerUnit > 0
+            ? { currency: cfg.testCurrency, rate: cfg.dinarsPerUnit } : null);
         },
-        error: (e) => this.fail(e),
+        error: (e) => {
+          this.warnings.set([]);
+          this.loadFailed.set(true);
+          this.error.set(e.status === 401 || e.message === 'Session expirée'
+            ? 'Votre session a expiré. Reconnectez-vous pour afficher vos factures.'
+            : 'Impossible de charger vos factures. Réessayez dans quelques instants.');
+        },
       });
   }
 
-  private owns(row: Invoice) {
-    return this.admin() || row.email.toLowerCase() === this.email().toLowerCase();
-  }
   get visible() {
     const term = this.query.trim().toLowerCase();
     return this.admin()
       ? this.rows()
-      : this.rows().filter((r) => (r.numero + ' ' + r.modele).toLowerCase().includes(term));
+      : this.rows().filter((r) => (r.numero + ' ' + r.modele + ' ' + r.email).toLowerCase().includes(term));
   }
   get car() {
     return this.vehicles().find((v) => v.id === this.draft.vehicule);
@@ -141,10 +184,7 @@ export class FacturationModule {
     this.dialog().nativeElement.showModal();
   }
   detail(row: Invoice) {
-    this.run(this.api.invoice(row.id), (result) => {
-      if (this.owns(result)) this.open('detail', result);
-      else this.error.set('Facture inaccessible.');
-    });
+    this.run(this.api.invoice(row.id), (result) => this.open('detail', result));
   }
   save() {
     const row = this.selected();
@@ -160,7 +200,7 @@ export class FacturationModule {
     }
     if (!this.total || (row && (!this.admin() || row.operations > 0))) return;
     const body: FactureInput = {
-      email: this.admin() ? email.trim() : this.email(),
+      email: email.trim(),
       vehicule,
       ...(this.dates ? { depart, retour } : { jours }),
     };
@@ -171,7 +211,7 @@ export class FacturationModule {
       }
       body.cautionId = cautionId;
     }
-    this.run(row ? this.api.update(row.id, body) : this.api.create(body), (r) => {
+    this.run(row ? this.api.update(row.id, body) : this.api.create(body, !this.admin()), (r) => {
       if (cautionId) this.advances.update((items) => items.filter((a) => a.id !== cautionId));
       this.done('Facture ' + r.numero + ' enregistrée.');
     });
@@ -199,17 +239,49 @@ export class FacturationModule {
       this.done('Espèces enregistrées. Solde restant de ' + result.solde + ' DT.');
     });
   }
+  // Preview only. Checkout uses the locked MySQL balance, never this UI value.
+  preview(balance: number, rate: number) {
+    return Math.floor(Math.round(balance * 100) * 100 / Math.round(rate * 100)) / 100;
+  }
   checkout(row: Invoice) {
-    this.run(this.api.checkout(row.id), ({ url }) => {
-      if (!url) this.done('Paiement déjà confirmé.');
-      else if (konnectLink(url)) location.assign(url);
-      else this.error.set('Lien Konnect invalide. Vérifiez le paiement.');
-    });
+    this.run(this.api.checkout(row.id), ({ url, sessionId }) => {
+      if (!url) {
+        this.done('Paiement déjà confirmé par Stripe.');
+      } else if (stripeLink(url) && sessionId.startsWith('cs_test_')) {
+        sessionStorage.setItem(checkoutStorage, [row.id, sessionId, this.admin() ? 'admin' : 'client'].join(':'));
+        location.assign(url);
+      } else {
+        this.error.set('Lien de paiement invalide. Vérifiez le statut de la facture.');
+      }
+    }, 'Ouverture de Stripe Checkout…');
   }
   verify(row: Invoice) {
-    this.run(this.api.verify(row.id), (r) =>
-      this.done('Vérification terminée. Solde de ' + r.solde + ' DT.'),
-    );
+    this.reconcile(row.id);
+  }
+  mailStatus(row: Invoice): string {
+    const account = this.admin() ? 'au titulaire du compte' : 'à votre adresse de compte';
+    const recipients = 'à ' + row.email + (row.copieCompte ? ' et ' + account : '');
+    if (row.emailStatut === 'ENVOYE') return 'Facture PDF envoyée ' + recipients + '.';
+    if (row.emailStatut === 'ECHEC_CLIENT') return 'Copie envoyée ' + account + '. Échec de l’envoi à ' + row.email + '.';
+    if (row.emailStatut === 'ECHEC_COPIE') return 'PDF envoyé à ' + row.email + '. Échec de l’envoi ' + account + '.';
+    if (row.emailStatut === 'ECHEC') return 'Échec de l’envoi ' + recipients + '. Le PDF reste téléchargeable.';
+    if (row.emailStatut === 'A_ENVOYER_STRIPE') return 'Envoi du PDF ' + recipients + ' en attente.';
+    if (row.solde === 0) return 'PDF disponible en téléchargement.';
+    if (this.mailConfigured() === false) return 'Envoi par e-mail non configuré. Le PDF reste téléchargeable.';
+    if (this.mailConfigured()) return 'Après confirmation du paiement Stripe, le PDF sera envoyé ' + recipients + '.';
+    return '';
+  }
+  private reconcile(id: number, sessionId?: string, cancel = false) {
+    this.run(this.api.verify(id, sessionId, cancel), ({ facture, etat }) => {
+      if (etat === 'PAID' || etat === 'EXPIRED') sessionStorage.removeItem(checkoutStorage);
+      if (etat === 'PAID' && facture.solde === 0) {
+        this.done('Paiement confirmé par Stripe. La facture ' + facture.numero + ' est réglée. ' + this.mailStatus(facture));
+      } else if (etat === 'EXPIRED') {
+        this.done(cancel ? 'Paiement annulé. Le solde reste inchangé.' : 'Session expirée. Vous pouvez relancer le paiement.');
+      } else {
+        this.done('Aucun règlement Stripe confirmé. Solde restant de ' + facture.solde + ' DT.');
+      }
+    }, cancel ? 'Vérification de l’annulation…' : 'Vérification auprès de Stripe…');
   }
   download(row: Invoice) {
     this.run(this.api.pdf(row.id), (file) => {
@@ -221,7 +293,8 @@ export class FacturationModule {
     });
   }
   private done(text: string) {
-    this.dialog().nativeElement.close();
+    const dialog = this.dialog().nativeElement;
+    if (dialog.open) dialog.close();
     this.notice.set(text);
     this.load();
   }
@@ -232,15 +305,19 @@ export class FacturationModule {
         'Opération impossible. Vérifiez la connexion et le solde avant de réessayer.',
     );
   }
-  private run<T>(source: Observable<T>, success: (value: T) => void) {
+  private run<T>(source: Observable<T>, success: (value: T) => void, progress = '') {
     if (this.busy()) return;
     this.error.set('');
     this.notice.set('');
     this.busy.set(true);
+    this.processing.set(progress);
     source
       .pipe(
         takeUntilDestroyed(this.destroy),
-        finalize(() => this.busy.set(false)),
+        finalize(() => {
+          this.busy.set(false);
+          this.processing.set('');
+        }),
       )
       .subscribe({ next: success, error: (e) => this.fail(e) });
   }

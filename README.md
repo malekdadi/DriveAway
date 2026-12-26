@@ -1,5 +1,7 @@
 # DriveAway
 
+[Paiement Stripe Checkout en mode test — configuration Windows et scénarios de validation](Documentation/STRIPE_TEST.md)
+
 **Plateforme distribuée de gestion et de réservation de location de voitures**  
 *Module Applications Web Distribuées (AWD · MT-41) — Année 2026–2027 — ESPRIT*
 
@@ -11,7 +13,7 @@ DriveAway est une application Web complète conçue selon une architecture **mic
 
 - Consultation en temps réel du catalogue de véhicules disponibles par agence et catégorie.
 - Gestion des réservations, contrats PDF signés par OTP/QR, liste d'attente, options et surclassements.
-- Automatisation des factures PDF, cautions et paiements (espèces et Konnect Sandbox).
+- Automatisation des factures PDF, cautions et paiements (espèces et Stripe Sandbox).
 - Gestion du réseau d'agences physiques, points de retrait/restitution et suivi de flotte.
 - Suivi des interventions techniques, TCO, vidanges et immobilisation automatique des véhicules.
 - Centralisation asynchrone des notifications utilisateurs via **RabbitMQ** et **MongoDB** (`notification-service` en Python/Flask).
@@ -24,7 +26,7 @@ DriveAway est une application Web complète conçue selon une architecture **mic
 | :--- | :--- | :---: | :--- | :--- |
 | **Wissal Hamraoui** | `utilisateur-service` | `8081` | H2 (`userdb`) | Utilisateurs, profils KYC, permis, captcha, chatbot |
 | **Nouha Bel Hadj Maouia** | `reservation-service` | `8082` | MySQL (`reservation_db`) | Réservations, contrats PDF+QR, options, tarification, stats |
-| **Malek Abdnbei Dadi** | `facturation-service` | `8083` | MySQL (`driveaway`) | Factures PDF, cautions, paiements espèces & Konnect |
+| **Malek Abdnbei Dadi** | `facturation-service` | `8083` | MySQL (`driveaway`) | Factures PDF, cautions, paiements espèces & Stripe |
 | **Mahmoud Arfaoui** | `agence-service` | `8085` | H2 (`agencedb`) | Agences, points de retrait, horaires, proximité & tracking |
 | **Farah Jemmali** | `maintenance-service` | `8086` | H2 (`maintenancedb`) | Interventions, immobilisations, TCO, garages proches |
 | **Achref Reguiai** | `vehicule-service` + Infra | `8087` | H2 (`vehiculedb`) | Catalogue, catégories, médias + Eureka, Gateway, Keycloak, Docker |

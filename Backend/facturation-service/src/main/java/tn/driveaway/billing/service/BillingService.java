@@ -8,12 +8,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
-import tn.driveaway.billing.client.KonnectClient;
+import com.stripe.model.checkout.Session;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.transaction.annotation.Isolation;
 import tn.driveaway.billing.messaging.PaiementProducer;
 import tn.driveaway.billing.model.Advance;
 import tn.driveaway.billing.model.CashPayment;
@@ -21,7 +25,7 @@ import tn.driveaway.billing.model.Checkout;
 import tn.driveaway.billing.model.Deposit;
 import tn.driveaway.billing.model.Input;
 import tn.driveaway.billing.model.Invoice;
-import tn.driveaway.billing.model.Payment;
+import tn.driveaway.billing.model.StripeCheckout;
 import tn.driveaway.billing.model.Stats;
 import tn.driveaway.billing.model.Vehicle;
 import tn.driveaway.billing.repository.BillingRepository;
@@ -30,18 +34,46 @@ import tn.driveaway.billing.repository.BillingRepository;
 public class BillingService {
     private final BillingRepository repository;
     private final VehicleCatalogue catalogue;
-    private final KonnectClient konnect;
+    private final StripePaymentService stripe;
     private final PaiementProducer paiementProducer;
+    private final InvoiceMailSettings mail;
+    @Value("${app.security.enabled:true}")
+    private boolean securityEnabled;
 
-    BillingService(BillingRepository repository, VehicleCatalogue catalogue, KonnectClient konnect, PaiementProducer paiementProducer) {
+    BillingService(BillingRepository repository, VehicleCatalogue catalogue, StripePaymentService stripe,
+                   PaiementProducer paiementProducer, InvoiceMailSettings mail) {
         this.repository = repository;
         this.catalogue = catalogue;
-        this.konnect = konnect;
+        this.stripe = stripe;
         this.paiementProducer = paiementProducer;
+        this.mail = mail;
     }
 
-    public List<Invoice> list(String search) {
-        return repository.list(search);
+    // Only backoffice invoices and legacy rows use the recipient address for ownership.
+    private record Account(String subject, String email) {
+        boolean canAccess(Invoice invoice) {
+            return subject == null || (invoice.compteClient() == null
+                ? invoice.email().equalsIgnoreCase(email) : subject.equals(invoice.compteClient()));
+        }
+    }
+
+    private Account account(Authentication user, boolean mine) {
+        if (!securityEnabled || (!mine && user != null && user.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())))) return new Account(null, null);
+        if (user != null && user.getPrincipal() instanceof Jwt jwt
+                && jwt.getSubject() != null && !jwt.getSubject().isBlank()) {
+            return new Account(jwt.getSubject(), jwt.getClaimAsString("email"));
+        }
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Compte client introuvable.");
+    }
+
+    public List<Invoice> list(String search, Authentication user, boolean mine) {
+        Account viewer = account(user, mine);
+        return repository.list(search, viewer.subject(), viewer.email()).stream().filter(viewer::canAccess).toList();
+    }
+
+    public Invoice getForUser(long id, Authentication user) {
+        return checkAccess(get(id), user);
     }
 
     public Stats stats() {
@@ -78,16 +110,18 @@ public class BillingService {
         long paymentId = recordPayment(factureId, advance.montant(), "CAUTION", null, "CONFIRME");
         if (!repository.attachAdvance(advanceId, paymentId)) throw conflict("Cette caution vient d’être utilisée.");
         repository.insertDeposit(paymentId, advance.montant(), advance.date());
-        reduceBalance(factureId, advance.montant());
+        reduceBalance(factureId, advance.montant(), false);
     }
 
     @Transactional
-    public Invoice create(Input input) {
+    public Invoice create(Input input, Authentication user, boolean mine) {
         Vehicle vehicle = catalogue.vehicleWithRate(input.vehicule());
         int days = rentalDays(input);
         BigDecimal total = BigDecimal.valueOf((long) vehicle.prix() * days);
         String numero = "DA-" + UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
-        long id = repository.insertInvoice(numero, input.email(), vehicle.modele(), now(), days, vehicle.prix(), total);
+        Account owner = account(user, mine);
+        long id = repository.insertInvoice(numero, input.email(), owner.subject(), owner.email(),
+            vehicle.modele(), now(), days, vehicle.prix(), total);
         repository.saveDates(id, input.depart(), input.retour());
         applyAdvance(id, input.cautionId(), vehicle, total);
         return get(id);
@@ -125,28 +159,47 @@ public class BillingService {
     }
 
     @Transactional
-    public Checkout checkout(long id) {
-        Invoice invoice = lock(id);
-        List<Payment> pending = repository.pending(id);
-        if (!pending.isEmpty()) {
-            Payment previous = pending.get(0);
-            KonnectClient.Details details = konnect.details(previous.reference());
-            settle(previous, details, invoice.numero());
-            if (!details.completed() && !details.expired()) {
-                return new Checkout(konnect.checkoutUrl(details.link()));
-            }
-            if (details.completed()) return new Checkout(null);
+    public Checkout checkout(long id, Authentication user) {
+        if (user == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Connexion requise.");
+        Invoice invoice = ownedInvoice(id, user);
+        if (invoice.solde().signum() <= 0) throw conflict("La facture est déjà réglée.");
+        if (repository.hasUnresolvedPayment(id)) {
+            throw conflict("Un ancien règlement doit être vérifié par l’agence.");
         }
-        BigDecimal amount = invoice.solde();
-        if (amount.signum() <= 0) throw conflict("La facture est déjà réglée.");
-        KonnectClient.Session session = konnect.start(invoice, amount);
-        recordPayment(id, amount, "KONNECT", session.reference(), "EN_ATTENTE");
-        return new Checkout(session.url());
+        StripeCheckout previous = repository.checkout(id).orElse(null);
+        if (previous != null && previous.open()) {
+            Session session = reconcile(invoice, previous, false);
+            if ("complete".equals(session.getStatus()) && "paid".equals(session.getPaymentStatus())) {
+                return new Checkout(null, previous.sessionId());
+            }
+            if (!"expired".equals(session.getStatus())) {
+                return new Checkout(stripe.checkoutUrl(session), previous.sessionId());
+            }
+        }
+        Session session = stripe.start(invoice, previous == null ? "initial" : previous.sessionId());
+        String url = stripe.checkoutUrl(session);
+        repository.openCheckout(id, session.getId(), invoice.solde(), stripe.currency().quote(invoice.solde()));
+        return new Checkout(url, session.getId());
+    }
+
+    private Invoice ownedInvoice(long id, Authentication user) {
+        return checkAccess(lock(id), user);
+    }
+
+    private Invoice checkAccess(Invoice invoice, Authentication user) {
+        if (account(user, false).canAccess(invoice)) return invoice;
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cette facture ne vous appartient pas.");
+    }
+
+    private void ensureNoCheckout(long id) {
+        if (repository.checkout(id).filter(StripeCheckout::open).isPresent()) {
+            throw conflict("Un règlement Stripe est en cours. Vérifiez-le ou annulez-le depuis Stripe Checkout.");
+        }
     }
 
     @Transactional
-    public Invoice receiveCash(long id, CashPayment payment) {
-        Invoice invoice = lock(id);
+    public Invoice receiveCash(long id, CashPayment payment, Authentication user) {
+        Invoice invoice = ownedInvoice(id, user);
         String reference = payment.reference().toString();
         List<BigDecimal> recorded = repository.recordedCashAmounts(id, reference);
         BigDecimal amount = payment.montant();
@@ -154,37 +207,61 @@ public class BillingService {
             if (recorded.get(0).compareTo(amount) != 0) throw conflict("Cette référence correspond à un autre montant.");
             return invoice;
         }
-        if (!repository.pending(id).isEmpty()) {
-            throw conflict("Un paiement Konnect est en cours. Vérifiez son statut avant d’enregistrer des espèces.");
+        ensureNoCheckout(id);
+        if (repository.hasUnresolvedPayment(id)) {
+            throw conflict("Un ancien règlement doit être vérifié par l’agence.");
         }
         if (amount.compareTo(invoice.solde()) > 0) {
             throw conflict("Le montant reçu dépasse le solde de la facture.");
         }
         recordPayment(id, amount, "ESPECES", reference, "CONFIRME");
-        reduceBalance(id, amount);
+        reduceBalance(id, amount, false);
         notifyAfterCommit(invoice.numero());
         return get(id);
     }
 
+    public record Verification(Invoice facture, String etat) {}
+
     @Transactional
-    public Invoice refresh(long id) {
-        Invoice invoice = lock(id);
-        for (Payment payment : repository.pending(id)) {
-            settle(payment, konnect.details(payment.reference()), invoice.numero());
+    public Verification refresh(long id, Authentication user, String sessionId, boolean cancel) {
+        if (user == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Connexion requise.");
+        Invoice invoice = ownedInvoice(id, user);
+        StripeCheckout current = repository.checkout(id).orElse(null);
+        if ((cancel || sessionId != null) && (current == null || !current.sessionId().equals(sessionId))) {
+            throw conflict("Cette session Stripe ne correspond plus au règlement en cours.");
         }
-        return get(id);
+        if (current == null) return new Verification(invoice, "NONE");
+        if (current.open()) reconcile(invoice, current, cancel);
+        return new Verification(get(id), repository.checkout(id).orElseThrow().state());
     }
 
-    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    public void notice(String reference) {
-        if (!reference.matches("[a-zA-Z0-9_-]{1,100}")) return;
-        List<Payment> matching = repository.findKonnectPayments(reference);
-        if (matching.isEmpty()) return;
-        long id = matching.get(0).factureId();
-        Invoice invoice = lock(id);
-        for (Payment payment : repository.pending(id)) {
-            if (payment.reference().equals(reference)) settle(payment, konnect.details(reference), invoice.numero());
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void notice(String sessionId) {
+        if (sessionId == null) return;
+        repository.checkoutInvoice(sessionId).ifPresent(id -> {
+            Invoice invoice = lock(id);
+            repository.checkout(id).filter(StripeCheckout::open)
+                .filter(c -> c.sessionId().equals(sessionId))
+                .ifPresent(c -> reconcile(invoice, c, false));
+        });
+    }
+
+    // The browser and webhook share the invoice row lock and the same terminal transition.
+    private Session reconcile(Invoice invoice, StripeCheckout current, boolean cancel) {
+        Session session = stripe.retrieve(current, invoice, cancel);
+        if ("complete".equals(session.getStatus()) && "paid".equals(session.getPaymentStatus())) {
+            String intent = session.getPaymentIntent();
+            if (intent == null || !intent.startsWith("pi_") || intent.length() > 100
+                    || !repository.closeCheckout(current.sessionId(), intent)) {
+                throw conflict("Impossible de rapprocher le règlement Stripe.");
+            }
+            recordPayment(invoice.id(), current.amount(), "STRIPE", intent, "CONFIRME");
+            reduceBalance(invoice.id(), current.amount(), true);
+            notifyAfterCommit(invoice.numero());
+        } else if ("expired".equals(session.getStatus()) && "unpaid".equals(session.getPaymentStatus())) {
+            repository.closeCheckout(current.sessionId(), null);
         }
+        return session;
     }
 
     Invoice lock(long id) {
@@ -199,21 +276,7 @@ public class BillingService {
     }
 
     List<Long> queuedEmails() {
-        return repository.queuedEmails();
-    }
-
-    private void settle(Payment payment, KonnectClient.Details details, String numero) {
-        if (details.completed()) {
-            if (!"TND".equals(details.token()) || details.amount() != KonnectClient.millimes(payment.montant())
-                    || details.reached() != details.amount() || !details.successfulTransaction()) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Paiement Konnect incohérent.");
-            }
-            repository.confirmPayment(payment.id(), now());
-            reduceBalance(payment.factureId(), payment.montant());
-            notifyAfterCommit(numero);
-        } else if (details.expired()) {
-            repository.expirePayment(payment.id());
-        }
+        return repository.queuedEmails(mail.queue());
     }
 
     private void notifyAfterCommit(String numero) {
@@ -226,6 +289,7 @@ public class BillingService {
     }
 
     private void editable(Invoice invoice) {
+        ensureNoCheckout(invoice.id());
         if (invoice.operations() > 0) throw conflict("La facture possède un paiement ou une caution.");
     }
 
@@ -233,8 +297,8 @@ public class BillingService {
         return repository.insertPayment(id, amount, now(), mode, ref, status);
     }
 
-    private void reduceBalance(long id, BigDecimal amount) {
-        if (!repository.reduceBalance(id, amount)) throw conflict("Le solde a changé.");
+    private void reduceBalance(long id, BigDecimal amount, boolean online) {
+        if (!repository.reduceBalance(id, amount, mail.settledStatus(online))) throw conflict("Le solde a changé.");
     }
 
     private static LocalDateTime now() {

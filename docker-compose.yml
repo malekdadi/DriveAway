@@ -183,6 +183,23 @@ services:
     container_name: driveaway-facturation
     environment:
       PORT: 8083
+      # Single Compose replica: keep the same registry entry and DNS name after restarts.
+      SPRING_APPLICATION_JSON: '{"eureka":{"instance":{"instance-id":"facturation-service:8083","hostname":"facturation-service","prefer-ip-address":false,"lease-renewal-interval-in-seconds":10,"lease-expiration-duration-in-seconds":30}}}'
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_TEST_CURRENCY: ${STRIPE_TEST_CURRENCY:-TND}
+      STRIPE_SUCCESS_URL: ${STRIPE_SUCCESS_URL:-http://localhost:4200/facturation?stripe=success}
+      STRIPE_CANCEL_URL: ${STRIPE_CANCEL_URL:-http://localhost:4200/facturation?stripe=cancel}
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_AUTH: ${SMTP_AUTH:-true}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      MAIL_FROM: ${MAIL_FROM:-${SMTP_USER:-}}
+      # Keep historical invoices and in-person settlements out of the online mail queue.
+      MAIL_STRIPE_ONLY: "true"
       EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
       KEYCLOAK_JWK_SET_URI: http://keycloak:8089/realms/driveaway/protocol/openid-connect/certs
       DB_URL: jdbc:mysql://mysql:3306/driveaway?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC

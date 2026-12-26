@@ -74,3 +74,32 @@ details .line {
     padding-inline: 10px;
   }
 }
+
+.stripe-info,
+.stripe-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.stripe-info {
+  justify-content: space-between;
+  color: #475971;
+}
+.stripe-status {
+  color: #5046c7;
+}
+.spinner {
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+}

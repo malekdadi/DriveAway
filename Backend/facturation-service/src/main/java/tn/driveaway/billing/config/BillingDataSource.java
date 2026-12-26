@@ -7,6 +7,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -15,7 +16,7 @@ class BillingDataSource {
     private static final Logger LOG = LoggerFactory.getLogger(BillingDataSource.class);
 
     @Bean
-    HikariDataSource dataSource(DataSourceProperties properties) throws SQLException {
+    HikariDataSource dataSource(DataSourceProperties properties, @Value("${driveaway.stripe.secret-key}") String stripeKey) throws SQLException {
         String url = properties.determineUrl();
         if (url.startsWith("jdbc:mysql:")) {
             Properties probe = new Properties();
@@ -31,7 +32,7 @@ class BillingDataSource {
                 LOG.info("Using the configured MySQL database for billing.");
             } catch (SQLException exception) {
                 String state = exception.getSQLState();
-                if (state == null || !state.startsWith("08")) {
+                if (!stripeKey.isBlank() || state == null || !state.startsWith("08")) {
                     throw exception;
                 }
                 LOG.warn("MySQL is unreachable (SQLState {}). Billing is using temporary in-memory H2 until restart.", state);

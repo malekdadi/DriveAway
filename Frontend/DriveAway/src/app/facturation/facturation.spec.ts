@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { FacturationModule, konnectLink } from './facturation-module';
+import { vi } from 'vitest';
+import { FacturationModule, stripeLink } from './facturation-module';
 import { FacturationApiService } from './facturation-api.service';
 import type { Invoice } from './facturation.models';
 
@@ -38,7 +39,7 @@ describe('Facturation', () => {
     fixture.componentRef.setInput('admin', admin);
     fixture.detectChanges();
     http
-      .expectOne((r) => r.url === '/api/factures' && r.params.get('q') === (admin ? '' : email))
+      .expectOne((r) => r.url === '/api/factures' && r.params.get('mine') === String(!admin))
       .flush([row, { ...row, id: 5, email: 'other@example.test' }]);
     http.expectOne('/api/factures/vehicules').flush(
       Array.from({ length: 7 }, (_, i) => ({
@@ -51,7 +52,7 @@ describe('Facturation', () => {
       http
         .expectOne('/api/cautions')
         .flush([{ id: 5, modele: row.modele, montant: 50, factureId: null }]);
-    http.expectOne('/api/paiements/disponibilite').flush({ konnectConfigured: true });
+    http.expectOne('/api/paiements/disponibilite').flush({ stripeConfigured: true });
     if (admin)
       http
         .expectOne('/api/factures/stats')
@@ -59,15 +60,56 @@ describe('Facturation', () => {
     fixture.detectChanges();
     return fixture.componentInstance;
   }
-  it('filters by exact email, keeps remote IDs and sends dates without a client price', () => {
+  it('recovers all three reads when the gateway loses billing during startup', () => {
+    vi.useFakeTimers();
+    try {
+      const fixture = TestBed.createComponent(FacturationModule);
+      fixture.componentRef.setInput('email', email);
+      fixture.detectChanges();
+      const c = fixture.componentInstance;
+      const first = http.match({ method: 'GET' });
+      expect(first).toHaveLength(3);
+      first.forEach(req => req.flush({}, { status: 500, statusText: 'Server Error' }));
+      expect(c.reconnecting()).toBe(true);
+      expect(c.warnings()).toEqual([]);
+      vi.advanceTimersByTime(1000);
+      http.expectOne(req => req.url === '/api/factures').flush([row]);
+      http.expectOne('/api/factures/vehicules').flush([{id: 'clio'}]);
+      http.expectOne('/api/paiements/disponibilite').flush({ stripeConfigured: true });
+      expect(c.visible).toEqual([row]);
+      expect(c.vehicles()).toHaveLength(1);
+      expect(c.stripe()).toBe(true);
+      expect(c.reconnecting()).toBe(false);
+      expect(c.error()).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports a single session error instead of retrying unauthorized requests', () => {
+    const fixture = TestBed.createComponent(FacturationModule);
+    fixture.componentRef.setInput('email', email);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    const cars = http.expectOne('/api/factures/vehicules');
+    http.expectOne('/api/paiements/disponibilite').flush({}, {status: 401, statusText: 'Unauthorized'});
+    http.expectOne(req => req.url === '/api/factures').flush({}, {status: 401, statusText: 'Unauthorized'});
+    expect(c.warnings()).toEqual([]);
+    expect(cars.cancelled).toBe(true);
+    expect(c.error()).toContain('Reconnectez-vous');
+    expect(c.reconnecting()).toBe(false);
+    expect(c.loading()).toBe(false);
+  });
+
+  it('keeps invoices addressed to another recipient and submits the edited email', () => {
     const c = load();
     expect(c.vehicles()).toHaveLength(7);
-    expect(c.visible).toEqual([row]);
-    c.draft = { email, vehicule: 'vehicule-1', depart: '2027-01-01', retour: '2027-01-03' };
+    expect(c.visible.map(r => r.email)).toEqual([email, 'other@example.test']);
+    c.draft = { email: 'recipient@example.test', vehicule: 'vehicule-1', depart: '2027-01-01', retour: '2027-01-03' };
     expect(c.available).toEqual([]);
     expect(c.total).toBe(290);
     c.save();
-    const req = http.expectOne('/api/factures');
+    const req = http.expectOne('/api/factures?mine=true');
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual(c.draft);
     req.flush({}, { status: 409, statusText: 'Conflict' });
@@ -97,13 +139,52 @@ describe('Facturation', () => {
     c.draft = { email, vehicule: 'vehicule-1', depart: '2027-01-01', retour: '2027-01-03' };
     expect(c.available).toHaveLength(1);
   });
-  it('requests a PDF blob and limits redirects to Konnect', () => {
+  it('requests a PDF blob and limits redirects to Stripe Checkout', () => {
     TestBed.inject(FacturationApiService).pdf(4).subscribe();
     const req = http.expectOne('/api/factures/4/pdf');
     expect(req.request.responseType).toBe('blob');
     req.flush(new Blob(['%PDF'], { type: 'application/pdf' }));
-    expect(konnectLink('https://pay.konnect.network/pay')).toBe(true);
-    expect(konnectLink('https://konnect.network.invalid')).toBe(false);
+    expect(stripeLink('https://checkout.stripe.com/c/pay/cs_test_123')).toBe(true);
+    expect(stripeLink('https://checkout.stripe.com.invalid')).toBe(false);
+  });
+
+  it('blocks redirects to other hosts and does not send the balance to Checkout', () => {
+    expect(stripeLink('http://checkout.stripe.com')).toBe(false);
+    expect(stripeLink('https://checkout.stripe.com@example.test')).toBe(false);
+    const c = load();
+    expect(c.preview(105, 3.5)).toBe(30);
+    expect(c.preview(1965, 3.5)).toBe(561.42);
+    c.checkout(row);
+    c.checkout(row);
+    const req = http.expectOne('/api/factures/4/checkout');
+    expect(req.request.body).toEqual({});
+    expect(c.processing()).toBeTruthy();
+    req.flush({ url: 'https://example.test/fake' });
+    expect(c.error()).toContain('invalide');
+    expect(c.busy()).toBe(false);
+  });
+
+  it('does not report payment from the success redirect alone', () => {
+    history.replaceState(null, '', '/facturation?stripe=success');
+    const c = load();
+    expect(c.notice()).toContain('Vérifier mon paiement');
+    expect(c.notice()).not.toContain('confirmé');
+  });
+
+  it('distinguishes an unavailable sender, queued PDF, successful send and failed send', () => {
+    const c = load();
+    c.mailConfigured.set(false);
+    expect(c.mailStatus(row)).toContain('non configuré');
+    c.mailConfigured.set(true);
+    expect(c.mailStatus(row)).toContain(email);
+    const paid = { ...row, solde: 0 };
+    expect(c.mailStatus({ ...paid, emailStatut: 'A_ENVOYER_STRIPE' })).toContain('en attente');
+    expect(c.mailStatus({ ...paid, emailStatut: 'ENVOYE' })).toContain('envoyée à ' + email);
+    expect(c.mailStatus({ ...paid, emailStatut: 'ECHEC' })).toContain('Échec');
+    const two = { ...paid, email: 'other@example.test', copieCompte: true };
+    expect(c.mailStatus({ ...two, emailStatut: 'ENVOYE' })).toContain('other@example.test et à votre adresse de compte');
+    expect(c.mailStatus({ ...two, emailStatut: 'ECHEC_CLIENT' })).toContain('Échec de l’envoi à other@example.test');
+    expect(c.mailStatus({ ...two, emailStatut: 'ECHEC_COPIE' })).toContain('PDF envoyé à other@example.test');
   });
 
   it('sends a numeric deposit ID on eligible admin edits and does not submit an excessive advance', () => {

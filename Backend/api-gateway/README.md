@@ -41,7 +41,7 @@ The **API Gateway** is the **Single Point of Entry** (non-blocking reactive Reve
 | `vehicule-service-ui-routes` | `/uploads/**`, `/backoffice/**`, `/backoffice` | `lb://VEHICULE-SERVICE` | `RewriteLocationResponseHeader` |
 | `reservation-service-routes` | `/api/reservations/**` | `lb://RESERVATION-SERVICE` | Global `DedupeResponseHeader` |
 | `agence-service-routes` | `/api/agences/**` | `lb://AGENCE-SERVICE` | Global `DedupeResponseHeader` |
-| `facturation-service-routes` | `/api/factures/**`, `/api/paiements/**`, `/api/cautions/**`, `/api/konnect/**`, `/factures/**`, `/paiements/**` | `lb://FACTURATION-SERVICE` | Global `DedupeResponseHeader` |
+| `facturation-service-routes` | `/api/factures/**`, `/api/paiements/**`, `/api/cautions/**`, `/api/stripe/webhook`, `/factures/**`, `/paiements/**` | `lb://FACTURATION-SERVICE` | Global `DedupeResponseHeader` |
 | `utilisateur-service-routes` | `/api/utilisateurs/**`, `/api/users/**`, `/api/profils/**`, `/api/auth/**` | `lb://UTILISATEUR-SERVICE` | Global `DedupeResponseHeader` |
 | `user-service-routes` | `/api/users/**`, `/api/profils/**`, `/api/utilisateurs/**`, `/api/auth/**` | `lb://USER-SERVICE` | Global `DedupeResponseHeader` |
 | `maintenance-service-routes` | `/api/maintenance/**` | `lb://MAINTENANCE-SERVICE` | Global `DedupeResponseHeader` |

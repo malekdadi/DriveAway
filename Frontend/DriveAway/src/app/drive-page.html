@@ -211,8 +211,9 @@
         }
       }
       @case ('facturation') {
-        @if(auth.user();as user){@defer (on immediate) {<app-facturation-module [email]="user.email"/>} @loading {<div class="skeleton">Chargement…</div>} @error {<p class="feedback">Écran indisponible. Rechargez la page.</p>}}
-        @else{
+        @if (auth.user(); as user) {
+          <app-facturation-module [email]="user.email" />
+        } @else {
           <div class="module-grid">
             @if(booking;as item){
               <article class="panel"><p class="demo-label">Estimation · {{item.reference}}</p>

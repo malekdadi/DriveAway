@@ -2,6 +2,8 @@ CREATE TABLE IF NOT EXISTS `facture` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `numero` varchar(50) NOT NULL,
   `email_destinataire` varchar(150) NOT NULL,
+  `compte_client` varchar(255) DEFAULT NULL,
+  `email_compte` varchar(320) DEFAULT NULL,
   `modele_vehicule` varchar(100) NOT NULL,
   `date_emission` datetime NOT NULL DEFAULT current_timestamp(),
   `nombre_jours` int(11) NOT NULL,
@@ -56,3 +58,14 @@ CREATE TABLE IF NOT EXISTS `facture_location` (
   CONSTRAINT `fk_facture_location_facture` FOREIGN KEY (`facture_id`) REFERENCES `facture` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- One current Checkout per invoice. A session is never a payment.
+CREATE TABLE IF NOT EXISTS stripe_checkout (
+  facture_id bigint unsigned NOT NULL PRIMARY KEY,
+  session_id varchar(255) NOT NULL UNIQUE,
+  montant decimal(10,2) NOT NULL,
+  etat varchar(12) NOT NULL,
+  devise_stripe varchar(3) NOT NULL DEFAULT 'tnd',
+  montant_stripe_minor bigint DEFAULT NULL,
+  payment_intent varchar(100) UNIQUE,
+  FOREIGN KEY (facture_id) REFERENCES facture(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
