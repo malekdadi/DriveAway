@@ -1,15 +1,39 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { AccidentPanel } from './accident-panel';
 import { BookingAssistant } from './booking-assistant';
 import { BookingWizard } from './booking-wizard';
 import { CarCondition } from './car-condition';
 import { FinePanel } from './fine-panel';
+import { ContractPanel } from './contract-panel';
 import { LicenceCheck } from './licence-check';
 import { LostPanel } from './lost-panel';
 import { ReservationsAdmin } from './reservations-admin';
-import { Offer, RentCar, countDays, frPeriod } from './reservation.models';
+import {
+  Offer,
+  RentCar,
+  Reservation,
+  cancelTiming,
+  countDays,
+  frPeriod,
+} from './reservation.models';
+
+describe('Annulation avant ou après 48 h', () => {
+  const at = (dateAnnulation: string | null, motifAnnulation = 'CLIENT') =>
+    cancelTiming({ dateDebut: '2099-01-10', dateAnnulation, motifAnnulation } as Reservation);
+  it('compare la date d’annulation au jour du départ à 00:00', () => {
+    expect(at('2099-01-07T23:58:00')).toBe('48 h 02 avant le départ (plus de 48 h) : gratuit');
+    expect(at('2099-01-08T00:00:00')).toBe(
+      '48 h 00 avant le départ (48 h ou moins) : 20 % de frais',
+    );
+    expect(at('2099-01-09T12:00:00')).toContain('12 h 00 avant le départ');
+    expect(at('2099-01-10T08:00:00')).toContain('Après le début');
+    expect(at(null)).toBe('');
+    expect(at('2099-01-01T00:00:00', 'RESILIATION')).toBe('');
+  });
+});
 
 describe('Réservation par étapes', () => {
   let http: HttpTestingController;
@@ -104,7 +128,11 @@ describe('Réservation par étapes', () => {
     expect([3, 7, 13, 14].map((d) => wizard.discountFor(d))).toEqual([0, 5, 5, 10]);
   });
 
-  it('impose l’assurance, envoie les options puis affiche le contrat', () => {
+  const panel = (f: ComponentFixture<unknown>) =>
+    f.debugElement.query(By.directive(ContractPanel)).componentInstance as ContractPanel;
+
+  /** Réserve avec l'assurance imposée et un GPS, jusqu'à l'étape du permis. */
+  function booked() {
     const { fixture, wizard } = start();
     toRecap(wizard);
     expect(wizard.step()).toBe(3);
@@ -125,7 +153,6 @@ describe('Réservation par étapes', () => {
     put.flush({ montantEstime: 910 });
     expect(wizard.result()).toEqual({ id: 9, total: 910, warning: '' });
 
-    // Le contrat est établi et affiché tout de suite.
     let saved = 0;
     wizard.saved.subscribe(() => saved++);
     fixture.detectChanges();
@@ -143,36 +170,71 @@ describe('Réservation par étapes', () => {
       montantOptions: 55,
       statut: 'EN_ATTENTE',
     };
-    http.expectOne('/api/reservations/9').flush(booking);
-    http
-      .expectOne((r) => r.method === 'GET' && r.url === '/api/reservations/9/contrat')
-      .flush(null, { status: 404, statusText: 'Not Found' });
-    http
-      .expectOne((r) => r.method === 'POST' && r.url === '/api/reservations/9/contrat')
-      .flush({
-        idContrat: 3,
-        numeroContrat: 'CTR-2099-000003',
-        reservationId: 9,
-        clientId: 1,
-        dateCreation: '2099-01-01T10:00:05',
-        montantTotal: 910,
-        caution: 500,
-        signe: false,
-        statut: 'EN_COURS',
-      });
-    http.expectOne('/api/reservations/9').flush({ ...booking, statut: 'CONFIRMEE' });
-    http
-      .expectOne('/api/reservations/9/options')
-      .flush({ lignes: [], montantOptions: 55, montantEstime: 910 });
+    const url = '/api/reservations/9';
+    const noContract = () =>
+      http
+        .expectOne((r) => r.method === 'GET' && r.url === url + '/contrat')
+        .flush(null, { status: 404, statusText: 'Not Found' });
+    const create = () => http.expectOne((r) => r.method === 'POST' && r.url === url + '/contrat');
+    const details = (statut: string) => {
+      http.expectOne(url).flush({ ...booking, statut });
+      http
+        .expectOne(url + '/options')
+        .flush({ lignes: [], montantOptions: 55, montantEstime: 910 });
+      fixture.detectChanges();
+    };
+    const page = fixture.nativeElement as HTMLElement;
+    const text = () => page.textContent!.replace(/\s/g, ' ');
+
+    // Sans permis validé, aucun contrat : l'étape « Permis » est en cours.
+    http.expectOne(url).flush(booking);
+    noContract();
+    create().flush({ message: 'Permis à valider' }, { status: 409, statusText: 'Conflict' });
+    details('EN_ATTENTE');
+    http.expectOne(url + '/permis').flush([]);
     fixture.detectChanges();
-    http.expectOne('/api/reservations/9/permis').flush([]);
-    fixture.detectChanges();
-    const text = fixture.nativeElement.textContent;
+    expect(page.querySelectorAll('.steps .past').length).toBe(4);
+    expect(text()).toContain('Permis à valider');
+    expect(text()).not.toContain('Signer le contrat');
+    return { fixture, page, text, url, booking, noContract, create, details, saved: () => saved };
+  }
+
+  it('affiche le contrat à signer dès que le permis est validé', () => {
+    const t = booked();
+    panel(t.fixture).load();
+    http.expectOne(t.url).flush(t.booking);
+    t.noContract();
+    t.create().flush({
+      idContrat: 3,
+      numeroContrat: 'CTR-2099-000003',
+      reservationId: 9,
+      clientId: 1,
+      dateCreation: '2099-01-01T10:00:05',
+      montantTotal: 910,
+      caution: 500,
+      signe: false,
+      statut: 'EN_COURS',
+    });
+    t.details('CONFIRMEE');
+    http.expectOne(t.url + '/permis').flush([]);
+    t.fixture.detectChanges();
     // L'étape « Contrat » reste en cours tant que le client n'a pas signé.
-    expect(fixture.nativeElement.querySelectorAll('.steps .past').length).toBe(4);
+    expect(t.page.querySelectorAll('.steps .past').length).toBe(5);
     for (const part of ['CTR-2099-000003', 'Peugeot 3008', 'Tunis', '910 DT', 'Signer le contrat'])
-      expect(text.replace(/\s/g, ' ')).toContain(part);
-    expect(saved).toBe(1);
+      expect(t.text()).toContain(part);
+    expect(t.saved()).toBe(1);
+  });
+
+  it('un permis refusé refuse la réservation, sans contrat à signer', () => {
+    const t = booked();
+    panel(t.fixture).load();
+    http.expectOne(t.url).flush({ ...t.booking, statut: 'REFUSEE' });
+    t.noContract();
+    t.details('REFUSEE');
+    expect(t.text()).toContain('Réservation refusée');
+    expect(t.text()).not.toContain('Signer le contrat');
+    expect(t.page.querySelectorAll('.steps .past').length).toBe(4);
+    expect(t.saved()).toBe(1);
   });
 
   it('ne renvoie jamais une réservation créée quand les options échouent', () => {
@@ -296,30 +358,34 @@ describe('Permis, état des lieux et assistant', () => {
     expect(page.querySelectorAll('button, input').length).toBe(0);
   });
 
-  it('l’état des lieux nomme la voiture et propose l’étape suivante', () => {
+  it('l’état des lieux suit quatre étapes et enregistre le kilométrage', () => {
     const fixture = TestBed.createComponent(CarCondition);
     const contract = { idContrat: 3, numeroContrat: 'CTR-3', kilometrageDepart: null };
     fixture.componentRef.setInput('contract', { ...contract, statut: 'EN_COURS' });
     fixture.componentRef.setInput('carName', 'Mercedes');
     fixture.componentRef.setInput('admin', true);
-    let left = 0;
-    fixture.componentInstance.departure.subscribe(() => left++);
+    let changed = 0;
+    fixture.componentInstance.changed.subscribe(() => changed++);
     fixture.detectChanges();
     const url = '/api/reservations/contrats/3/etat-des-lieux';
     http.expectOne(url).flush(null, { status: 404, statusText: 'Not Found' });
     http.expectOne(url + '/photos').flush([]);
     fixture.detectChanges();
-    const page = fixture.nativeElement;
+    const page = fixture.nativeElement as HTMLElement;
     expect(page.textContent).toContain('Mercedes · CTR-3');
-    page.querySelector('.next button').click();
-    expect(left).toBe(1);
-    fixture.componentRef.setInput('contract', {
-      ...contract,
-      kilometrageDepart: 1,
-      statut: 'EN_COURS',
-    });
+    expect(page.querySelectorAll('.flow > li').length).toBe(4);
+    expect(page.textContent).not.toContain('Kilométrage au retour');
+
+    const panel = fixture.componentInstance;
+    panel.km = 15000;
+    panel.saveKm('DEPART');
+    const left = http.expectOne('/api/reservations/contrats/3/depart');
+    expect(left.request.body).toEqual({ kilometrageDepart: 15000 });
+    left.flush({ ...contract, kilometrageDepart: 15000, statut: 'EN_COURS' });
     fixture.detectChanges();
-    expect(page.querySelector('.next button').textContent).toContain('Enregistrer le retour');
+    expect(changed).toBe(1);
+    expect(page.textContent).toContain('Kilométrage au retour');
+    expect(page.textContent).toContain('Enregistrer le retour');
   });
 
   it('la photo du retour lance la comparaison, sans effacer des dommages déjà notés', async () => {
@@ -359,14 +425,18 @@ describe('Permis, état des lieux et assistant', () => {
     http.expectOne(url + '/analyse').flush({ statut: 'DOMMAGES_DETECTES', dommages });
     fixture.detectChanges();
     expect(panel.comparing()).toBe(false);
-    expect(fixture.nativeElement.textContent).toContain('Bosse · gravité moyenne');
+    // Les champs sont remplis par l'IA.
+    await fixture.whenStable();
+    const row = fixture.nativeElement.querySelector('.flow > li .damage');
+    const values = [...row.querySelectorAll('select, input')].map((e) => e.value);
+    expect(values).toEqual(['BOSSE', 'MOYENNE', 'portière']);
     await add();
     http.expectNone(url + '/analyse');
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
-  it('le formulaire de départ s’ouvre sous la ligne du contrat', () => {
+  it('le départ ouvre l’état des lieux sous la ligne du contrat, photo d’abord', () => {
     const fixture = TestBed.createComponent(ReservationsAdmin);
     const admin = fixture.componentInstance;
     http.match(() => true);
@@ -383,13 +453,18 @@ describe('Permis, état des lieux et assistant', () => {
         totalElements: 2,
         totalPages: 1,
       });
-    admin.departure(admin.contracts()!.content[1]);
+    admin.follow(admin.contracts()!.content[1]);
     fixture.detectChanges();
     http.expectOne('/api/reservations/accidents').flush([]);
     const rows = [...fixture.nativeElement.querySelectorAll('tbody tr')] as HTMLElement[];
-    expect(fixture.nativeElement.querySelectorAll('form.action').length).toBe(1);
     expect(rows[1].textContent).toContain('CTR-2');
-    expect(rows[2].querySelector('form.action')).toBeTruthy();
+    const url = '/api/reservations/contrats/2/etat-des-lieux';
+    http.expectOne(url).flush(null, { status: 404, statusText: 'Not Found' });
+    http.expectOne(url + '/photos').flush([]);
+    fixture.detectChanges();
+    const save = rows[2].querySelector('.km-form button') as HTMLButtonElement;
+    expect(save.textContent).toContain('Enregistrer le départ');
+    expect(save.disabled).toBe(true);
   });
 
   it('l’agence ajoute un dommage puis valide la retenue', () => {

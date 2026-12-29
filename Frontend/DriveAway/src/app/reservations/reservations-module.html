@@ -116,7 +116,7 @@
                 <span
                   class="badge"
                   [class.good]="r.statut === 'CONFIRMEE'"
-                  [class.danger]="r.statut === 'ANNULEE'"
+                  [class.danger]="r.statut === 'ANNULEE' || r.statut === 'REFUSEE'"
                   [class.pending]="r.statut === 'EN_ATTENTE'"
                   >{{ label(r.statut) }}</span
                 >
@@ -137,8 +137,21 @@
               }
               @if (r.statut === 'ANNULEE') {
                 <p>
+                  @if (r.dateAnnulation) {
+                    Le {{ frDateTime(r.dateAnnulation) }} ·
+                  }
                   {{ label(r.motifAnnulation)
                   }}{{ r.fraisAnnulation ? ' · frais ' + money(r.fraisAnnulation) : '' }}
+                  @if (cancelTiming(r); as timing) {
+                    <br /><small>{{ timing }}</small>
+                  }
+                </p>
+              } @else if (r.statut === 'REFUSEE') {
+                <p>
+                  @if (r.dateAnnulation) {
+                    Le {{ frDateTime(r.dateAnnulation) }} ·
+                  }
+                  Permis non valable pour cette location : aucun contrat, rien à payer.
                 </p>
               } @else {
                 <ol class="track" aria-label="Avancement">
@@ -154,7 +167,7 @@
                 <small>dont {{ money(r.montantOptions) }} d’options</small>
               }
             </div>
-            @if (isActive(r) || r.statut === 'TERMINEE') {
+            @if (r.statut !== 'ANNULEE') {
               <div class="actions bar">
                 <button
                   class="mini main"
@@ -163,7 +176,11 @@
                   (click)="toggle(r, 'contract')"
                 >
                   <app-reservation-icon name="document" />{{
-                    r.statut === 'EN_ATTENTE' ? 'Obtenir mon contrat' : 'Contrat et détails'
+                    r.statut === 'EN_ATTENTE'
+                      ? 'Permis et contrat'
+                      : r.statut === 'REFUSEE'
+                        ? 'Voir la raison'
+                        : 'Contrat et détails'
                   }}
                 </button>
                 @if (isActive(r)) {

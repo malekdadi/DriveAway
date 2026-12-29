@@ -37,7 +37,9 @@ import {
   addDays,
   base,
   countDays,
+  cancelTiming,
   frDate,
+  frDateTime,
   label,
   money,
   needsInsurance,
@@ -78,11 +80,13 @@ export class ReservationsModule extends Workspace {
 
   readonly money = money;
   readonly frDate = frDate;
+  readonly frDateTime = frDateTime;
+  readonly cancelTiming = cancelTiming;
   readonly label = label;
   readonly addDays = addDays;
   readonly openProposals = openProposals;
   readonly needsInsurance = needsInsurance;
-  readonly filters = ['', 'EN_ATTENTE', 'CONFIRMEE', 'TERMINEE', 'ANNULEE'];
+  readonly filters = ['', 'EN_ATTENTE', 'CONFIRMEE', 'TERMINEE', 'ANNULEE', 'REFUSEE'];
 
   clientId = signal<number | null | undefined>(undefined);
   clientName = signal('');
@@ -373,7 +377,7 @@ export class ReservationsModule extends Workspace {
   private showBooked(id: number, carId: number, insured: boolean) {
     this.filter.set('');
     this.show('reservations');
-    // Le contrat est établi à l'ouverture de ses détails.
+    // Permis, puis contrat : tout se passe dans ses détails.
     if (insured) this.opened.set({ id, action: 'contract' });
     this.reload(
       'Réservation n° ' +
@@ -381,7 +385,7 @@ export class ReservationsModule extends Workspace {
         ' créée : ' +
         this.carName(carId) +
         (insured
-          ? '. Voici votre contrat.'
+          ? '. Envoyez votre permis pour obtenir le contrat.'
           : '. Ajoutez l’assurance tous risques avec « Modifier » pour obtenir le contrat.'),
     );
   }

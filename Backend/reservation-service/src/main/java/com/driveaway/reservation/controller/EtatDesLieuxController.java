@@ -100,6 +100,14 @@ public class EtatDesLieuxController {
         return service.ajouterDommage(id, req);
     }
 
+    @Operation(summary = "Corriger un dommage rempli par l'IA, avant la validation",
+            description = "Le prix est recalculé selon la gravité. 409 : état des lieux déjà validé.")
+    @PatchMapping("/dommages/{numero}")
+    public RapportEtatLieuxResponse corriger(@PathVariable Long id, @PathVariable int numero,
+                                             @Valid @RequestBody DommageRequest req) {
+        return service.corrigerDommage(id, numero, req);
+    }
+
     @Operation(summary = "Terminer un état des lieux à vérifier à la main",
             description = "Les dommages non écartés sont retenus sur la caution ; sans dommage, elle est rendue.")
     @PatchMapping("/validation")

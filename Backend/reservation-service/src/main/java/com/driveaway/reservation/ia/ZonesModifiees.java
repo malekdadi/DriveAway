@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * Repère, par calcul, les endroits qui ont changé entre deux photos prises du même point de vue.
- * La luminosité générale est compensée et un petit décalage de l'appareil est toléré.
+ * La luminosité générale est compensée et les deux photos sont d'abord superposées ({@link Recalage}).
  */
 final class ZonesModifiees {
 
@@ -21,13 +21,16 @@ final class ZonesModifiees {
     private static final int RAYON_REGROUPEMENT = 6;
     private static final int PIXELS_MINIMUM = 40;
     private static final int ZONES_MAXIMUM = 6;
+    /** Bande ignorée au bord de la partie commune aux deux photos (part de l'image). */
+    private static final double BORD = 0.015;
 
     /** Zone en proportion de l'image (0 à 1). */
     record Zone(double x0, double y0, double x1, double y1, int pixels) {
     }
 
-    /** @param part part de l'image qui a changé (0 à 1) : très grande si l'angle ou la voiture est différent */
-    record Resultat(double part, List<Zone> zones) {
+    /** @param part part de l'image qui a changé (0 à 1) : très grande si l'angle ou la voiture est différent
+     *  @param avant photo du départ dans le même cadre que celle du retour : les zones valent pour les deux */
+    record Resultat(double part, List<Zone> zones, BufferedImage avant) {
     }
 
     private ZonesModifiees() {
@@ -36,19 +39,35 @@ final class ZonesModifiees {
     static Resultat chercher(BufferedImage avant, BufferedImage apres) {
         double formeAvant = (double) avant.getHeight() / avant.getWidth();
         double formeApres = (double) apres.getHeight() / apres.getWidth();
-        if (Math.abs(formeAvant - formeApres) > 0.05) {
-            return new Resultat(1, List.of());
+        if (Math.abs(formeAvant - formeApres) > 0.2) {
+            return new Resultat(1, List.of(), avant);
         }
+        Recalage.Vue vue = Recalage.superposer(avant, apres);
         int l = LARGEUR;
-        int h = Math.max(1, (int) Math.round(l * formeAvant));
-        double[] a = gris(avant, l, h);
+        int h = Math.max(1, (int) Math.round(l * formeApres));
+        double[] a = gris(vue.image(), l, h);
         double[] b = gris(apres, l, h);
-        aligner(b, a);
+        boolean[] commun = new boolean[l * h];
+        int communs = 0;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < l; x++) {
+                double px = (x + 0.5) / l;
+                double py = (y + 0.5) / h;
+                if (px > vue.x0() + BORD && px < vue.x1() - BORD && py > vue.y0() + BORD && py < vue.y1() - BORD) {
+                    commun[y * l + x] = true;
+                    communs++;
+                }
+            }
+        }
+        aligner(b, a, commun);
 
         boolean[] change = new boolean[l * h];
         int total = 0;
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < l; x++) {
+                if (!commun[y * l + x]) {
+                    continue;
+                }
                 double ecart = Double.MAX_VALUE;
                 for (int dy = -DECALAGE; dy <= DECALAGE; dy++) {
                     for (int dx = -DECALAGE; dx <= DECALAGE; dx++) {
@@ -62,7 +81,7 @@ final class ZonesModifiees {
                 }
             }
         }
-        return new Resultat((double) total / change.length, regrouper(change, l, h));
+        return new Resultat((double) total / Math.max(1, communs), regrouper(change, l, h), vue.image());
     }
 
     /** Les pixels modifiés proches les uns des autres forment une seule zone ; les points isolés sont ignorés. */
@@ -104,27 +123,32 @@ final class ZonesModifiees {
     }
 
     /** Même luminosité moyenne et même contraste que la référence : une photo plus claire n'est pas un dommage. */
-    private static void aligner(double[] image, double[] reference) {
-        double[] i = moyenneEtEcart(image);
-        double[] r = moyenneEtEcart(reference);
+    private static void aligner(double[] image, double[] reference, boolean[] commun) {
+        double[] i = moyenneEtEcart(image, commun);
+        double[] r = moyenneEtEcart(reference, commun);
         for (int p = 0; p < image.length; p++) {
             image[p] = (image[p] - i[0]) / Math.max(i[1], 1) * r[1] + r[0];
         }
     }
 
-    private static double[] moyenneEtEcart(double[] v) {
+    private static double[] moyenneEtEcart(double[] v, boolean[] commun) {
         double somme = 0;
         double carres = 0;
-        for (double x : v) {
-            somme += x;
-            carres += x * x;
+        int n = 0;
+        for (int p = 0; p < v.length; p++) {
+            if (commun[p]) {
+                somme += v[p];
+                carres += v[p] * v[p];
+                n++;
+            }
         }
-        double moyenne = somme / v.length;
-        return new double[]{moyenne, Math.sqrt(Math.max(0, carres / v.length - moyenne * moyenne))};
+        n = Math.max(1, n);
+        double moyenne = somme / n;
+        return new double[]{moyenne, Math.sqrt(Math.max(0, carres / n - moyenne * moyenne))};
     }
 
     /** Niveaux de gris, réduits puis légèrement floutés (bruit de l'appareil, compression). */
-    private static double[] gris(BufferedImage image, int l, int h) {
+    static double[] gris(BufferedImage image, int l, int h) {
         BufferedImage petite = redimensionner(image, l, h);
         double[] g = new double[l * h];
         for (int y = 0; y < h; y++) {

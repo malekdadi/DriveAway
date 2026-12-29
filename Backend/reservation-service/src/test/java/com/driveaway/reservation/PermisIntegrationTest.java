@@ -28,6 +28,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
@@ -41,10 +42,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Vérification du permis : l'IA est simulée (aucun appel à Claude pendant les tests).
- * Le départ sans permis VALIDE est interdit dans ce test (permis-obligatoire-avant-depart=true).
+ * Le contrat est interdit sans permis VALIDE dans ce test (permis-obligatoire=true).
  * Véhicules 6101 à 6199 réservés à ce test.
  */
-@SpringBootTest(properties = "driveaway.ia.permis-obligatoire-avant-depart=true")
+@SpringBootTest(properties = "driveaway.ia.permis-obligatoire=true")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class PermisIntegrationTest {
@@ -132,6 +133,61 @@ class PermisIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.statut").value("REFUSE"))
                 .andExpect(jsonPath("$.motifs[0]").value(containsString("expire le " + expiration)));
+
+        // La réservation est refusée, visible avec ce statut, sans contrat possible, et la voiture est libre.
+        mvc.perform(get("/api/reservations").param("statut", "REFUSEE").param("vehiculeId", "6102"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].idReservation").value(r.getIdReservation()))
+                .andExpect(jsonPath("$.content[0].dateAnnulation").isNotEmpty());
+        mvc.perform(post("/api/reservations/" + r.getIdReservation() + "/contrat")).andExpect(status().isConflict());
+        mvc.perform(get("/api/reservations/" + r.getIdReservation() + "/contrat")).andExpect(status().isNotFound());
+        mvc.perform(patch("/api/reservations/" + r.getIdReservation() + "/annulation"))
+                .andExpect(status().isConflict());
+        envoyer(r, PHOTO, null).andExpect(status().isConflict());
+        assertThat(reservationRepository.existsChevauchement(6102L, r.getDateDebut(), r.getDateFin(),
+                List.of(StatutReservation.EN_ATTENTE, StatutReservation.CONFIRMEE), null)).isFalse();
+    }
+
+    @Test
+    void contratSeulementApresLePermisValide() throws Exception {
+        Reservation r = reservation(6110);
+        String contrat = "/api/reservations/" + r.getIdReservation() + "/contrat";
+        mvc.perform(post(contrat)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(containsString("permis")));
+        assertThat(statut(r)).isEqualTo(StatutReservation.EN_ATTENTE);
+
+        when(lecteurPermis.lire(any(), anyString())).thenReturn(permis("Sami Ben Salah", "1995-06-01", "2035-01-01"));
+        envoyer(r, PHOTO, null).andExpect(jsonPath("$.statut").value("VALIDE"));
+        mvc.perform(post(contrat)).andExpect(status().isOk());
+        assertThat(statut(r)).isEqualTo(StatutReservation.CONFIRMEE);
+    }
+
+    @Test
+    void photoIllisible_laReservationAttendUneAutrePhoto() throws Exception {
+        Reservation r = reservation(6111);
+        when(lecteurPermis.lire(any(), anyString()))
+                .thenReturn(new PermisLu(false, "", "", "", "", "", List.of(), ""));
+        envoyer(r, PHOTO, null).andExpect(jsonPath("$.statut").value("REFUSE"));
+        assertThat(statut(r)).isEqualTo(StatutReservation.EN_ATTENTE);
+    }
+
+    /** 10 jours avant : gratuit ; la veille : 20 %. La date gardée permet de le vérifier. */
+    @Test
+    void annulation_gardeSaDateEtSesFrais() throws Exception {
+        Reservation tot = reservation(6112);
+        Reservation tard = reservation(6113);
+        tard.setDateDebut(LocalDate.now().plusDays(1));
+        reservationRepository.save(tard);
+        for (var cas : Map.of(tot, 0.0, tard, 100.0).entrySet()) {
+            mvc.perform(patch("/api/reservations/" + cas.getKey().getIdReservation() + "/annulation"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.fraisAnnulation").value(cas.getValue()))
+                    .andExpect(jsonPath("$.dateAnnulation").value(containsString("T")));
+        }
+    }
+
+    private StatutReservation statut(Reservation r) {
+        return reservationRepository.findById(r.getIdReservation()).orElseThrow().getStatut();
     }
 
     @Test

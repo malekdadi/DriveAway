@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
 import { DriveForms } from '../validation';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { Observable, catchError, forkJoin, of, switchMap, throwError } from 'rxjs';
+import { Observable, catchError, forkJoin, of, switchMap, tap, throwError } from 'rxjs';
 import { Feedback } from '../feedback';
 import { Workspace } from '../workspace';
 import { AccidentPanel } from './accident-panel';
@@ -55,6 +55,8 @@ export class ContractPanel extends Workspace {
   readonly changed = output<void>();
   /** Le contrat affiché porte la signature du client. */
   readonly signed = output<void>();
+  /** Où en est la réservation : permis à envoyer, réservation refusée ou contrat prêt. */
+  readonly progress = output<'licence' | 'refused' | 'contract'>();
 
   readonly money = money;
   readonly frDate = frDate;
@@ -64,6 +66,8 @@ export class ContractPanel extends Workspace {
   readonly reservation = signal<Reservation | null>(null);
   readonly contract = signal<Contract | null>(null);
   readonly options = signal<ReservationOptions | null>(null);
+  /** Pourquoi le contrat n'est pas encore possible (le plus souvent : permis à valider). */
+  readonly pending = signal('');
   readonly pdf = signal<SafeResourceUrl | null>(null);
   /** Résultat de la vérification du sceau (même contrôle que le QR code du PDF). */
   readonly seal = signal<{ authentique: boolean; message: string } | null>(null);
@@ -88,12 +92,20 @@ export class ContractPanel extends Workspace {
       .get<Contract>(url + '/contrat')
       .pipe(catchError((e) => (e.status === 404 ? of(null) : throwError(() => e))));
     let created = false;
+    let pending = '';
+    const before = this.reservation()?.statut;
     const contract = (r: Reservation): Observable<Contract | null> =>
       existing.pipe(
         switchMap((c) => {
           if (c || this.admin() || !['EN_ATTENTE', 'CONFIRMEE'].includes(r.statut)) return of(c);
-          created = true;
-          return this.http.post<Contract>(url + '/contrat', {});
+          return this.http.post<Contract>(url + '/contrat', {}).pipe(
+            tap(() => (created = true)),
+            catchError((e) => {
+              if (e.status !== 409) return throwError(() => e);
+              pending = e.error?.message || 'Envoyez d’abord la photo de votre permis.';
+              return of(null);
+            }),
+          );
         }),
       );
     this.run(
@@ -112,7 +124,10 @@ export class ContractPanel extends Workspace {
         this.contract.set(d.contract);
         this.reservation.set(d.reservation);
         this.options.set(d.options);
-        if (created) this.changed.emit();
+        this.pending.set(pending);
+        const status = d.reservation.statut;
+        this.progress.emit(status === 'REFUSEE' ? 'refused' : d.contract ? 'contract' : 'licence');
+        if (created || (before && before !== status)) this.changed.emit();
         if (d.contract?.signe) this.signed.emit();
       },
     );

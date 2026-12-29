@@ -183,7 +183,7 @@
         <label
           >Statut<select name="status" [(ngModel)]="status" (ngModelChange)="load(0)">
             <option value="">Tous</option>
-            @for (s of ['EN_ATTENTE', 'CONFIRMEE', 'TERMINEE', 'ANNULEE']; track s) {
+            @for (s of ['EN_ATTENTE', 'CONFIRMEE', 'TERMINEE', 'ANNULEE', 'REFUSEE']; track s) {
               <option [value]="s">{{ label(s) }}</option>
             }
           </select></label
@@ -261,10 +261,24 @@
                   <span
                     class="badge"
                     [class.good]="r.statut === 'CONFIRMEE'"
-                    [class.danger]="r.statut === 'ANNULEE'"
+                    [class.danger]="r.statut === 'ANNULEE' || r.statut === 'REFUSEE'"
                     [class.pending]="r.statut === 'EN_ATTENTE'"
                     >{{ label(r.statut) }}</span
                   >
+                  @if (r.statut === 'ANNULEE' || r.statut === 'REFUSEE') {
+                    <br /><small>
+                      @if (r.dateAnnulation) {
+                        Le {{ frDateTime(r.dateAnnulation) }}<br />
+                      }
+                      {{ r.statut === 'REFUSEE' ? 'Permis refusé' : label(r.motifAnnulation) }}
+                      @if (cancelTiming(r); as timing) {
+                        <br />{{ timing }}
+                      }
+                      @if (r.fraisAnnulation) {
+                        <br />Frais : {{ money(r.fraisAnnulation) }}
+                      }
+                    </small>
+                  }
                 </td>
                 <td data-label="Actions">
                   <div class="actions">
@@ -466,7 +480,7 @@
                           class="mini good"
                           type="button"
                           [disabled]="busy()"
-                          (click)="comeBack(c)"
+                          (click)="follow(c)"
                         >
                           <app-reservation-icon name="back" />Retour
                         </button>
@@ -475,7 +489,7 @@
                           class="mini good"
                           type="button"
                           [disabled]="busy()"
-                          (click)="departure(c)"
+                          (click)="follow(c)"
                         >
                           <app-reservation-icon name="next" />Départ
                         </button>
@@ -527,8 +541,7 @@
                       [contract]="c"
                       [carName]="car(c.vehiculeId)"
                       [admin]="true"
-                      (departure)="departure(c)"
-                      (comeBack)="comeBack(c)"
+                      (changed)="moved()"
                     />
                   </td>
                 </tr>

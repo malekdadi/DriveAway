@@ -25,6 +25,7 @@ import {
   Waiting,
   base,
   frDate,
+  cancelTiming,
   frDateTime,
   label,
   money,
@@ -73,7 +74,7 @@ interface Fleet {
   }[];
   suggestions: { agenceSourceId: number; agenceDestinationId: number; nombreVehicules: number }[];
 }
-type Kind = 'contract' | 'upgrade' | 'departure' | 'return' | 'deposit' | 'confirmation';
+type Kind = 'contract' | 'upgrade' | 'deposit' | 'confirmation';
 interface Action {
   kind: Kind;
   id: number;
@@ -120,6 +121,7 @@ export class ReservationsAdmin extends Workspace {
   readonly money = money;
   readonly frDate = frDate;
   readonly frDateTime = frDateTime;
+  readonly cancelTiming = cancelTiming;
   readonly label = label;
   readonly openProposals = openProposals;
   readonly today = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Tunis' }).format(
@@ -241,6 +243,18 @@ export class ReservationsAdmin extends Workspace {
   toggle(id: number) {
     this.condition.set(null);
     this.opened.update((o) => (o === id ? null : id));
+  }
+  /** Départ ou retour enregistré depuis l'état des lieux : il reste ouvert pour la suite. */
+  moved() {
+    this.action.set(null);
+    this.contractStatus = '';
+    this.load();
+  }
+  /** Départ et retour passent par l'état des lieux : photo et kilométrage, dans l'ordre. */
+  follow(c: Contract) {
+    this.opened.set(null);
+    this.action.set(null);
+    this.condition.set(c.idContrat);
   }
   inspect(c: Contract) {
     this.opened.set(null);
@@ -446,37 +460,6 @@ export class ReservationsAdmin extends Workspace {
   }
 
   // ---------- Contrats ----------
-  departure(c: Contract) {
-    this.open({
-      kind: 'departure',
-      id: c.idContrat,
-      title: 'Départ de la voiture · ' + c.numeroContrat,
-      field: 'Kilométrage au départ',
-      min: 0,
-      run: () =>
-        this.http.patch(base + '/contrats/' + c.idContrat + '/depart', {
-          kilometrageDepart: this.value,
-        }),
-      done: 'Départ enregistré.',
-    });
-  }
-  comeBack(c: Contract) {
-    this.open(
-      {
-        kind: 'return',
-        id: c.idContrat,
-        title: 'Retour de la voiture · ' + c.numeroContrat,
-        field: 'Kilométrage au retour',
-        min: c.kilometrageDepart ?? 0,
-        run: () =>
-          this.http.patch(base + '/contrats/' + c.idContrat + '/retour', {
-            kilometrageRetour: this.value,
-          }),
-        done: 'Retour enregistré, contrat terminé.',
-      },
-      c.kilometrageDepart,
-    );
-  }
   deposit(c: Contract) {
     this.open(
       {

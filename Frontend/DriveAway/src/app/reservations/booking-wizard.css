@@ -125,6 +125,10 @@ legend {
   background: var(--positive);
   color: var(--success);
 }
+.refused .tick {
+  background: var(--red-tint);
+  color: var(--red-dark);
+}
 .car-card:hover {
   border-color: var(--muted);
   box-shadow: 0 8px 24px #071e3a14;

@@ -1,11 +1,35 @@
 <app-feedback [state]="this" />
 @if (reservation(); as r) {
+  @if (r.statut === 'REFUSEE') {
+    <p class="feedback" role="alert">
+      Réservation refusée : le permis n’est pas valable pour cette location. Aucun contrat n’est
+      signé et rien n’est à payer.
+    </p>
+  } @else if (pending()) {
+    <p role="status">{{ pending() }}.</p>
+  }
+  <!-- Le permis passe avant le contrat tant que celui-ci n'existe pas. -->
+  @if (!contract() && r.statut !== 'ANNULEE') {
+    <app-licence-check
+      [reservationId]="r.idReservation"
+      [client]="client()"
+      [drivers]="drivers()"
+      [admin]="admin()"
+      [open]="r.statut === 'EN_ATTENTE' || r.statut === 'CONFIRMEE'"
+      (decided)="load()"
+    />
+  }
   <article class="contract">
     <header>
       <app-reservation-picture name="contract" />
       <div>
         <small>DriveAway · Contrat de location</small>
-        <h3>{{ contract()?.numeroContrat ?? 'Contrat pas encore établi' }}</h3>
+        <h3>
+          {{
+            contract()?.numeroContrat ??
+              (r.statut === 'REFUSEE' ? 'Aucun contrat' : 'Contrat pas encore établi')
+          }}
+        </h3>
         @if (contract()?.dateCreation; as date) {
           <p>Établi le {{ frDateTime(date) }}</p>
         }
@@ -194,13 +218,14 @@
       }
     }
   </article>
-  @if (r.statut !== 'ANNULEE') {
+  @if (contract() && r.statut !== 'ANNULEE') {
     <app-licence-check
       [reservationId]="r.idReservation"
       [client]="client()"
       [drivers]="drivers()"
       [admin]="admin()"
       [open]="r.statut === 'EN_ATTENTE' || r.statut === 'CONFIRMEE'"
+      (decided)="load()"
     />
   }
   @if (contract()?.kilometrageDepart != null) {

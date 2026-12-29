@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
 import { Feedback } from '../feedback';
 import { Workspace } from '../workspace';
 import { shrinkPhoto } from './photo-upload';
@@ -20,6 +20,9 @@ export class LicenceCheck extends Workspace {
   readonly admin = input(false);
   /** Réservation en attente ou confirmée : une photo peut encore être envoyée. */
   readonly open = input(true);
+
+  /** Le permis du client vient d'être contrôlé : le contrat ou la réservation peut changer. */
+  readonly decided = output<void>();
 
   readonly frDate = frDate;
   readonly checks = signal<Check[]>([]);
@@ -70,8 +73,12 @@ export class LicenceCheck extends Workspace {
     const body = new FormData();
     body.append('image', photo);
     if (driver) body.append('conducteur', driver);
-    this.run(this.http.post<Check>(base + '/' + this.reservationId() + '/permis', body), (check) =>
-      this.checks.update((all) => [check, ...all]),
+    this.run(
+      this.http.post<Check>(base + '/' + this.reservationId() + '/permis', body),
+      (check) => {
+        this.checks.update((all) => [check, ...all]);
+        if (!driver) this.decided.emit();
+      },
     );
   }
 }

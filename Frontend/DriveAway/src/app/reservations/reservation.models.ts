@@ -13,6 +13,8 @@ export interface Reservation {
   montantOptions: number | null;
   fraisAnnulation: number | null;
   motifAnnulation: string | null;
+  /** Moment de l’annulation ou du refus (absent des plus anciennes). */
+  dateAnnulation?: string | null;
   statut: string;
   vehiculeIdInitial: number | null;
 }
@@ -298,6 +300,21 @@ export const frPeriod = (from: string, until: string) => {
 };
 /** Date et heure telles qu'enregistrées par le serveur, ex. « 25 déc. 2026 à 14:30 ». */
 export const frDateTime = (iso: string) => frDate(iso) + ' à ' + iso.slice(11, 16);
+
+/**
+ * Annulation par le client : combien de temps avant le départ (jour du départ à 00:00) et ce qu'elle coûte.
+ * Même limite que ReservationService : gratuit à plus de 48 h, sinon 20 %.
+ */
+export function cancelTiming(r: Reservation) {
+  if (r.motifAnnulation !== 'CLIENT' || !r.dateAnnulation) return '';
+  const hours = (Date.parse(r.dateDebut + 'T00:00:00') - Date.parse(r.dateAnnulation)) / 3_600_000;
+  if (hours <= 0) return 'Après le début de la location : 20 % de frais';
+  const minutes = Math.floor(hours * 60);
+  const before = Math.floor(minutes / 60) + ' h ' + String(minutes % 60).padStart(2, '0');
+  return hours > 48
+    ? before + ' avant le départ (plus de 48 h) : gratuit'
+    : before + ' avant le départ (48 h ou moins) : 20 % de frais';
+}
 
 /** Vérification d'un permis : l'IA lit la photo, le service décide, l'agence consulte. */
 export interface LicenceCheck {

@@ -1,4 +1,5 @@
-import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { DriveForms } from '../validation';
 import { Observable, catchError, forkJoin, map, of, switchMap, throwError } from 'rxjs';
 import { Feedback } from '../feedback';
@@ -23,20 +24,24 @@ const kinds: Record<string, string> = {
 };
 const levels: Record<string, string> = { LEGERE: 'Légère', MOYENNE: 'Moyenne', GRAVE: 'Grave' };
 
-/** État des lieux : photos au départ et au retour, dommages et caution. Client : résultat seulement. */
+/**
+ * État des lieux, dans l'ordre : 1. départ (photo, kilométrage) → 2. retour (photo, kilométrage)
+ * → 3. l'IA compare et remplit les dommages → 4. l'agent valide. Client : résultat seulement.
+ */
 @Component({
   selector: 'app-car-condition',
-  imports: [Feedback, DriveForms, FieldRule, ReservationIcon, ReservationPicture],
+  imports: [NgTemplateOutlet, Feedback, DriveForms, FieldRule, ReservationIcon, ReservationPicture],
   templateUrl: './car-condition.html',
-  styleUrls: ['./reservation-ui.css', './smart-panel.css'],
+  styleUrls: ['./reservation-ui.css', './smart-panel.css', './car-condition.css'],
 })
 export class CarCondition extends Workspace {
   readonly contract = input.required<Contract>();
   readonly admin = input(false);
   readonly carName = input('');
-  /** L'agent enregistre la suite depuis ce bloc, sans chercher le bouton de la ligne. */
-  readonly departure = output<void>();
-  readonly comeBack = output<void>();
+  /** Le départ ou le retour vient d'être enregistré : la liste des contrats doit être rechargée. */
+  readonly changed = output<void>();
+  /** Contrat à jour, sans attendre le rechargement de la liste. */
+  readonly current = linkedSignal(() => this.contract());
 
   readonly max = 6;
   readonly money = money;
@@ -44,10 +49,23 @@ export class CarCondition extends Workspace {
   readonly levels = levels;
   readonly kindCodes = Object.keys(kinds);
   readonly levelCodes = Object.keys(levels);
-  readonly moments: [Moment, string][] = [
-    ['DEPART', 'Au départ'],
-    ['RETOUR', 'Au retour'],
+  readonly moments: { code: Moment; name: string; photo: string; km: string; save: string }[] = [
+    {
+      code: 'DEPART',
+      name: 'Départ',
+      photo: 'Photo avant',
+      km: 'Kilométrage au départ',
+      save: 'Enregistrer le départ',
+    },
+    {
+      code: 'RETOUR',
+      name: 'Retour',
+      photo: 'Photo après',
+      km: 'Kilométrage au retour',
+      save: 'Enregistrer le retour',
+    },
   ];
+  km: number | null = null;
   readonly photos = signal<(CarPhoto & { src: string })[]>([]);
   readonly report = signal<CarReport | null>(null);
   readonly preparing = signal(false);
@@ -64,6 +82,10 @@ export class CarCondition extends Workspace {
   }
   ngOnInit() {
     this.load();
+  }
+  /** Le retour peut aussi être enregistré depuis la ligne du contrat. */
+  ngOnChanges() {
+    this.compareWhenReady();
   }
   private get url() {
     return base + '/contrats/' + this.contract().idContrat + '/etat-des-lieux';
@@ -116,15 +138,72 @@ export class CarCondition extends Workspace {
   }
   /** Départ : avant que la voiture parte. Retour : une fois partie, jusqu'au rapport. */
   open(moment: Moment) {
-    const c = this.contract();
+    const c = this.current();
     if (c.statut === 'RESILIE') return false;
     return moment === 'DEPART' ? c.kilometrageDepart == null : c.kilometrageDepart != null;
   }
   get charged() {
     return !!this.report()?.dommages.some((d) => !d.ecarte);
   }
+  /** Voiture partie sans photo : l'IA n'a rien à comparer, l'agent note les dommages. */
+  get byHand() {
+    return this.left && !this.of('DEPART').length;
+  }
+  /** La photo passe avant le kilométrage. Partie sans photo : celle du retour ne servirait à rien. */
+  photoMissing(moment: Moment) {
+    return !this.byHand && !this.of(moment).length;
+  }
+  get toCharge() {
+    return (this.report()?.dommages ?? []).reduce((sum, d) => sum + (d.ecarte ? 0 : d.montant), 0);
+  }
   get left() {
-    return this.contract().kilometrageDepart != null && this.contract().statut !== 'RESILIE';
+    return this.current().kilometrageDepart != null && this.current().statut !== 'RESILIE';
+  }
+  get returned() {
+    return this.current().statut === 'TERMINE';
+  }
+  kmOf(moment: Moment) {
+    const c = this.current();
+    return moment === 'DEPART' ? c.kilometrageDepart : c.kilometrageRetour;
+  }
+  /** Les champs remplis par l'IA se corrigent jusqu'à la validation. */
+  get editable() {
+    return this.admin() && this.report()?.statut === 'A_VERIFIER_MANUELLEMENT';
+  }
+  /** Ce qui manque encore avant la comparaison, ou rien. */
+  get missing() {
+    if (!this.left) return 'D’abord le départ de la voiture (étape 1).';
+    if (!this.of('DEPART').length)
+      return 'Pas de photo au départ : l’IA ne peut pas comparer. Notez les dommages à la main.';
+    if (!this.of('RETOUR').length) return 'Il manque la photo après (étape 2).';
+    if (!this.returned) return 'Il manque le kilométrage au retour (étape 2).';
+    return '';
+  }
+
+  // ---------- Départ et retour ----------
+  saveKm(moment: Moment) {
+    const body =
+      moment === 'DEPART' ? { kilometrageDepart: this.km } : { kilometrageRetour: this.km };
+    this.run(
+      this.http.patch<Contract>(
+        base +
+          '/contrats/' +
+          this.current().idContrat +
+          (moment === 'DEPART' ? '/depart' : '/retour'),
+        body,
+      ),
+      (c) => {
+        this.km = null;
+        this.current.set(c);
+        this.changed.emit();
+        this.compareWhenReady();
+      },
+    );
+  }
+  /** Les deux photos et les deux kilométrages sont là : l'IA compare, sans effacer des dommages déjà notés. */
+  private compareWhenReady() {
+    if (this.admin() && !this.busy() && !this.missing && !this.report()?.dommages?.length)
+      this.analyse();
   }
 
   // ---------- Photos ----------
@@ -152,9 +231,7 @@ export class CarCondition extends Workspace {
     if (this.gone) return;
     this.run(this.pictures(this.http.post<CarPhoto[]>(this.url + '/photos', body)), (photos) => {
       this.showPhotos(photos);
-      // Photo du retour : comparaison immédiate, sauf si elle effaçait des dommages déjà notés.
-      if (moment === 'RETOUR' && this.of('DEPART').length && !this.report()?.dommages.length)
-        this.analyse();
+      this.compareWhenReady();
     });
   }
   removePhoto(p: CarPhoto) {
@@ -189,6 +266,18 @@ export class CarCondition extends Workspace {
   addDamage() {
     this.update(this.http.post<CarReport>(this.url + '/dommages', this.draft));
     this.draft = { ...this.draft, emplacement: '' };
+  }
+  /** Corrige un champ rempli par l'IA ; le serveur recalcule le prix. */
+  correct(d: CarReport['dommages'][number], change: object) {
+    const { type, gravite, emplacement } = d;
+    this.update(
+      this.http.patch<CarReport>(this.url + '/dommages/' + d.numero, {
+        type,
+        gravite,
+        emplacement,
+        ...change,
+      }),
+    );
   }
   dismiss(numero: number) {
     this.update(this.http.patch<CarReport>(this.url + '/dommages/' + numero + '/ecarter', {}));

@@ -55,12 +55,14 @@ public class SignatureService {
     private final ContratRepository contratRepository;
     private final ReservationProducer reservationProducer;
     private final SignatureProperties props;
+    private final VerificationPermisService verificationPermis;
 
     public SignatureService(ContratRepository contratRepository, ReservationProducer reservationProducer,
-                            SignatureProperties props) {
+                            SignatureProperties props, VerificationPermisService verificationPermis) {
         this.contratRepository = contratRepository;
         this.reservationProducer = reservationProducer;
         this.props = props;
+        this.verificationPermis = verificationPermis;
         if (props.cleSceau() == null || props.cleSceau().isBlank()) {
             throw new IllegalStateException("driveaway.signature.cle-sceau est vide : définissez SIGNATURE_CLE_SCEAU");
         }
@@ -76,6 +78,7 @@ public class SignatureService {
         if (c.getStatut() != StatutContrat.EN_COURS) {
             throw new ConflictException("Le contrat est " + c.getStatut() + " : il ne peut plus être signé");
         }
+        verificationPermis.exigerPermisClientValide(c.getReservation().getIdReservation());
         // Un nouveau code remet le compteur d'essais à zéro : on limite donc la fréquence des demandes
         if (c.getSignatureOtpHash() != null && c.getSignatureOtpExpiration() != null) {
             LocalDateTime emisLe = c.getSignatureOtpExpiration().minusMinutes(props.dureeValiditeCodeMinutes());

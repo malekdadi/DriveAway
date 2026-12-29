@@ -53,7 +53,7 @@ const optionIcons: Record<string, PictureName> = {
 
 type Extra = CatalogOption & { max: number };
 
-/** Parcours de réservation : 1. voiture → 2. dates → 3. options → 4. récapitulatif → 5. contrat. */
+/** Parcours de réservation : 1. voiture → 2. dates → 3. options → 4. récapitulatif → 5. permis → 6. contrat. */
 @Component({
   selector: 'app-booking-wizard',
   imports: [ReservationIcon, ReservationPicture, FormsModule, Feedback, ContractPanel],
@@ -92,6 +92,7 @@ export class BookingWizard extends Workspace {
     { name: 'Dates', icon: 'dates' },
     { name: 'Options', icon: 'options' },
     { name: 'Récapitulatif', icon: 'summary' },
+    { name: 'Permis', icon: 'licence' },
     { name: 'Contrat', icon: 'contract' },
   ];
   readonly maxDays = MAX_DAYS;
@@ -133,6 +134,8 @@ export class BookingWizard extends Workspace {
   readonly result = signal<{ id: number; total: number; warning: string } | null>(null);
 
   readonly contractSigned = signal(false);
+  /** Permis refusé : la réservation s'arrête là, sans contrat. */
+  readonly refused = signal(false);
 
   private calendarRequest?: Subscription;
   private extrasRequest?: Subscription;
@@ -244,7 +247,7 @@ export class BookingWizard extends Workspace {
 
   // ---------- Navigation ----------
   completed(step: number) {
-    return step < this.step() || (step === 4 && this.contractSigned());
+    return step < this.step() || (step === 5 && this.contractSigned());
   }
   reachable(step: number) {
     return (
@@ -542,11 +545,14 @@ export class BookingWizard extends Workspace {
         this.step.set(4);
         this.result.set(done);
         this.host.nativeElement.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-        // Sans contrat (options refusées), les listes se rechargent tout de suite.
-        // Sinon c'est le contrat, une fois établi, qui le demande.
-        if (done.warning || old) this.saved.emit();
+        // Déjà visible dans « Mes réservations » pendant que le client envoie son permis.
+        this.saved.emit();
       },
     );
+  }
+  progressed(state: 'licence' | 'refused' | 'contract') {
+    this.refused.set(state === 'refused');
+    this.step.set(state === 'contract' ? 5 : 4);
   }
   ngOnDestroy() {
     this.calendarRequest?.unsubscribe();

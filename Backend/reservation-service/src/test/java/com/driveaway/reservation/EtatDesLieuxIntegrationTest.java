@@ -169,9 +169,17 @@ class EtatDesLieuxIntegrationTest {
                 .andExpect(jsonPath("$.statut").value("A_VERIFIER_MANUELLEMENT"))
                 .andExpect(jsonPath("$.dommages[0].montant").value(250.00))
                 .andExpect(jsonPath("$.retenueCaution").value(0.00));
+        // L'agent corrige l'IA : le prix suit la gravité. Après la validation, plus rien ne change.
+        String correction = "{\"type\":\"RAYURE\",\"gravite\":\"LEGERE\",\"emplacement\":\"Capot\"}";
+        mvc.perform(patch(base(c) + "/etat-des-lieux/dommages/1").contentType(MediaType.APPLICATION_JSON).content(correction))
+                .andExpect(jsonPath("$.dommages[0].type").value("RAYURE"))
+                .andExpect(jsonPath("$.dommages[0].emplacement").value("Capot"))
+                .andExpect(jsonPath("$.dommages[0].montant").value(80.00));
         mvc.perform(patch(base(c) + "/etat-des-lieux/validation"))
                 .andExpect(jsonPath("$.statut").value("DOMMAGES_DETECTES"))
-                .andExpect(jsonPath("$.retenueCaution").value(250.00));
+                .andExpect(jsonPath("$.retenueCaution").value(80.00));
+        mvc.perform(patch(base(c) + "/etat-des-lieux/dommages/1").contentType(MediaType.APPLICATION_JSON).content(correction))
+                .andExpect(status().isConflict());
     }
 
     @Test

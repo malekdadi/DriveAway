@@ -82,6 +82,7 @@ public class SecurityConfig {
 
                         // Fleet, Categories, Agencies, Contracts & Maintenance admin write/control operations
                         .pathMatchers(HttpMethod.POST, "/api/vehicules/**", "/api/categories/**", "/api/agences/**", "/api/reservations/contrats",
+                                "/api/reservations/contrats/*/etat-des-lieux/**",
                                 "/api/reservations/amendes", "/api/reservations/amendes/**",
                                 "/api/reservations/objets-trouves").hasRole("ADMIN")
                         .pathMatchers(HttpMethod.PUT, "/api/vehicules/**", "/api/categories/**", "/api/agences/**", "/api/factures/**").hasRole("ADMIN")
@@ -93,6 +94,7 @@ public class SecurityConfig {
                                 "/api/reservations/contrats/*/depart",
                                 "/api/reservations/contrats/*/retour",
                                 "/api/reservations/contrats/*/caution",
+                                "/api/reservations/contrats/*/etat-des-lieux/**",
                                 "/api/reservations/contrats/*/resiliation",
                                 "/api/reservations/accidents/*/cloture",
                                 "/api/reservations/amendes/*/paiement",

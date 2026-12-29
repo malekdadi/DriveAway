@@ -246,15 +246,34 @@ public class EtatDesLieuxService {
         });
     }
 
-    /** L'agent juge qu'un dommage signalé par l'IA n'en est pas un : il n'est plus facturé. */
-    public RapportEtatLieuxResponse ecarterDommage(Long contratId, int numero) {
+    /** L'agent corrige ce que l'IA a rempli : le prix suit la nouvelle gravité. */
+    public RapportEtatLieuxResponse corrigerDommage(Long contratId, int numero, DommageRequest req) {
         Contrat c = trouver(contratId);
         RapportEtatLieux r = rapportExistant(contratId);
+        if (r.getStatut() != StatutEtatLieux.A_VERIFIER_MANUELLEMENT) {
+            throw new ConflictException("L'état des lieux est déjà validé");
+        }
+        DommageConstate d = dommage(r, numero);
+        d.setType(req.type());
+        d.setGravite(req.gravite());
+        d.setEmplacement(vide(req.emplacement()));
+        d.setMontant(props.tarif(req.gravite()).setScale(2, RoundingMode.HALF_UP));
+        return RapportEtatLieuxResponse.from(r, c.getCaution());
+    }
+
+    private static DommageConstate dommage(RapportEtatLieux r, int numero) {
         if (numero < 1 || numero > r.getDommages().size()) {
             throw new ResourceNotFoundException("Dommage n°" + numero + " introuvable (" + r.getDommages().size()
                     + " dommage(s) dans le rapport)");
         }
-        r.getDommages().get(numero - 1).setEcarte(true);
+        return r.getDommages().get(numero - 1);
+    }
+
+    /** L'agent juge qu'un dommage signalé par l'IA n'en est pas un : il n'est plus facturé. */
+    public RapportEtatLieuxResponse ecarterDommage(Long contratId, int numero) {
+        Contrat c = trouver(contratId);
+        RapportEtatLieux r = rapportExistant(contratId);
+        dommage(r, numero).setEcarte(true);
         if (r.getStatut() != StatutEtatLieux.A_VERIFIER_MANUELLEMENT) {
             r.setStatut(null); // recalculé par appliquer()
         }

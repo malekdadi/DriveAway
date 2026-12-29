@@ -11,20 +11,25 @@ import com.driveaway.reservation.exception.ServiceIndisponibleException;
 import com.driveaway.reservation.ia.LecteurPermis;
 import com.driveaway.reservation.ia.LecturePermisImpossibleException;
 import com.driveaway.reservation.ia.PermisLu;
+import com.driveaway.reservation.messaging.ReservationProducer;
 import com.driveaway.reservation.model.*;
+import com.driveaway.reservation.repository.ContratRepository;
 import com.driveaway.reservation.repository.ReservationOptionRepository;
 import com.driveaway.reservation.repository.ReservationRepository;
 import com.driveaway.reservation.repository.VerificationPermisRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Period;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 /**
@@ -40,7 +45,8 @@ import java.util.*;
  *     </ul></li>
  * </ol>
  * Personne d'autre ne décide : l'agence consulte seulement le résultat. Photo ou information illisible : REFUSE,
- * le client envoie une autre photo. IA ou compte client indisponible : 503, rien n'est enregistré, le client réessaie.
+ * le client envoie une autre photo. Règle non respectée (expiré, trop jeune, autre nom) : la réservation passe
+ * REFUSEE et aucun contrat n'est possible (si driveaway.ia.permis-obligatoire=true). IA ou compte client indisponible : 503, rien n'est enregistré, le client réessaie.
  */
 @Service
 @Transactional
@@ -58,11 +64,16 @@ public class VerificationPermisService {
     private final UserClient userClient;
     private final OptionsProperties optionsProps;
     private final IaProperties iaProps;
+    private final ContratRepository contratRepository;
+    private final ReservationProducer reservationProducer;
+    private final ApplicationEventPublisher evenementsInternes;
 
     public VerificationPermisService(LecteurPermis lecteur, VerificationPermisRepository verificationRepository,
                                      ReservationRepository reservationRepository,
                                      ReservationOptionRepository reservationOptionRepository,
-                                     UserClient userClient, OptionsProperties optionsProps, IaProperties iaProps) {
+                                     UserClient userClient, OptionsProperties optionsProps, IaProperties iaProps,
+                                     ContratRepository contratRepository, ReservationProducer reservationProducer,
+                                     ApplicationEventPublisher evenementsInternes) {
         this.lecteur = lecteur;
         this.verificationRepository = verificationRepository;
         this.reservationRepository = reservationRepository;
@@ -70,6 +81,9 @@ public class VerificationPermisService {
         this.userClient = userClient;
         this.optionsProps = optionsProps;
         this.iaProps = iaProps;
+        this.contratRepository = contratRepository;
+        this.reservationProducer = reservationProducer;
+        this.evenementsInternes = evenementsInternes;
     }
 
     /**
@@ -119,6 +133,9 @@ public class VerificationPermisService {
                     : tronquer(String.join(", ", lu.categories()), 100));
         }
         verificationRepository.save(v);
+        if (nomConducteur == null && decision.definitif() && iaProps.permisObligatoire()) {
+            refuserReservation(r);
+        }
         log.info("Permis vérifié pour la réservation {} : {}", reservationId, v.getStatut());
         return VerificationPermisResponse.from(v);
     }
@@ -132,14 +149,40 @@ public class VerificationPermisService {
                 .stream().map(VerificationPermisResponse::from).toList();
     }
 
-    /** Avant le départ du véhicule (si driveaway.ia.permis-obligatoire-avant-depart=true). */
+    /** Permis refusé : rien ne se signe, la réservation reste visible (REFUSEE) et la voiture redevient libre. */
+    private void refuserReservation(Reservation r) {
+        Optional<Contrat> contrat = contratRepository.findByReservationIdReservation(r.getIdReservation());
+        if (contrat.map(c -> c.getKilometrageDepart() != null).orElse(false)
+                || permisClientValide(r.getIdReservation())) {
+            return;   // voiture déjà partie, ou permis déjà validé : la réservation continue
+        }
+        contrat.ifPresent(c -> {
+            c.annulerCodeSignature();
+            c.setStatut(StatutContrat.RESILIE);
+        });
+        r.setStatut(StatutReservation.REFUSEE);
+        r.setDateAnnulation(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
+        r.setFraisAnnulation(BigDecimal.ZERO.setScale(2));
+        reservationRepository.save(r);
+        Long vehiculeId = r.getVehiculeId();
+        ApresCommit.executer(() -> {
+            reservationProducer.publierReservationAnnulee(r);   // pour les autres services : la voiture est libérée
+            evenementsInternes.publishEvent(new VehiculeLibereEvent(vehiculeId));
+        });
+    }
+
+    private boolean permisClientValide(Long reservationId) {
+        return verificationRepository.existsByReservationIdAndConducteurIsNullAndStatut(
+                reservationId, StatutVerificationPermis.VALIDE);
+    }
+
+    /** Avant le contrat, la signature et le départ (si driveaway.ia.permis-obligatoire=true). */
     @Transactional(readOnly = true)
     public void exigerPermisClientValide(Long reservationId) {
-        if (iaProps.permisObligatoireAvantDepart()
-                && !verificationRepository.existsByReservationIdAndConducteurIsNullAndStatut(
-                        reservationId, StatutVerificationPermis.VALIDE)) {
-            throw new ConflictException("Le permis du client doit être vérifié VALIDE avant le départ "
-                    + "(POST /api/reservations/" + reservationId + "/permis)");
+        if (iaProps.permisObligatoire()
+                && !permisClientValide(reservationId)) {
+            throw new ConflictException("Le permis du client doit d'abord être validé : "
+                    + "le contrat se prépare juste après");
         }
     }
 
@@ -210,10 +253,11 @@ public class VerificationPermisService {
     // Décision (static : testable sans base ni IA)
     // =====================================================================
 
-    record Decision(StatutVerificationPermis statut, List<String> motifs, PermisLu lu,
+    /** definitif : une règle n'est pas respectée ; sinon un refus vient d'une photo à refaire. */
+    record Decision(StatutVerificationPermis statut, boolean definitif, List<String> motifs, PermisLu lu,
                     LocalDate dateNaissance, LocalDate dateDelivrance, LocalDate dateExpiration) {
         static Decision illisible(String motif) {
-            return new Decision(StatutVerificationPermis.REFUSE, List.of(motif, AUTRE_PHOTO), null, null, null, null);
+            return new Decision(StatutVerificationPermis.REFUSE, false, List.of(motif, AUTRE_PHOTO), null, null, null, null);
         }
     }
 
@@ -292,7 +336,7 @@ public class VerificationPermisService {
             statut = StatutVerificationPermis.VALIDE;
             motifs.addAll(manquants); // une simple remarque n'empêche pas la validation
         }
-        return new Decision(statut, motifs, lu, naissance, delivrance, expiration);
+        return new Decision(statut, !refus.isEmpty(), motifs, lu, naissance, delivrance, expiration);
     }
 
     /**

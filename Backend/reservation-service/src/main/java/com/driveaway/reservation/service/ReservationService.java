@@ -288,7 +288,7 @@ public class ReservationService {
 
     public ReservationResponse annuler(Long id) {
         Reservation r = trouver(id);
-        if (r.getStatut() == StatutReservation.ANNULEE || r.getStatut() == StatutReservation.TERMINEE) {
+        if (r.getStatut() != StatutReservation.EN_ATTENTE && r.getStatut() != StatutReservation.CONFIRMEE) {
             throw new ConflictException("La réservation est déjà " + r.getStatut());
         }
         // Le contrat est clôturé avec la réservation, sinon il apparaîtrait plus tard comme un retard
@@ -298,7 +298,9 @@ public class ReservationService {
             }
             c.setStatut(StatutContrat.RESILIE);
         });
-        r.setFraisAnnulation(calculerFraisAnnulation(r.getDateDebut(), r.getMontantEstime(), LocalDateTime.now()));
+        LocalDateTime maintenant = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);   // la date gardée est celle du calcul
+        r.setDateAnnulation(maintenant);
+        r.setFraisAnnulation(calculerFraisAnnulation(r.getDateDebut(), r.getMontantEstime(), maintenant));
         r.setMotifAnnulation(MotifAnnulation.CLIENT);
         r.setStatut(StatutReservation.ANNULEE);
         ApresCommit.executer(() -> reservationProducer.publierReservationAnnulee(r));
@@ -320,6 +322,7 @@ public class ReservationService {
             r.setStatut(StatutReservation.ANNULEE);
             r.setFraisAnnulation(BigDecimal.ZERO.setScale(2));
             r.setMotifAnnulation(MotifAnnulation.EXPIRATION);
+            r.setDateAnnulation(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
             ApresCommit.executer(() -> reservationProducer.publierReservationAnnulee(r));
             signalerVehiculeLibere(r.getVehiculeId());
         }

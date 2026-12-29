@@ -25,7 +25,7 @@ import java.util.Locale;
  *       ce petit modèle y répond nettement mieux)</li>
  *   <li>La gravité découle du type de dommage, avec une règle fixe.</li>
  * </ol>
- * Demande des photos prises du même point de vue. Le résultat est une proposition : l'agent la confirme.
+ * Demande des photos prises à peu près du même point de vue ({@link Recalage} corrige un léger décalage). Le résultat est une proposition : l'agent la confirme.
  */
 @Component
 @ConditionalOnProperty(name = "driveaway.ia.comparaison-photos", havingValue = "locale", matchIfMissing = true)
@@ -64,13 +64,11 @@ public class OllamaAnalyseurDommages implements AnalyseurDommages {
             for (int i = 0; i < retour.size(); i++) {
                 BufferedImage apres = image(retour.get(i));
                 // La photo du départ la plus ressemblante est la même vue de la voiture
-                BufferedImage reference = null;
                 ZonesModifiees.Resultat resultat = null;
                 for (BufferedImage a : avant) {
                     ZonesModifiees.Resultat r = ZonesModifiees.chercher(a, apres);
                     if (resultat == null || r.part() < resultat.part()) {
                         resultat = r;
-                        reference = a;
                     }
                 }
                 if (resultat == null || resultat.part() > PART_MAXIMUM) {
@@ -78,7 +76,7 @@ public class OllamaAnalyseurDommages implements AnalyseurDommages {
                     continue;
                 }
                 for (Zone z : resultat.zones()) {
-                    dommages.add(decrire(z, reference, apres, i + 1));
+                    dommages.add(decrire(z, resultat.avant(), apres, i + 1));
                 }
             }
         } catch (OllamaClient.IaLocaleIndisponibleException e) {
@@ -90,7 +88,7 @@ public class OllamaAnalyseurDommages implements AnalyseurDommages {
     }
 
     private DommageVu decrire(Zone z, BufferedImage avant, BufferedImage apres, int photo) {
-        String piece = ia.demander(null, QUESTION_PIECE, List.of(gros(avant, z, 3.2)), null, 20);
+        String piece = ia.demander(null, QUESTION_PIECE, List.of(gros(avant, z, 2.6)), null, 20);
         String dommage = ia.demander(null, QUESTION_DOMMAGE, List.of(gros(apres, z, 1.6)), null, 20);
         TypeDommage type = type(dommage, piece);
         return new DommageVu(type, gravite(type), piece(piece), "Changement repéré entre les deux photos", photo);
@@ -166,7 +164,7 @@ public class OllamaAnalyseurDommages implements AnalyseurDommages {
         try {
             BufferedImage i = ImageIO.read(new ByteArrayInputStream(p.contenu()));
             if (i != null) {
-                return i;
+                return Recalage.sansBordNoir(i);
             }
         } catch (IOException e) {
             throw new AnalyseImpossibleException("Photo illisible : " + p.nom(), e);

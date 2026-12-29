@@ -39,6 +39,17 @@ small {
   border-top: 1px solid var(--line);
   font-size: 0.88rem;
 }
+/* « row » est aussi une grille Bootstrap, qui étire chaque élément sur toute la largeur. */
+.row {
+  margin: 0;
+}
+.row > * {
+  width: auto;
+  margin-top: 0;
+}
+.row > div {
+  padding-inline: 0;
+}
 .file {
   position: relative;
   display: inline-flex;

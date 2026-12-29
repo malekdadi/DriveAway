@@ -93,6 +93,9 @@ public class ContratService {
             return ContratResponse.from(existant.get());
         }
         if (r.getStatut() == StatutReservation.EN_ATTENTE) {
+            verificationPermis.exigerPermisClientValide(reservationId);   // avant de confirmer
+        }
+        if (r.getStatut() == StatutReservation.EN_ATTENTE) {
             reservationService.confirmer(reservationId);
         }
         return creer(new ContratRequest(reservationId, cautionParDefaut));
@@ -106,6 +109,8 @@ public class ContratService {
         if (contratRepository.existsByReservationIdReservation(r.getIdReservation())) {
             throw new ConflictException("Un contrat existe déjà pour la réservation " + r.getIdReservation());
         }
+
+        verificationPermis.exigerPermisClientValide(r.getIdReservation());
 
         Contrat c = new Contrat();
         c.setReservation(r);
@@ -212,7 +217,7 @@ public class ContratService {
             throw new ConflictException("Le contrat doit être signé électroniquement avant le départ du véhicule "
                     + "(POST /api/reservations/contrats/" + id + "/signature/code)");
         }
-        // Option : pas de départ sans permis du client vérifié VALIDE (driveaway.ia.permis-obligatoire-avant-depart)
+        // Option : pas de départ sans permis du client vérifié VALIDE (driveaway.ia.permis-obligatoire)
         verificationPermis.exigerPermisClientValide(c.getReservation().getIdReservation());
         // date_signature est fixée par la signature électronique (req.dateSignature est ignorée)
         c.setDateDebutEffective(req.dateDebutEffective() != null ? req.dateDebutEffective() : LocalDate.now());
@@ -305,6 +310,7 @@ public class ContratService {
         Reservation r = c.getReservation();
         r.setStatut(StatutReservation.ANNULEE);
         r.setMotifAnnulation(MotifAnnulation.RESILIATION);
+        r.setDateAnnulation(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
         ApresCommit.executer(() -> reservationProducer.publierReservationAnnulee(r));
         // Le véhicule se libère sur la période : la liste d'attente peut en profiter
         Long vehiculeId = r.getVehiculeId();

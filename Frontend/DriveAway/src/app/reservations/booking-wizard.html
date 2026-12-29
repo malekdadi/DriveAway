@@ -23,10 +23,20 @@
   }
 </ol>
 @if (result(); as r) {
-  <section class="done" role="status">
-    <span class="tick"><app-reservation-icon name="check" /></span>
+  <section class="done" [class.refused]="refused()" role="status">
+    <span class="tick"><app-reservation-icon [name]="refused() ? 'close' : 'check'" /></span>
     <div>
-      <h2>{{ editing() ? 'Réservation modifiée' : 'Votre réservation est enregistrée' }}</h2>
+      <h2>
+        {{
+          refused()
+            ? 'Réservation refusée'
+            : editing()
+              ? 'Réservation modifiée'
+              : step() === 4 && !r.warning
+                ? 'Envoyez votre permis'
+                : 'Votre réservation est enregistrée'
+        }}
+      </h2>
       @if (r.warning) {
         <p class="feedback" role="alert">
           Votre réservation n° {{ r.id }} est enregistrée, mais pas les options : {{ r.warning }}
@@ -35,9 +45,13 @@
       } @else {
         <p>
           {{
-            contractSigned()
-              ? 'Votre contrat est signé. Bonne route !'
-              : 'Voici votre contrat. Signez-le en ligne avant le départ.'
+            refused()
+              ? 'Votre permis n’est pas accepté pour cette location. La voiture est de nouveau libre.'
+              : contractSigned()
+                ? 'Votre contrat est signé. Bonne route !'
+                : step() === 4
+                  ? 'Dernière vérification : envoyez la photo de votre permis. Le contrat s’affiche juste après.'
+                  : 'Voici votre contrat. Signez-le en ligne avant le départ.'
           }}
         </p>
       }
@@ -51,6 +65,7 @@
       [agencyName]="agencyLabel"
       (changed)="saved.emit()"
       (signed)="contractSigned.set(true)"
+      (progress)="progressed($event)"
     />
   }
   <button class="outline after" type="button" (click)="closed.emit()">

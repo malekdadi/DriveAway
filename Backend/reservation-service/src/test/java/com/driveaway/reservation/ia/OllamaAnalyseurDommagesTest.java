@@ -70,6 +70,29 @@ class OllamaAnalyseurDommagesTest {
         assertThat(analyseur.aConfirmer()).isTrue();
     }
 
+    /** Capture d'écran : cadrage décalé, autre taille et bandes noires en haut et à gauche. */
+    private static PhotoAAnalyser capture(PhotoAAnalyser p) throws Exception {
+        BufferedImage source = ImageIO.read(new java.io.ByteArrayInputStream(p.contenu()));
+        BufferedImage i = new BufferedImage(700, 400, BufferedImage.TYPE_INT_RGB);
+        i.createGraphics().drawImage(source.getSubimage(24, 14, 760, 430), 8, 10, 692, 390, null);
+        ByteArrayOutputStream s = new ByteArrayOutputStream();
+        ImageIO.write(i, "jpg", s);
+        return new PhotoAAnalyser("capture.jpg", "image/jpeg", s.toByteArray());
+    }
+
+    @Test
+    void photosCadreesDifferemment_chaqueDommageGardeSaPlace() throws Exception {
+        when(ia.demander(any(), any(), any(), any(), anyInt())).thenReturn("door");
+        PhotoAAnalyser retour = capture(photo(g -> {
+            rayure(g);
+            g.setColor(new Color(150, 160, 190));
+            g.fillOval(480, 230, 70, 60);
+        }));
+        assertThat(analyseur.comparer(List.of(photo(g -> { })), List.of(retour)).nouveauxDommages()).hasSize(2);
+        assertThat(analyseur.comparer(List.of(photo(g -> { })), List.of(capture(photo(g -> { })))).nouveauxDommages())
+                .isEmpty();
+    }
+
     @Test
     void memeVoiture_aucunDommage_sansAppelerLIa() throws Exception {
         assertThat(analyseur.comparer(List.of(photo(g -> { })), List.of(photo(g -> { }))).nouveauxDommages()).isEmpty();

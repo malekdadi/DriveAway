@@ -38,10 +38,15 @@ spring:
     multipart:
       max-file-size: 5MB      # photo du permis
       max-request-size: 12MB  # jusqu'à 6 photos d'état des lieux en une fois
+  sql:
+    init:
+      mode: ${MIGRATION_SQL:always}
+      schema-locations: classpath:migration.sql
   jpa:
     hibernate:
       ddl-auto: update    # crée/met à jour les tables reservation et contrat
     open-in-view: false
+    defer-datasource-initialization: true   # migration.sql passe après la création des tables
     properties:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
@@ -106,8 +111,9 @@ driveaway:
     active: ${IA_ACTIVE:true}
     modele: ${IA_MODELE:claude-opus-5-5}
     taille-max-image-ko: 5000
-    # true : le véhicule ne part pas sans permis du client vérifié VALIDE
-    permis-obligatoire-avant-depart: ${IA_PERMIS_OBLIGATOIRE:false}
+    # true : pas de contrat, de signature ni de départ sans permis du client VALIDE ; permis refusé = réservation REFUSEE
+    # (si l'IA est en panne, IA_PERMIS_OBLIGATOIRE=false permet de continuer sans permis)
+    permis-obligatoire: ${IA_PERMIS_OBLIGATOIRE:true}
 
 # --- État des lieux par photos : l'IA compare départ / retour, le prix dépend de la gravité ---
   etat-des-lieux:
