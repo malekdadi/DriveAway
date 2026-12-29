@@ -1,56 +1,126 @@
 <div class="stack">
+  <div class="metrics">
+    <div>
+      Total comptes
+      <strong>{{ stats().total }}</strong>
+    </div>
+    <div>
+      Actifs
+      <strong class="good">{{ stats().active }}</strong>
+    </div>
+    <div>
+      Bloqués
+      <strong class="danger">{{ stats().blocked }}</strong>
+    </div>
+    <div>
+      Clients · Taux actif
+      <strong>{{ stats().clients }} · {{ stats().activeRate }}%</strong>
+    </div>
+  </div>
+
   <div class="line">
+<<<<<<< Updated upstream
     <form class="actions" (ngSubmit)="load()">
       <input
+=======
+    <form daForm class="actions" (validSubmit)="load()">
+      <input
+        daField="search"
+        [optional]="true"
+>>>>>>> Stashed changes
         name="search"
         type="search"
         placeholder="Nom ou e-mail exact"
         aria-label="Compte"
         [(ngModel)]="query"
-      /><button class="outline">Rechercher</button>
+      />
+      <button class="outline">Rechercher</button>
     </form>
-    <button class="button" (click)="expiry()" [disabled]="busy()">
-      Contrôler les expirations · 30 j
-    </button>
+    <div class="actions">
+      <button
+        type="button"
+        [class]="statusFilter() === 'ALL' ? 'button' : 'outline'"
+        (click)="statusFilter.set('ALL')"
+      >
+        Tous ({{ stats().total }})
+      </button>
+      <button
+        type="button"
+        [class]="statusFilter() === 'ACTIVE' ? 'button' : 'outline'"
+        (click)="statusFilter.set('ACTIVE')"
+      >
+        Actifs ({{ stats().active }})
+      </button>
+      <button
+        type="button"
+        [class]="statusFilter() === 'BLOCKED' ? 'button' : 'outline'"
+        (click)="statusFilter.set('BLOCKED')"
+      >
+        Bloqués ({{ stats().blocked }})
+      </button>
+      <button class="button" (click)="expiry()" [disabled]="busy()">
+        Contrôler les expirations · 30 j
+      </button>
+    </div>
   </div>
+
   <app-feedback [state]="this" />
+
   <div class="table-wrap">
     <table>
       <thead>
-        <tr>
-          <th>Compte</th>
-          <th>Contact</th>
-          <th>État</th>
-          <th>Actions</th>
-        </tr>
+      <tr>
+        <th>
+          <button type="button" class="mini" (click)="toggleSort('compte')">
+            Compte {{ sortIndicator('compte') }}
+          </button>
+        </th>
+        <th>
+          <button type="button" class="mini" (click)="toggleSort('email')">
+            Contact {{ sortIndicator('email') }}
+          </button>
+        </th>
+        <th>
+          <button type="button" class="mini" (click)="toggleSort('statut')">
+            État {{ sortIndicator('statut') }}
+          </button>
+        </th>
+        <th>
+          <button type="button" class="mini" (click)="toggleSort('id')">
+            ID {{ sortIndicator('id') }}
+          </button>
+        </th>
+        <th>Actions</th>
+      </tr>
       </thead>
       <tbody>
-        @for (u of users(); track u.idUser) {
-          <tr>
-            <td data-label="Compte">
-              {{ u.prenom }} {{ u.nom }}<br /><code>#{{ u.idUser }} · {{ u.role }}</code>
-            </td>
-            <td data-label="Contact">{{ u.email }}</td>
-            <td data-label="État">
-              <span class="badge" [class.good]="u.statut === 'ACTIVE'">{{ u.statut }}</span>
-            </td>
-            <td data-label="Actions">
-              <div class="actions">
-                <button class="mini" (click)="check(u)">Contrôle KYC</button>
-                @if (u.statut === 'ACTIVE') {
-                  <button class="mini" (click)="update(u, 'bloquer')">Bloquer</button>
-                } @else {
-                  <button class="mini" (click)="update(u, 'activer')">Activer</button>
-                }
-                <button class="mini danger" (click)="update(u, 'supprimer')">Supprimer</button>
-              </div>
-            </td>
-          </tr>
-        } @empty {
-          <tr>
-            <td colspan="4">Aucun résultat.</td>
-          </tr>
-        }
+      @for (u of filteredUsers(); track u.idUser) {
+      <tr>
+        <td data-label="Compte">
+          {{ u.prenom }} {{ u.nom }}<br /><code>#{{ u.idUser }} · {{ u.role }}</code>
+        </td>
+        <td data-label="Contact">{{ u.email }}</td>
+        <td data-label="État">
+          <span class="badge" [class.good]="u.statut === 'ACTIVE'">{{ u.statut }}</span>
+        </td>
+        <td data-label="ID"><code>#{{ u.idUser }}</code></td>
+        <td data-label="Actions">
+          <div class="actions">
+            <button class="mini" (click)="check(u)">Contrôle KYC</button>
+            @if (u.statut === 'ACTIVE') {
+            <button class="mini" (click)="update(u, 'bloquer')">Bloquer</button>
+            } @else {
+            <button class="mini" (click)="update(u, 'activer')">Activer</button>
+            }
+            <button class="mini danger" (click)="update(u, 'supprimer')">Supprimer</button>
+          </div>
+        </td>
+      </tr>
+      } @empty {
+      <tr>
+        <td colspan="5">Aucun résultat.</td>
+      </tr>
+      }
       </tbody>
     </table>
   </div>

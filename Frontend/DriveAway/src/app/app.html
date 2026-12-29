@@ -1,8 +1,17 @@
 <header class="site-header" (keydown.escape)="menuOpen && closeMenu(menuButton)">
   <a class="skip-link" href="#main">Aller au contenu</a>
   <div class="shell header-inner">
+<<<<<<< Updated upstream
     <a class="brand" routerLink="/" (click)="menuOpen = false" aria-label="DriveAway, accueil"
       ><img src="media/driveaway.png" alt="DriveAway"
+=======
+    <a
+      class="brand"
+      [routerLink]="auth.admin() ? '/backoffice' : '/'"
+      (click)="menuOpen = false"
+      aria-label="DriveAway, accueil"
+    ><img src="media/driveaway.png" alt="DriveAway"
+>>>>>>> Stashed changes
     /></a>
     <button
       #menuButton
@@ -14,6 +23,7 @@
     >
       <span class="icon" aria-hidden="true">{{ menuOpen ? 'close' : 'menu' }}</span> Menu
     </button>
+<<<<<<< Updated upstream
     <nav id="navigation" class="module-nav" [class.open]="menuOpen" aria-label="Services DriveAway">
       @for (service of services; track service.path) {
         <a
@@ -28,6 +38,61 @@
         </a>
       }
     </nav>
+=======
+    @if (!auth.admin()) {
+    <nav
+      id="navigation"
+      class="module-nav"
+      [class.open]="menuOpen"
+      aria-label="Services DriveAway"
+    >
+      <a
+        class="module-link primary-link"
+        routerLink="/"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }"
+        (click)="menuOpen = false"
+      >Accueil</a
+      >
+      @for (service of services; track service.path) {
+      <a
+        class="module-link"
+        [routerLink]="['/', service.path]"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        (click)="menuOpen = false"
+      >
+        <span class="nav-icon icon" aria-hidden="true">{{ service.icon }}</span>
+        <span class="nav-label">{{ service.title }}</span>
+      </a>
+      }
+      <a
+        class="module-link primary-link guide-link"
+        routerLink="/"
+        fragment="rental-title"
+        (click)="menuOpen = false"
+      >Comment ça marche ?</a
+      >
+      <a
+        class="module-link primary-link guide-link"
+        routerLink="/"
+        fragment="faq-title"
+        (click)="menuOpen = false"
+      >FAQ</a
+      >
+      @if (!auth.user()) {
+      <button class="mobile-only button" (click)="menuOpen = false; auth.openSignup()">
+        Créer un compte ↗
+      </button>
+      }
+      <button class="mobile-only outline" (click)="setTheme(!nightMode)">
+        {{ nightMode ? 'Mode jour' : 'Mode nuit' }}
+      </button>
+    </nav>
+    } @else {
+    <a class="admin-title" routerLink="/backoffice">Administration</a>
+    }
+>>>>>>> Stashed changes
     <div class="theme-switch" role="group" aria-label="Apparence du site">
       <button
         type="button"
@@ -50,6 +115,7 @@
     </div>
     <div class="account actions">
       @if (auth.user(); as user) {
+<<<<<<< Updated upstream
         <app-notifications />
         @if (auth.admin()) {
           <a class="admin-link" routerLink="/backoffice" (click)="menuOpen = false"
@@ -69,11 +135,28 @@
         <button class="button" type="button" (click)="auth.login()">
           <span class="icon" aria-hidden="true">person</span> Connexion
         </button>
+=======
+      <app-notifications />
+      <div class="identity">
+        <b>{{ user.initials }}</b
+        ><span
+      >{{ user.name }}<small [class.danger]="auth.admin()">{{ user.role }}</small></span
+      >
+      </div>
+      <button class="mini" aria-label="Déconnexion" title="Déconnexion" (click)="auth.logout()">
+        <span class="icon" aria-hidden="true">logout</span>
+      </button>
+      } @else {
+      <button class="outline" type="button" (click)="auth.openSignup()">Créer un compte ↗</button>
+      <button class="button" type="button" (click)="auth.login()">
+        <span class="icon" aria-hidden="true">person</span> Connexion
+      </button>
+>>>>>>> Stashed changes
       }
     </div>
   </div>
   @if (auth.error()) {
-    <div role="alert" class="feedback">{{ auth.error() }}</div>
+  <div role="alert" class="feedback">{{ auth.error() }}</div>
   }
 </header>
 <main id="main" tabindex="-1"><router-outlet /></main>
@@ -114,9 +197,10 @@
       {{ auth.authMode() === 'signin' ? 'Connexion à votre compte' : 'Créer un compte client' }}
     </h2>
     @if (auth.loginError()) {
-      <p role="alert" class="feedback">{{ auth.loginError() }}</p>
+    <p role="alert" class="feedback">{{ auth.loginError() }}</p>
     }
     @if (auth.authMode() === 'signin') {
+<<<<<<< Updated upstream
       <p>Authentification par jeton sécurisé OAuth2 / JWT (rôles Client &amp; Administrateur).</p>
       <form class="stack" ngNativeValidate (ngSubmit)="submitLogin()">
         <label
@@ -134,12 +218,34 @@
           >Mot de passe
           <input
             type="password"
+=======
+    <p>Retrouvez vos réservations, vos contrats et vos factures.</p>
+    <form daForm class="stack" (validSubmit)="submitLogin()">
+      <label
+      >Identifiant ou e-mail
+        <input
+          daField="login"
+          type="text"
+          name="username"
+          autocomplete="username"
+          placeholder="Identifiant ou adresse e-mail"
+          [(ngModel)]="loginUsername"
+        />
+      </label>
+      <label
+      >Mot de passe
+        <div class="password-field">
+          <input
+            daField="password"
+            [type]="showLoginPassword ? 'text' : 'password'"
+>>>>>>> Stashed changes
             name="password"
             required
             autocomplete="current-password"
             placeholder="••••••••"
             [(ngModel)]="loginPassword"
           />
+<<<<<<< Updated upstream
         </label>
         <div class="actions">
           <button class="button" type="submit" [disabled]="auth.busy()">
@@ -147,10 +253,84 @@
           </button>
           <button class="outline" type="button" [disabled]="auth.busy()" (click)="auth.closeLogin()">
             Annuler
+=======
+          <button
+            type="button"
+            class="mini"
+            [attr.aria-label]="showLoginPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'"
+            (click)="showLoginPassword = !showLoginPassword"
+          >
+              <span class="icon" aria-hidden="true">
+                {{ showLoginPassword ? 'visibility_off' : 'visibility' }}
+              </span>
+>>>>>>> Stashed changes
           </button>
         </div>
-      </form>
+      </label>
+      <div class="captcha-box">
+        <div class="captcha-top">
+          <span class="captcha-label">Vérification anti-bot</span>
+          <button
+            type="button"
+            class="captcha-refresh"
+            (click)="loadCaptcha()"
+            [disabled]="auth.busy() || captchaLoading() || captchaChecking()"
+            aria-label="Nouveau défi"
+            title="Nouveau défi"
+          >
+            ↻ Nouveau défi
+          </button>
+        </div>
+        @if (captchaChallenge(); as c) {
+        <div class="captcha-stage">
+          <canvas #captchaCanvas width="240" height="58" class="captcha-canvas"></canvas>
+          <span class="sr-only">{{ c.question }}</span>
+        </div>
+        <label class="captcha-input-wrap">
+          <span>Réponse</span>
+          <input
+            daField="captcha"
+            name="loginCaptchaAnswer"
+            autocomplete="off"
+            placeholder="Entrez le résultat"
+            [(ngModel)]="captchaAnswer"
+          />
+        </label>
+        } @else if (captchaError()) {
+        <p role="alert" class="captcha-error">{{ captchaError() }}</p>
+        } @else {
+        <div class="captcha-loading">Chargement du défi…</div>
+        }
+      </div>
+      <div class="actions">
+        <button
+          class="button"
+          type="submit"
+          [disabled]="auth.busy() || captchaChecking() || !captchaChallenge()"
+        >
+          {{ auth.busy() || captchaChecking() ? 'Connexion…' : 'Se connecter' }}
+        </button>
+        <button
+          class="outline"
+          type="button"
+          [disabled]="auth.busy()"
+          (click)="auth.closeLogin()"
+        >
+          Annuler
+        </button>
+      </div>
+      <div class="oauth-divider"><span>ou</span></div>
+      <button
+        class="outline google-btn"
+        type="button"
+        [disabled]="auth.busy()"
+        (click)="loginWithGoogle()"
+      >
+        Continuer avec Google
+      </button>
+    </form>
     } @else {
+<<<<<<< Updated upstream
       <p>Votre profil est enregistré dans DriveAway avec accès Client sécurisé.</p>
       <form class="stack" ngNativeValidate (ngSubmit)="submitSignup()">
         <div class="form-row">
@@ -163,20 +343,34 @@
             <input type="text" name="prenom" required [(ngModel)]="signupForm.prenom" />
           </label>
         </div>
+=======
+    <p>Votre profil est enregistré dans DriveAway avec accès Client sécurisé.</p>
+    <form daForm class="stack" (validSubmit)="submitSignup()">
+      <div class="form-row">
+>>>>>>> Stashed changes
         <label
-          >E-mail
+        >Nom
           <input
+<<<<<<< Updated upstream
             type="email"
             name="email"
             required
             autocomplete="email"
             placeholder="nom@exemple.tn"
             [(ngModel)]="signupForm.email"
+=======
+            daField="person"
+            [limit]="255"
+            type="text"
+            name="nom"
+            [(ngModel)]="signupForm.nom"
+>>>>>>> Stashed changes
           />
         </label>
         <label
-          >Mot de passe (min. 6 caractères)
+        >Prénom
           <input
+<<<<<<< Updated upstream
             type="password"
             name="signupPassword"
             required
@@ -201,16 +395,135 @@
           </button>
           <button class="outline" type="button" [disabled]="auth.busy()" (click)="auth.closeLogin()">
             Annuler
+=======
+            daField="person"
+            [limit]="255"
+            type="text"
+            name="prenom"
+            [(ngModel)]="signupForm.prenom"
+          />
+        </label>
+      </div>
+      <label
+      >E-mail
+        <input
+          daField="email"
+          [limit]="255"
+          type="email"
+          name="email"
+          autocomplete="email"
+          placeholder="nom@exemple.tn"
+          [(ngModel)]="signupForm.email"
+        />
+      </label>
+      <label
+      >Mot de passe (min. 6 caractères)
+        <input
+          daField="signupPassword"
+          type="password"
+          name="signupPassword"
+          autocomplete="new-password"
+          [(ngModel)]="signupForm.password"
+        />
+      </label>
+      <div class="form-row">
+        <label
+        >Téléphone (facultatif)
+          <input
+            daField="phone"
+            [optional]="true"
+            type="tel"
+            name="telephone"
+            [(ngModel)]="signupForm.telephone"
+          />
+        </label>
+        <label
+        >Adresse (facultatif)
+          <input
+            daField="text"
+            [optional]="true"
+            [limit]="255"
+            type="text"
+            name="adresse"
+            [(ngModel)]="signupForm.adresse"
+          />
+        </label>
+      </div>
+      <div class="captcha-box">
+        <div class="captcha-top">
+          <span class="captcha-label">Vérification anti-bot</span>
+          <button
+            type="button"
+            class="captcha-refresh"
+            (click)="loadCaptcha()"
+            [disabled]="auth.busy() || captchaLoading() || captchaChecking()"
+            aria-label="Nouveau défi"
+            title="Nouveau défi"
+          >
+            ↻ Nouveau défi
+>>>>>>> Stashed changes
           </button>
         </div>
-      </form>
+        @if (captchaChallenge(); as c) {
+        <div class="captcha-stage">
+          <canvas #captchaCanvas width="240" height="58" class="captcha-canvas"></canvas>
+          <span class="sr-only">{{ c.question }}</span>
+        </div>
+        <label class="captcha-input-wrap">
+          <span>Réponse</span>
+          <input
+            daField="captcha"
+            name="signupCaptchaAnswer"
+            autocomplete="off"
+            placeholder="Entrez le résultat"
+            [(ngModel)]="captchaAnswer"
+          />
+        </label>
+        } @else if (captchaError()) {
+        <p role="alert" class="captcha-error">{{ captchaError() }}</p>
+        } @else {
+        <div class="captcha-loading">Chargement du défi…</div>
+        }
+      </div>
+      <div class="actions">
+        <button
+          class="button"
+          type="submit"
+          [disabled]="auth.busy() || captchaChecking() || !captchaChallenge()"
+        >
+          {{ auth.busy() || captchaChecking() ? 'Création…' : 'Créer mon compte' }}
+        </button>
+        <button
+          class="outline"
+          type="button"
+          [disabled]="auth.busy()"
+          (click)="auth.closeLogin()"
+        >
+          Annuler
+        </button>
+      </div>
+      <div class="oauth-divider"><span>ou</span></div>
+      <button
+        class="outline google-btn"
+        type="button"
+        [disabled]="auth.busy()"
+        (click)="loginWithGoogle()"
+      >
+        Continuer avec Google
+      </button>
+    </form>
     }
   </div>
 </dialog>
+<<<<<<< Updated upstream
+=======
+@if (!auth.admin()) {
+>>>>>>> Stashed changes
 <footer>
   <div class="shell footer-inner">
     <div class="footer-brand">
       <a class="brand" routerLink="/" aria-label="DriveAway, accueil"
+<<<<<<< Updated upstream
         ><img src="media/driveaway.png" alt="DriveAway"
       /></a>
       <span>Location de voitures en Tunisie</span>
@@ -222,3 +535,29 @@
     </nav>
   </div>
 </footer>
+=======
+      ><img src="media/driveaway.png" alt="DriveAway"
+      /></a>
+      <span>Location de voitures en Tunisie</span>
+    </div>
+    <nav aria-label="DriveAway">
+      <strong>DriveAway</strong>
+      <a routerLink="/vehicules">Nos véhicules</a>
+      <a routerLink="/agences">Nos agences</a>
+      <a routerLink="/" fragment="rental-title">Comment ça marche ?</a>
+    </nav>
+    <nav aria-label="Espace client">
+      <strong>Espace client</strong>
+      <a routerLink="/utilisateurs">Mon profil</a>
+      <a routerLink="/reservations">Mes réservations</a>
+      <a routerLink="/facturation">Mes factures</a>
+    </nav>
+    <nav aria-label="Assistance">
+      <strong>Assistance</strong>
+      <a routerLink="/maintenance">Service entretien</a>
+      <a routerLink="/" fragment="faq-title">Questions fréquentes</a>
+    </nav>
+  </div>
+</footer>
+}
+>>>>>>> Stashed changes

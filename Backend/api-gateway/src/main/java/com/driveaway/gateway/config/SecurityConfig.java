@@ -50,6 +50,10 @@ public class SecurityConfig {
         return http
                 .authorizeExchange(exchange -> exchange
                         // CORS preflight & static/infra/Swagger/health endpoints
+<<<<<<< Updated upstream
+=======
+                        .pathMatchers(HttpMethod.POST, "/api/stripe/webhook", "/api/users/captcha/verify").permitAll()
+>>>>>>> Stashed changes
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers(
                                 "/",
@@ -66,14 +70,16 @@ public class SecurityConfig {
                                 "/*/swagger-ui.html",
                                 "/uploads/**",
                                 "/api/notifications/hello",
-                                "/api/auth/register"
+                                "/api/auth/register",
+                                "/api/auth/google"
                         ).permitAll()
 
-                        // Public Front-Office catalog browsing
+                        // Public Front-Office catalog browsing & anonymous CAPTCHA challenge
                         .pathMatchers(HttpMethod.GET,
                                 "/api/vehicules/**",
                                 "/api/categories/**",
-                                "/api/agences/**"
+                                "/api/agences/**",
+                                "/api/users/captcha/generate"
                         ).permitAll()
 
                         // Global Backoffice & Gateway Admin Dashboard (ADMIN only)

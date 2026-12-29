@@ -17,6 +17,7 @@
           /></label>
         </div>
         <label
+<<<<<<< Updated upstream
           >Téléphone<input name="telephone" type="tel" [(ngModel)]="contact.telephone"
         /></label>
         <label>Adresse<input name="adresse" [(ngModel)]="contact.adresse" /></label>
@@ -29,6 +30,160 @@
         <button class="button" [disabled]="busy() || !account.email || (!user() && !challenge())">
           Enregistrer
         </button>
+=======
+        >Prénom<input
+          daField="person"
+          [limit]="255"
+          name="prenom"
+          autocomplete="given-name"
+          [(ngModel)]="contact.prenom" /></label
+        ><label
+      >Nom<input
+        daField="person"
+        [limit]="255"
+        name="nom"
+        autocomplete="family-name"
+        [(ngModel)]="contact.nom"
+      /></label>
+      </div>
+      <label
+      >Téléphone<input
+        daField="phone"
+        [optional]="true"
+        name="telephone"
+        type="tel"
+        [(ngModel)]="contact.telephone"
+      /></label>
+      <label
+      >Adresse<input
+        daField="text"
+        [optional]="true"
+        [limit]="255"
+        name="adresse"
+        [(ngModel)]="contact.adresse"
+      /></label>
+
+      <button class="button" [disabled]="busy() || !account.email">
+        Enregistrer
+      </button>
+    </form>
+
+    @if (user()) {
+    <form daForm class="surface stack" (validSubmit)="saveProfile()">
+      <div class="line">
+        <h2>Mon permis</h2>
+        <span class="badge">{{ profile.statutVerification || 'À compléter' }}</span>
+      </div>
+      <label
+      >N° de permis<input
+        daField="licence"
+        [limit]="255"
+        name="permis"
+        [(ngModel)]="profile.numeroPermis"
+      /></label>
+      @if (erreurPermis()) {
+      <p class="error">{{ erreurPermis() }}</p>
+      }
+
+      <label
+      >Pays de délivrance<input
+        daField="place"
+        [limit]="255"
+        name="pays"
+        [(ngModel)]="profile.paysDelivrance"
+      /></label>
+      <label
+      >Obtention<input
+        daField="issue"
+        type="date"
+        name="obtention"
+        [(ngModel)]="profile.dateObtentionPermis"
+      /></label>
+      <label
+      >Expiration<input
+        daField="expiry"
+        [afterDate]="profile.dateObtentionPermis"
+        type="date"
+        name="expiration"
+        [(ngModel)]="profile.dateExpirationPermis"
+      /></label>
+      <button class="button" [disabled]="busy()">Enregistrer le permis</button>
+      @if (profile.idProfil) {
+      <button type="button" class="outline" [disabled]="busy()" (click)="verify()">
+        Vérifier mon identité
+      </button>
+      }
+      @if (profile.motifRejet) {
+      <p class="feedback">{{ profile.motifRejet }}</p>
+      }
+    </form>
+
+    <div class="chat-widget">
+      @if (chatOpen()) {
+      <form daForm class="surface chat-card chat-popup" (validSubmit)="ask()">
+        <div class="chat-header">
+          <div class="chat-title-group">
+            <div class="chat-avatar">DA</div>
+            <div>
+              <h2>Assistant DriveAway</h2>
+              <p class="chat-subtitle">Support client intelligent</p>
+            </div>
+          </div>
+          <div class="chat-header-actions">
+            <span class="chat-status">
+              <span class="chat-status-dot"></span>
+              En ligne
+            </span>
+            <button
+              type="button"
+              class="chat-close-btn"
+              aria-label="Fermer le chat"
+              (click)="toggleChat()"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <div class="chat-messages" role="log" aria-live="polite">
+          @for (msg of messages(); track $index) {
+          <div
+            class="chat-bubble"
+            [class.user]="msg.sender === 'user'"
+            [class.bot]="msg.sender === 'bot'"
+          >
+            {{ msg.text }}
+          </div>
+          }
+          @if (sending()) {
+          <div class="chat-bubble bot typing">En train d'écrire…</div>
+          }
+        </div>
+
+        <div class="chat-suggestions">
+          @for (s of suggestions; track s) {
+          <button
+            type="button"
+            class="chat-chip"
+            [disabled]="sending()"
+            (click)="quickAsk(s)"
+          >
+            {{ s }}
+          </button>
+          }
+        </div>
+
+        <div class="chat-input-row">
+          <input
+            daField="text"
+            name="question"
+            placeholder="Écrivez votre question…"
+            [(ngModel)]="question"
+            [disabled]="sending()"
+          />
+          <button class="button chat-send-btn" [disabled]="sending() || busy()">Envoyer</button>
+        </div>
+>>>>>>> Stashed changes
       </form>
       @if (user()) {
         <form class="surface stack" ngNativeValidate (ngSubmit)="saveProfile()">
