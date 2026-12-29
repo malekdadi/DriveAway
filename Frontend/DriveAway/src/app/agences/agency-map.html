@@ -4,7 +4,7 @@
     @if (live()) {
       <span class="badge">Suivi GPS en direct · {{ movingCount() }} en mouvement</span>
     } @else if (cars().length > 0) {
-      <span class="badge">Mode dégradé (flotte GPS démo · {{ movingCount() }} en mouvement)</span>
+      <span class="badge">Mode dégradé (véhicules GPS démo · {{ movingCount() }} en mouvement)</span>
     } @else {
       <span class="badge">Positions indicatives</span>
     }

@@ -243,6 +243,7 @@ services:
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USER: guest
       SPRING_RABBITMQ_PASSWORD: guest
+      RABBITMQ_LISTENER_ENABLED: "true"
     ports:
       - "8085:8085"
     depends_on:
