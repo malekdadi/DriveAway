@@ -63,6 +63,10 @@ public class FleetTrackingService {
     }
 
     public synchronized CarteTrackingResponse getLivePositions() {
+        return getLivePositions(null);
+    }
+
+    public synchronized CarteTrackingResponse getLivePositions(Boolean demoOverride) {
         long nowMs = System.currentTimeMillis();
         if (cachedCarte == null || (nowMs - lastCatalogRefreshMs) > REFRESH_CATALOG_MS) {
             cachedCarte = agenceService.getCarteReseau();
@@ -73,11 +77,12 @@ public class FleetTrackingService {
         List<LiveVehiculePosition> positions = new ArrayList<>();
         int movingCount = 0;
 
+        boolean useDemo = Boolean.TRUE.equals(demoOverride) || demoWhenOffline.get();
         List<CarteReseauResponse.VehiculeMarker> fleet = cachedCarte.vehicules();
         String sourceService = cachedCarte.sourceService();
         if (!fleet.isEmpty()) {
             trackedStates.keySet().removeIf(id -> id >= 9000L);
-        } else if (demoWhenOffline.get() && !streetHubs.isEmpty()) {
+        } else if (useDemo && !streetHubs.isEmpty()) {
             fleet = buildDemoFleet(streetHubs);
             sourceService = "demo-hors-ligne (vehicule-service injoignable)";
         }

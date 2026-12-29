@@ -339,6 +339,11 @@ class AgenceServiceIntegrationTest {
                 .andExpect(jsonPath("$.demoWhenOffline").value(false))
                 .andExpect(jsonPath("$.vehicules").isArray());
 
+        mockMvc.perform(get("/api/agences/carte/tracking").param("demo", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.modeDegrade").value(true))
+                .andExpect(jsonPath("$.totalTracked").value(6));
+
         mockMvc.perform(patch("/api/agences/carte/tracking").param("demoWhenOffline", "true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.demoWhenOffline").value(true))

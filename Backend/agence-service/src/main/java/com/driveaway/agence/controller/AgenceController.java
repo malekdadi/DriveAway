@@ -291,11 +291,14 @@ public class AgenceController {
     @GetMapping("/carte/tracking")
     @Operation(
             summary = "Flux temps réel des positions GPS de la flotte",
-            description = "Retourne la position GPS instantanée, la vitesse (km/h), le cap (degrés), le trajet en cours et la trace récente de chaque véhicule."
+            description = "Retourne la position GPS instantanée, la vitesse (km/h), le cap (degrés), le trajet en cours et la trace récente de chaque véhicule. Si vehicule-service est hors ligne, demo=true renvoie la flotte GPS simulée sur routes OSRM."
     )
     @ApiResponse(responseCode = "200", description = "Positions GPS temps réel de la flotte")
-    public CarteTrackingResponse getLiveTracking() {
-        return fleetTrackingService.getLivePositions();
+    public CarteTrackingResponse getLiveTracking(
+            @Parameter(description = "Afficher la flotte GPS de démonstration si vehicule-service est hors ligne")
+            @RequestParam(required = false) Boolean demo
+    ) {
+        return fleetTrackingService.getLivePositions(demo);
     }
 
     @PatchMapping("/carte/tracking")
