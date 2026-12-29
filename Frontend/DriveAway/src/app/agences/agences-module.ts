@@ -386,35 +386,30 @@ export class AgencesModule implements OnInit {
   }
 
   protected useBrowserLocation(): void {
-    const fallbackByIp = async () => {
-      for (const url of ['https://get.geojs.io/v1/ip/geo.json', 'https://ipwho.is/']) {
-        try {
-          const ctrl = new AbortController();
-          const t = setTimeout(() => ctrl.abort(), 5000);
-          const res = await fetch(url, { signal: ctrl.signal });
-          clearTimeout(t);
-          if (!res.ok) continue;
-          const d = (await res.json()) as Record<string, unknown>;
-          const lat = Number(d['latitude']);
-          const lon = Number(d['longitude']);
-          if (d['success'] !== false && Number.isFinite(lat) && Number.isFinite(lon)) {
-            this.proxLat = Number(lat.toFixed(4));
-            this.proxLng = Number(lon.toFixed(4));
+    const useSavedOrPrompt = () => {
+      try {
+        const saved = localStorage.getItem('driveaway.userPos');
+        if (saved) {
+          const parsed = JSON.parse(saved) as { latitude?: number; longitude?: number };
+          if (Number.isFinite(parsed.latitude) && Number.isFinite(parsed.longitude)) {
+            this.proxLat = Number(parsed.latitude!.toFixed(4));
+            this.proxLng = Number(parsed.longitude!.toFixed(4));
             this.searchProximite();
             return;
           }
-        } catch {
-          // try next
         }
+      } catch {
+        // ignore storage errors
       }
       this.problem.set({
-        title: 'Position indisponible',
-        detail: 'Saisissez une latitude/longitude ou cliquez « Placer sur la carte ».',
+        title: 'Position GPS non autorisée',
+        detail:
+          'Autorisez la localisation du navigateur, ou recherchez votre ville/quartier sur la carte ci-dessus (ex : Radès).',
       });
     };
 
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      void fallbackByIp();
+      useSavedOrPrompt();
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -423,8 +418,8 @@ export class AgencesModule implements OnInit {
         this.proxLng = Number(pos.coords.longitude.toFixed(4));
         this.searchProximite();
       },
-      () => void fallbackByIp(),
-      { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 },
+      () => useSavedOrPrompt(),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
     );
   }
 

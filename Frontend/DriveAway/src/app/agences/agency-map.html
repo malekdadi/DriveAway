@@ -35,6 +35,25 @@
     }
   </div>
 
+  <form
+    class="geo-search"
+    (submit)="searchAddress(addrInput.value); $event.preventDefault()"
+    aria-label="Rechercher mon adresse en Tunisie"
+  >
+    <input
+      #addrInput
+      type="search"
+      placeholder="Rechercher ma ville ou quartier en Tunisie (ex : Radès, Ariana, Lac 2, Sousse…)"
+      aria-label="Votre ville, quartier ou adresse en Tunisie"
+    />
+    <button type="submit" class="mini" [disabled]="searching()">
+      {{ searching() ? 'Recherche…' : 'Me localiser ici' }}
+    </button>
+    @if (userPosition()) {
+      <button type="button" class="mini" (click)="clearUserPosition()">Effacer ma position</button>
+    }
+  </form>
+
   @if (geoStatus()) {
     <p class="gps-strip">{{ geoStatus() }}</p>
   }
