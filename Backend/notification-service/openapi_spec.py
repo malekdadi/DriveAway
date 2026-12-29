@@ -42,6 +42,7 @@ def build_openapi_spec(port: int) -> dict[str, Any]:
                         {"name": "sourceService", "in": "query", "schema": {"type": "string"}},
                         {"name": "statut", "in": "query", "schema": {"type": "string"}},
                         {"name": "destinataire", "in": "query", "schema": {"type": "string"}},
+                        {"name": "includeBroadcast", "in": "query", "schema": {"type": "boolean"}},
                     ],
                     "responses": {"200": {"description": "Liste des notifications"}},
                 },
@@ -90,6 +91,17 @@ def build_openapi_spec(port: int) -> dict[str, Any]:
                     "summary": "Marquer une notification comme LUE",
                     "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"}}],
                     "responses": {"200": {"description": "Mise à jour"}, "404": {"description": "Introuvable"}},
+                }
+            },
+            "/api/notifications/tout-lire": {
+                "patch": {
+                    "tags": ["Notifications MongoDB"],
+                    "summary": "Marquer toutes les notifications d'un utilisateur comme LUES",
+                    "parameters": [
+                        {"name": "destinataire", "in": "query", "schema": {"type": "string"}},
+                        {"name": "includeBroadcast", "in": "query", "schema": {"type": "boolean"}},
+                    ],
+                    "responses": {"200": {"description": "Nombre de notifications mises à jour"}},
                 }
             },
             "/api/notifications/stats": {

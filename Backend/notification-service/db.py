@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
 from typing import Any
 
 from bson import ObjectId
@@ -9,6 +10,30 @@ import mongomock
 from pymongo import DESCENDING, MongoClient
 from pymongo.collection import Collection
 from pymongo.errors import PyMongoError
+
+BROADCAST_TARGETS = ("ALL", "ALL_CLIENTS")
+
+
+def _default_enrichment(doc: dict[str, Any]) -> tuple[str, str, str]:
+    """Return sensible (actionUrl, actionLabel, priorite) defaults for any notification."""
+    ntype = str(doc.get("type") or "INFO").upper()
+    source = str(doc.get("sourceService") or "").lower()
+
+    if ntype in {"VEHICULE", "NOUVEAU_VEHICULE", "FLOTTE"} or "vehicule" in source:
+        return "/vehicules", "Découvrir ce véhicule", "HAUTE"
+    if ntype in {"RESERVATION", "CONTRAT"} or "reservation" in source:
+        return "/reservations", "Voir mes réservations", "HAUTE" if ntype == "CONTRAT" else "NORMALE"
+    if ntype in {"PAIEMENT", "FACTURE", "FACTURATION"} or "facturation" in source:
+        return "/facturation", "Consulter mes factures", "NORMALE"
+    if ntype in {"AGENCE", "ALERTE_AGENCE"} or "agence" in source:
+        return "/agences", "Voir nos agences", "HAUTE" if ntype == "ALERTE_AGENCE" else "NORMALE"
+    if ntype in {"ALERTE_MAINTENANCE", "MAINTENANCE"} or "maintenance" in source:
+        return "/backoffice?tab=maintenance", "Voir la maintenance", "HAUTE"
+    if ntype == "ALERTE_RETARD":
+        return "/backoffice?tab=reservations", "Gérer les retards", "HAUTE"
+    if ntype == "UTILISATEUR" or "utilisateur" in source:
+        return "/utilisateurs", "Mon profil", "NORMALE"
+    return "/", "Ouvrir DriveAway", "NORMALE"
 
 
 class NotificationStore:
@@ -40,47 +65,173 @@ class NotificationStore:
         self.collection.create_index([("createdAt", DESCENDING)])
         self.collection.create_index("sourceService")
         self.collection.create_index("statut")
+        self.collection.create_index("destinataire")
         if self.collection.count_documents({}) == 0:
             now = datetime.now(timezone.utc).isoformat()
             self.collection.insert_many(
                 [
                     {
-                        "destinataire": "client@driveaway.tn",
-                        "titre": "Reservation confirmee",
-                        "message": "Votre Renault Clio (TU-1234-AB) est prete pour le retrait a Tunis-Carthage.",
-                        "type": "INFO",
-                        "canal": "EMAIL",
-                        "sourceService": "reservation-service",
-                        "statut": "ENVOYEE",
+                        "destinataire": "ALL_CLIENTS",
+                        "titre": "Nouveau véhicule ajouté : Mercedes-Benz Classe E",
+                        "message": (
+                            "Un nouveau véhicule Mercedes-Benz Classe E 2025 (Berline Premium, boîte auto) "
+                            "vient d'arriver dans notre flotte. Si ce modèle vous intéresse, consultez sa fiche "
+                            "et réservez-le dès maintenant !"
+                        ),
+                        "type": "VEHICULE",
+                        "canal": "IN_APP",
+                        "sourceService": "vehicule-service",
+                        "statut": "NON_LUE",
+                        "priorite": "HAUTE",
+                        "actionUrl": "/vehicules",
+                        "actionLabel": "Découvrir ce véhicule",
+                        "details": {
+                            "vehicule": "Mercedes-Benz Classe E",
+                            "categorie": "Berline Premium",
+                            "disponibilite": "Disponible immédiatement",
+                            "agence": "Tunis-Carthage & La Marsa",
+                        },
+                        "readBy": [],
                         "createdAt": now,
                     },
                     {
-                        "destinataire": "facturation@driveaway.tn",
-                        "titre": "Paiement enregistre",
-                        "message": "Paiement de 435.00 DT confirme sur facture #1.",
+                        "destinataire": "ALL_CLIENTS",
+                        "titre": "Nouveau SUV disponible : Range Rover Sport",
+                        "message": (
+                            "Bonne nouvelle pour les amateurs de confort : le Range Rover Sport est désormais "
+                            "disponible à la location avec retour inter-villes autorisé. Intéressé(e) ?"
+                        ),
+                        "type": "VEHICULE",
+                        "canal": "IN_APP",
+                        "sourceService": "vehicule-service",
+                        "statut": "NON_LUE",
+                        "priorite": "NORMALE",
+                        "actionUrl": "/vehicules",
+                        "actionLabel": "Voir le SUV",
+                        "details": {
+                            "vehicule": "Range Rover Sport",
+                            "categorie": "SUV Luxe",
+                            "retourInterVilles": "Autorisé",
+                        },
+                        "readBy": [],
+                        "createdAt": now,
+                    },
+                    {
+                        "destinataire": "client@driveaway.tn",
+                        "titre": "Réservation confirmée — Renault Clio",
+                        "message": (
+                            "Votre Renault Clio (TU-1234-AB) est prête pour le retrait au guichet "
+                            "Tunis-Carthage (Terminal 1, Hall Arrivées)."
+                        ),
+                        "type": "RESERVATION",
+                        "canal": "EMAIL",
+                        "sourceService": "reservation-service",
+                        "statut": "NON_LUE",
+                        "priorite": "HAUTE",
+                        "actionUrl": "/reservations",
+                        "actionLabel": "Voir ma réservation",
+                        "details": {
+                            "vehicule": "Renault Clio (TU-1234-AB)",
+                            "agence": "Tunis-Carthage — Terminal 1",
+                            "statut": "Confirmée",
+                        },
+                        "createdAt": now,
+                    },
+                    {
+                        "destinataire": "client@driveaway.tn",
+                        "titre": "Paiement confirmé — Facture #1",
+                        "message": (
+                            "Votre paiement de 435.00 DT sur la facture #1 a bien été enregistré. "
+                            "Votre reçu PDF est téléchargeable depuis votre espace facturation."
+                        ),
                         "type": "PAIEMENT",
                         "canal": "IN_APP",
                         "sourceService": "facturation-service",
                         "statut": "ENVOYEE",
+                        "priorite": "NORMALE",
+                        "actionUrl": "/facturation",
+                        "actionLabel": "Télécharger la facture",
+                        "details": {
+                            "montant": "435.00 DT",
+                            "reference": "Facture #1",
+                            "statut": "Payée",
+                        },
+                        "createdAt": now,
+                    },
+                    {
+                        "destinataire": "ALL_CLIENTS",
+                        "titre": "Réseau étendu : 12 agences ouvertes en Tunisie",
+                        "message": (
+                            "Retirez et restituez votre véhicule dans 12 agences (Tunis, La Marsa, Sousse, "
+                            "Hammamet, Sfax, Djerba...) et suivez la flotte en temps réel sur notre carte GPS."
+                        ),
+                        "type": "AGENCE",
+                        "canal": "IN_APP",
+                        "sourceService": "agence-service",
+                        "statut": "NON_LUE",
+                        "priorite": "NORMALE",
+                        "actionUrl": "/agences",
+                        "actionLabel": "Explorer la carte GPS",
+                        "details": {
+                            "agencesActives": "10 agences actives",
+                            "pointsRetrait": "17 points actifs",
+                            "service": "Ouvert 24h/24 à Tunis-Carthage",
+                        },
+                        "readBy": [],
                         "createdAt": now,
                     },
                     {
                         "destinataire": "admin@driveaway.tn",
-                        "titre": "Alerte vidange automatique",
-                        "message": "Vehicule #1 approche le seuil des 10 000 km : entretien planifie.",
+                        "titre": "Alerte vidange automatique — Véhicule #1",
+                        "message": (
+                            "Le véhicule #1 approche le seuil des 10 000 km : une intervention d'entretien "
+                            "préventif a été planifiée automatiquement."
+                        ),
                         "type": "ALERTE_MAINTENANCE",
                         "canal": "RABBITMQ",
                         "sourceService": "maintenance-service",
                         "statut": "NON_LUE",
+                        "priorite": "HAUTE",
+                        "actionUrl": "/backoffice?tab=maintenance",
+                        "actionLabel": "Ouvrir la maintenance",
+                        "details": {
+                            "vehicule": "Véhicule #1",
+                            "seuil": "10 000 km",
+                            "action": "Vidange préventive",
+                        },
                         "createdAt": now,
                     },
                 ]
             )
 
     @staticmethod
-    def _serialize(doc: dict[str, Any]) -> dict[str, Any]:
+    def _is_broadcast(destinataire: Any) -> bool:
+        return str(destinataire or "").strip().upper() in BROADCAST_TARGETS
+
+    @classmethod
+    def _serialize(cls, doc: dict[str, Any], *, viewer_email: str | None = None) -> dict[str, Any]:
         serialized = dict(doc)
         serialized["id"] = str(serialized.pop("_id"))
+
+        default_url, default_label, default_priority = _default_enrichment(serialized)
+        serialized.setdefault("actionUrl", default_url)
+        serialized.setdefault("actionLabel", default_label)
+        serialized.setdefault("priorite", default_priority)
+        if not isinstance(serialized.get("details"), dict):
+            serialized["details"] = {}
+
+        is_broadcast = cls._is_broadcast(serialized.get("destinataire"))
+        serialized["broadcast"] = is_broadcast
+
+        read_by = serialized.pop("readBy", None)
+        if is_broadcast and viewer_email:
+            normalized_viewer = viewer_email.strip().lower()
+            readers = {str(r).strip().lower() for r in (read_by or [])}
+            if normalized_viewer in readers or serialized.get("statut") == "LUE":
+                serialized["statut"] = "LUE"
+            else:
+                serialized["statut"] = "NON_LUE"
+
         return serialized
 
     @staticmethod
@@ -97,19 +248,37 @@ class NotificationStore:
         source_service: str | None = None,
         statut: str | None = None,
         destinataire: str | None = None,
+        include_broadcast: bool = False,
     ) -> list[dict[str, Any]]:
         query: dict[str, Any] = {}
         if notif_type:
             query["type"] = notif_type.strip().upper()
         if source_service:
             query["sourceService"] = source_service.strip()
-        if statut:
-            query["statut"] = statut.strip().upper()
+
+        viewer_email: str | None = None
         if destinataire:
-            query["destinataire"] = destinataire.strip()
+            clean_dest = destinataire.strip()
+            viewer_email = clean_dest
+            if include_broadcast:
+                query["$or"] = [
+                    {"destinataire": {"$regex": f"^{re.escape(clean_dest)}$", "$options": "i"}},
+                    {"destinataire": {"$in": list(BROADCAST_TARGETS)}},
+                ]
+            else:
+                query["destinataire"] = clean_dest
+
+        if statut and not include_broadcast:
+            query["statut"] = statut.strip().upper()
 
         docs = self.collection.find(query).sort("createdAt", DESCENDING)
-        return [self._serialize(doc) for doc in docs]
+        items = [self._serialize(doc, viewer_email=viewer_email if include_broadcast else None) for doc in docs]
+
+        if statut and include_broadcast:
+            wanted = statut.strip().upper()
+            items = [item for item in items if item.get("statut") == wanted]
+
+        return items
 
     def get_by_id(self, raw_id: str) -> dict[str, Any] | None:
         oid = self._parse_object_id(raw_id)
@@ -119,8 +288,9 @@ class NotificationStore:
         return self._serialize(doc) if doc else None
 
     def create(self, payload: dict[str, Any]) -> dict[str, Any]:
-        doc = {
-            "destinataire": str(payload.get("destinataire") or "client@driveaway.tn").strip(),
+        dest = str(payload.get("destinataire") or "client@driveaway.tn").strip()
+        base_doc: dict[str, Any] = {
+            "destinataire": dest,
             "titre": str(payload.get("titre") or "Notification DriveAway").strip(),
             "message": str(payload["message"]).strip(),
             "type": str(payload.get("type") or "INFO").strip().upper(),
@@ -129,20 +299,84 @@ class NotificationStore:
             "statut": str(payload.get("statut") or "NON_LUE").strip().upper(),
             "createdAt": datetime.now(timezone.utc).isoformat(),
         }
-        result = self.collection.insert_one(doc)
-        doc["_id"] = result.inserted_id
-        return self._serialize(doc)
 
-    def mark_as_read(self, raw_id: str) -> dict[str, Any] | None:
+        default_url, default_label, default_priority = _default_enrichment(base_doc)
+        base_doc["actionUrl"] = str(payload.get("actionUrl") or default_url).strip()
+        base_doc["actionLabel"] = str(payload.get("actionLabel") or default_label).strip()
+        base_doc["priorite"] = str(payload.get("priorite") or default_priority).strip().upper()
+        if isinstance(payload.get("details"), dict):
+            base_doc["details"] = {
+                str(k): str(v) for k, v in payload["details"].items() if v is not None and str(v).strip()
+            }
+        else:
+            base_doc["details"] = {}
+
+        if self._is_broadcast(dest):
+            base_doc["readBy"] = []
+
+        result = self.collection.insert_one(base_doc)
+        base_doc["_id"] = result.inserted_id
+        return self._serialize(base_doc)
+
+    def mark_as_read(self, raw_id: str, *, lecteur: str | None = None) -> dict[str, Any] | None:
         oid = self._parse_object_id(raw_id)
         if oid is None:
             return None
+
+        existing = self.collection.find_one({"_id": oid})
+        if not existing:
+            return None
+
+        if self._is_broadcast(existing.get("destinataire")) and lecteur:
+            clean_reader = lecteur.strip().lower()
+            updated = self.collection.find_one_and_update(
+                {"_id": oid},
+                {"$addToSet": {"readBy": clean_reader}},
+                return_document=True,
+            )
+            return self._serialize(updated, viewer_email=clean_reader) if updated else None
+
         updated = self.collection.find_one_and_update(
             {"_id": oid},
             {"$set": {"statut": "LUE", "readAt": datetime.now(timezone.utc).isoformat()}},
             return_document=True,
         )
         return self._serialize(updated) if updated else None
+
+    def mark_all_as_read(
+        self,
+        *,
+        destinataire: str | None = None,
+        include_broadcast: bool = False,
+    ) -> int:
+        now = datetime.now(timezone.utc).isoformat()
+        modified = 0
+        if destinataire:
+            clean_dest = destinataire.strip()
+            res_direct = self.collection.update_many(
+                {
+                    "destinataire": {"$regex": f"^{re.escape(clean_dest)}$", "$options": "i"},
+                    "statut": {"$ne": "LUE"},
+                },
+                {"$set": {"statut": "LUE", "readAt": now}},
+            )
+            modified += res_direct.modified_count
+            if include_broadcast:
+                res_broadcast = self.collection.update_many(
+                    {
+                        "destinataire": {"$in": list(BROADCAST_TARGETS)},
+                        "readBy": {"$ne": clean_dest.lower()},
+                    },
+                    {"$addToSet": {"readBy": clean_dest.lower()}},
+                )
+                modified += res_broadcast.modified_count
+        else:
+            res_all = self.collection.update_many(
+                {"statut": {"$ne": "LUE"}},
+                {"$set": {"statut": "LUE", "readAt": now}},
+            )
+            modified += res_all.modified_count
+        return modified
 
     def delete(self, raw_id: str) -> bool:
         oid = self._parse_object_id(raw_id)

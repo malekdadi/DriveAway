@@ -103,3 +103,41 @@ def test_normalize_reservation_and_plain_user_events():
     assert maint_evt["destinataire"] == "admin@driveaway.tn"
     assert maint_evt["sourceService"] == "maintenance-service"
     assert maint_evt["type"] == "ALERTE_MAINTENANCE"
+
+    veh_evt = RabbitMQNotificationWorker._normalize_event(
+        "notification.user",
+        '{"destinataire":"ALL_CLIENTS","titre":"Nouveau véhicule : BMW X5","message":"Si ce modèle vous intéresse...","type":"VEHICULE","sourceService":"vehicule-service","actionUrl":"/vehicules","details":{"vehicule":"BMW X5"}}',
+    )
+    assert veh_evt["destinataire"] == "ALL_CLIENTS"
+    assert veh_evt["type"] == "VEHICULE"
+    assert veh_evt["actionUrl"] == "/vehicules"
+    assert veh_evt["details"]["vehicule"] == "BMW X5"
+
+
+def test_user_specific_broadcast_and_mark_all_read(client):
+    alice_list = client.get("/api/notifications?destinataire=alice@driveaway.tn&includeBroadcast=true").get_json()
+    assert len(alice_list) >= 2
+    assert all(n["destinataire"] in ("alice@driveaway.tn", "ALL", "ALL_CLIENTS") for n in alice_list)
+
+    veh_notif = next(n for n in alice_list if n["type"] == "VEHICULE")
+    assert veh_notif["statut"] == "NON_LUE"
+    assert veh_notif["actionUrl"] == "/vehicules"
+
+    # Alice marks broadcast vehicle alert as read — Bob still sees it as unread!
+    read_resp = client.patch(f"/api/notifications/{veh_notif['id']}/lue?lecteur=alice@driveaway.tn")
+    assert read_resp.status_code == 200
+    assert read_resp.get_json()["statut"] == "LUE"
+
+    bob_list = client.get("/api/notifications?destinataire=bob@driveaway.tn&includeBroadcast=true").get_json()
+    bob_veh = next(n for n in bob_list if n["id"] == veh_notif["id"])
+    assert bob_veh["statut"] == "NON_LUE"
+
+    # Mark all read for Bob
+    mark_all = client.patch("/api/notifications/tout-lire?destinataire=bob@driveaway.tn&includeBroadcast=true")
+    assert mark_all.status_code == 200
+    assert mark_all.get_json()["updated"] >= 1
+
+    bob_unread = client.get(
+        "/api/notifications?destinataire=bob@driveaway.tn&includeBroadcast=true&statut=NON_LUE"
+    ).get_json()
+    assert bob_unread == []
