@@ -82,7 +82,7 @@ cd Backend\agence-service
 ```
 
 ### 4. Liens de vérification
-* **Backoffice Admin UI (Thymeleaf)** : `http://localhost:8085/agence-backoffice` (`Carte & Mapping` : `/agence-backoffice/carte`)
+* **Interface utilisateur (Front-Office & Admin)** : Angular Astra (`Frontend/DriveAway`) — `/agences` et `/backoffice?tab=agences`
 * **Eureka central** : `http://100.78.116.80:8761`
 * **API via Gateway centrale** : `http://100.78.116.80:8080/api/agences`
 * **Swagger Unifié (Gateway)** : `http://100.78.116.80:8080/swagger-ui.html` (spécification : `/agence-service/v3/api-docs`)

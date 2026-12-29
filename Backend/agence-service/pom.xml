@@ -52,12 +52,6 @@
             <artifactId>micrometer-registry-prometheus</artifactId>
         </dependency>
 
-        <!-- Thymeleaf (Backoffice Admin UI aligne sur vehicule-service) -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-thymeleaf</artifactId>
-        </dependency>
-
         <!-- Base H2 dediee -->
         <dependency>
             <groupId>com.h2database</groupId>

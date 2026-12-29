@@ -323,27 +323,7 @@ class AgenceServiceIntegrationTest {
     }
 
     @Test
-    void shouldRenderThymeleafBackofficeAdminPagesAndHandleCrudForms() throws Exception {
-        mockMvc.perform(get("/agence-backoffice"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Tableau de bord Réseau")));
-
-        mockMvc.perform(get("/agence-backoffice/agences"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Tunis-Carthage")));
-
-        mockMvc.perform(get("/agence-backoffice/points"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Points de retrait")));
-
-        mockMvc.perform(get("/agence-backoffice/outils"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Outils Métier")));
-
-        mockMvc.perform(get("/agence-backoffice/carte"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Carte &amp; Mapping")));
-
+    void shouldExposeCarteReseauAndRealtimeTrackingApi() throws Exception {
         mockMvc.perform(get("/api/agences/carte"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalAgences").value(12))
@@ -381,17 +361,5 @@ class AgenceServiceIntegrationTest {
                 .andExpect(jsonPath("$.running").value(true))
                 .andExpect(jsonPath("$.speedMultiplier").value(2))
                 .andExpect(jsonPath("$.demoWhenOffline").value(false));
-
-        mockMvc.perform(post("/agence-backoffice/agences/save")
-                        .param("nom", "Nabeul Plage")
-                        .param("ville", "Nabeul")
-                        .param("adresse", "Avenue Habib Thameur, Nabeul")
-                        .param("telephone", "+216 72 285 900")
-                        .param("heureOuverture", "08:00")
-                        .param("heureFermeture", "19:00")
-                        .param("joursOuverture", "LUN,MAR,MER,JEU,VEN,SAM")
-                        .param("statut", "ACTIVE"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/agence-backoffice/agences"));
     }
 }

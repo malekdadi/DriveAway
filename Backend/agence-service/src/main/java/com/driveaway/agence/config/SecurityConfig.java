@@ -25,8 +25,8 @@ import java.util.Set;
 /**
  * Defense-in-depth Keycloak OAuth2 Resource Server configuration for agence-service.
  * Aligns strictly with API Gateway & vehicule-service RBAC rules:
- * - Public GET browsing on /api/agences/** (Front-Office catalog, map, hours, proximity)
- * - ADMIN role required for all write operations (POST/PUT/PATCH/DELETE) and /agence-backoffice/**
+ * - Public GET browsing on /api/agences/** (Angular Front-Office catalog, map, hours, proximity)
+ * - ADMIN role required for all write operations (POST/PUT/PATCH/DELETE on /api/agences/**)
  * - Toggleable via SECURITY_ENABLED=false for unauthenticated local development.
  */
 @Configuration
@@ -56,12 +56,9 @@ public class SecurityConfig {
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
-                                "/h2-console/**",
-                                "/css/**",
-                                "/js/**"
+                                "/h2-console/**"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/agences/**").permitAll()
-                        .requestMatchers("/agence-backoffice/**", "/agence-backoffice").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/agences/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/agences/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/agences/**").hasRole("ADMIN")

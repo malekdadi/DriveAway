@@ -125,9 +125,6 @@ class AgenceSecurityIntegrationTest {
         mockMvc.perform(delete("/api/agences/12"))
                 .andExpect(status().isUnauthorized());
 
-        mockMvc.perform(get("/agence-backoffice"))
-                .andExpect(status().isUnauthorized());
-
         // 403 Forbidden with valid CLIENT JWT
         mockMvc.perform(post("/api/agences")
                         .header("Authorization", "Bearer client-token")
@@ -143,10 +140,6 @@ class AgenceSecurityIntegrationTest {
 
         mockMvc.perform(delete("/api/agences/12")
                         .header("Authorization", "Bearer client-token"))
-                .andExpect(status().isForbidden());
-
-        mockMvc.perform(get("/agence-backoffice")
-                .header("Authorization", "Bearer client-token"))
                 .andExpect(status().isForbidden());
     }
 
@@ -178,10 +171,6 @@ class AgenceSecurityIntegrationTest {
                         .content("{\"statut\":\"FERMEE_TEMPORAIREMENT\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.statut").value("FERMEE_TEMPORAIREMENT"));
-
-        mockMvc.perform(get("/agence-backoffice")
-                        .header("Authorization", "Bearer admin-token"))
-                .andExpect(status().isOk());
 
         ArgumentCaptor<String> agenceQueueCaptor = ArgumentCaptor.forClass(String.class);
         verify(rabbitTemplate, atLeastOnce()).convertAndSend(eq(RabbitMQConfig.AGENCE_QUEUE), agenceQueueCaptor.capture());
