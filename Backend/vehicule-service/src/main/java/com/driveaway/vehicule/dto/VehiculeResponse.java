@@ -25,6 +25,9 @@ public record VehiculeResponse(
         @Schema(example = "15000")
         Integer kilometrage,
 
+        @Schema(example = "145")
+        Integer prixJournalier,
+
         @Schema(example = "DISPONIBLE")
         String statut,
 

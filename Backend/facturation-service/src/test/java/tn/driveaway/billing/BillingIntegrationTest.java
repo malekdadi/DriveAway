@@ -259,6 +259,13 @@ class BillingIntegrationTest {
             .andExpect(jsonPath("$.facture.operations").value(0));
     }
 
+    @Test
+    void usesRemotePrixJournalierFromVehiculeServiceWhenPresent() throws Exception {
+        mvc.perform(get(CATALOGUE_PATH))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.id == 'vehicule-77')].prix").value(org.hamcrest.Matchers.contains(333)));
+    }
+
     private static HttpServer startVehicleServer() {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -272,7 +279,8 @@ class BillingIntegrationTest {
                     byte[] body = """
                         [
                           {"idVehicule":3008,"marque":"Renault","modele":"Clio","immatriculation":"TEST-01"},
-                          {"idVehicule":42,"marque":"Citroën","modele":"C3","immatriculation":"TEST-02"}
+                          {"idVehicule":42,"marque":"Citroën","modele":"C3","immatriculation":"TEST-02"},
+                          {"idVehicule":77,"marque":"Peugeot","modele":"208","immatriculation":"TEST-77","prixJournalier":333}
                         ]
                         """.getBytes(StandardCharsets.UTF_8);
                     exchange.getResponseHeaders().set("Content-Type", "application/json");

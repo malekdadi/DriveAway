@@ -58,11 +58,15 @@ public class VehicleCatalogue {
         String model = remote.modele().strip();
         String name = remote.marque().strip() + " " + model;
         String id = "vehicule-" + remote.idVehicule();
-        return VEHICLES.stream()
+        Optional<Vehicle> known = VEHICLES.stream()
             .filter(local -> matches(local, name, model))
-            .findFirst()
-            .map(local -> new Vehicle(id, local.modele(), local.prix(), local.image(), remote.immatriculation()))
-            .orElseGet(() -> new Vehicle(id, name, null, null, remote.immatriculation()));
+            .findFirst();
+        Integer officialPrice = remote.prixJournalier() != null && remote.prixJournalier() > 0
+            ? remote.prixJournalier()
+            : known.map(Vehicle::prix).orElse(null);
+        String displayName = known.map(Vehicle::modele).orElse(name);
+        String imageKey = known.map(Vehicle::image).orElse(null);
+        return new Vehicle(id, displayName, officialPrice, imageKey, remote.immatriculation());
     }
 
     private static boolean matches(Vehicle local, String name, String model) {

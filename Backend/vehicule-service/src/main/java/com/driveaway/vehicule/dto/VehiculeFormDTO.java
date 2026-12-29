@@ -11,6 +11,7 @@ public class VehiculeFormDTO {
     private String modele;
     private Integer annee;
     private Integer kilometrage;
+    private Integer prixJournalier;
     private String statut;
     private Long idCategorie;
     private String images;
@@ -33,6 +34,9 @@ public class VehiculeFormDTO {
 
     public Integer getKilometrage() { return kilometrage; }
     public void setKilometrage(Integer kilometrage) { this.kilometrage = kilometrage; }
+
+    public Integer getPrixJournalier() { return prixJournalier; }
+    public void setPrixJournalier(Integer prixJournalier) { this.prixJournalier = prixJournalier; }
 
     public String getStatut() { return statut; }
     public void setStatut(String statut) { this.statut = statut; }

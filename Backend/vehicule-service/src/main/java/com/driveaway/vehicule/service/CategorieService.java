@@ -13,7 +13,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 @Service
 @Transactional
@@ -34,6 +38,31 @@ public class CategorieService {
         return categorieRepository.findAll().stream()
                 .map(VehiculeMapper::toResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<CategorieResponse> findFiltered(String q, Boolean statut, String sortBy, String direction) {
+        String term = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
+        boolean desc = "desc".equalsIgnoreCase(direction);
+
+        Stream<Categorie> stream = categorieRepository.findAll().stream()
+                .filter(c -> term.isEmpty()
+                        || (c.getNom() != null && c.getNom().toLowerCase(Locale.ROOT).contains(term))
+                        || (c.getDescription() != null && c.getDescription().toLowerCase(Locale.ROOT).contains(term)))
+                .filter(c -> statut == null || Objects.equals(c.getStatut(), statut));
+
+        String key = sortBy == null ? "idCategorie" : sortBy.trim().toLowerCase(Locale.ROOT);
+        Comparator<Categorie> comparator = switch (key) {
+            case "nom" -> Comparator.comparing(Categorie::getNom, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "statut" -> Comparator.comparing(Categorie::getStatut, Comparator.nullsLast(Boolean::compareTo));
+            case "vehicules", "nombrevehicules" -> Comparator.comparingInt(
+                    c -> c.getVehicules() != null ? c.getVehicules().size() : 0);
+            default -> Comparator.comparing(Categorie::getIdCategorie, Comparator.nullsLast(Long::compareTo));
+        };
+        if (desc) {
+            comparator = comparator.reversed();
+        }
+        return stream.sorted(comparator).map(VehiculeMapper::toResponse).toList();
     }
 
     @Transactional(readOnly = true)

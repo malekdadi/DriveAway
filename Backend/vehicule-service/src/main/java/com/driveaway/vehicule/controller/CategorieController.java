@@ -4,6 +4,7 @@ import com.driveaway.vehicule.dto.CategorieRequest;
 import com.driveaway.vehicule.dto.CategorieResponse;
 import com.driveaway.vehicule.dto.VehiculeResponse;
 import com.driveaway.vehicule.service.CategorieService;
+import com.driveaway.vehicule.service.FileStorageService;
 import com.driveaway.vehicule.service.VehiculeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -15,9 +16,11 @@ import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
@@ -31,17 +34,29 @@ public class CategorieController {
 
     private final CategorieService categorieService;
     private final VehiculeService vehiculeService;
+    private final FileStorageService fileStorageService;
 
-    public CategorieController(CategorieService categorieService, VehiculeService vehiculeService) {
+    public CategorieController(CategorieService categorieService,
+                               VehiculeService vehiculeService,
+                               FileStorageService fileStorageService) {
         this.categorieService = categorieService;
         this.vehiculeService = vehiculeService;
+        this.fileStorageService = fileStorageService;
     }
 
     @GetMapping
-    @Operation(summary = "List all categories")
+    @Operation(summary = "List categories with optional search, filter, and sorting")
     @ApiResponse(responseCode = "200", description = "List of categories")
-    public List<CategorieResponse> findAll() {
-        return categorieService.findAll();
+    public List<CategorieResponse> findAll(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Boolean statut,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String direction) {
+        boolean hasFilter = q != null || statut != null || sortBy != null || direction != null;
+        if (!hasFilter) {
+            return categorieService.findAll();
+        }
+        return categorieService.findFiltered(q, statut, sortBy, direction);
     }
 
     @GetMapping("/page")
@@ -114,6 +129,26 @@ public class CategorieController {
             @Parameter(description = "Category id", example = "1") @PathVariable Long id) {
         categorieService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(path = "/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload image for a category (ADMIN)")
+    @ApiResponse(responseCode = "200", description = "Category image uploaded")
+    public CategorieResponse uploadImage(
+            @PathVariable Long id,
+            @RequestPart("file") MultipartFile file) {
+        String url = fileStorageService.saveFile(file);
+        if (url == null || url.isBlank()) {
+            throw new IllegalArgumentException("Sélectionnez une image valide");
+        }
+        return categorieService.updateImageUrl(id, url);
+    }
+
+    @DeleteMapping("/{id}/image")
+    @Operation(summary = "Remove image from a category (ADMIN)")
+    @ApiResponse(responseCode = "200", description = "Category image removed")
+    public CategorieResponse removeImage(@PathVariable Long id) {
+        return categorieService.updateImageUrl(id, null);
     }
 
     @GetMapping("/statut/{statut}")

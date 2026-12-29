@@ -4,20 +4,39 @@ import { Auth } from './auth/auth';
 import { FacturationModule } from './facturation/facturation-module';
 import { ReservationsModule } from './reservations/reservations-module';
 import { UtilisateursModule } from './utilisateurs/utilisateurs-module';
-import { VehiculesModule } from './vehicules/vehicules-module';
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectorRef, Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DriveForms } from './validation';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
-import { signal } from '@angular/core';
-import { Car, modelKey } from './vehicules/vehicule.models';
+import { allPhotos, Car, Category, modelKey, photo, rateOf } from './vehicules/vehicule.models';
 import { AgenceResponse } from './agences/agence.models';
 
 import { AgencesModule } from './agences/agences-module';
 
 import { services } from './services';
+
+export interface CatalogueCard {
+  idVehicule?: number;
+  name: string;
+  marque: string;
+  modele: string;
+  immatriculation?: string;
+  category: string;
+  price: number | null;
+  image: string;
+  photoUrl: string;
+  gallery: string[];
+  transmission: string;
+  seats: number;
+  premium: boolean;
+  annee?: number | null;
+  kilometrage?: number | null;
+  statut: string;
+  live?: Car;
+}
 
 const featuredVehicle = {
   name: 'Porsche Macan',
@@ -117,13 +136,13 @@ function parseRentalDate(value: string): number {
   imports: [
     ActiveNavigation,
     RouterLink,
+    FormsModule,
     DriveForms,
     NgTemplateOutlet,
     AgencesModule,
     FacturationModule,
     ReservationsModule,
     UtilisateursModule,
-    VehiculesModule,
   ],
   templateUrl: './drive-page.html',
 })
@@ -137,15 +156,16 @@ export class DrivePage {
   protected readonly services = services;
 
   protected readonly inventory = signal<Car[] | null>(null);
+  protected readonly liveCategories = signal<Category[]>([]);
   protected readonly unavailable = signal(false);
   protected readonly motion =
     typeof matchMedia === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   protected paused = true;
   protected progress = 0;
-  protected readonly highlights = [
+  protected readonly highlights: CatalogueCard[] = [
     featuredVehicle,
     ...['x5', 'classe-e'].map((key) => vehicles.find((v) => v.image === key)!),
-  ];
+  ].map((v) => this.toStaticCard(v));
   protected readonly destinations = [
     { name: 'Tunis-Carthage', photo: 'tunis' },
     { name: 'La Marsa', photo: 'marsa' },
@@ -155,18 +175,24 @@ export class DrivePage {
 
   protected query = '';
   protected transmission = '';
+  protected brandFilter = '';
+  protected statusFilter = '';
+  protected minYear: number | null = null;
+  protected maxYear: number | null = null;
+  protected maxKm: number | null = null;
   protected maxPrice: number | null = null;
   protected availableOnly = false;
-  protected detail = featuredVehicle;
-  protected alternate = false;
+  protected detail: CatalogueCard = this.toStaticCard(featuredVehicle);
+  protected galleryIndex = 0;
   protected branches = signal(agencies);
   protected match(key: string) {
     return this.inventory()?.find((car) => modelKey(car) === key);
   }
-  protected bookingParams(key: string) {
-    const car = this.match(key);
+  protected bookingParams(cardOrKey: CatalogueCard | string) {
+    const key = typeof cardOrKey === 'string' ? cardOrKey : cardOrKey.image;
+    const car = typeof cardOrKey === 'string' ? this.match(key) : (cardOrKey.live ?? this.match(key));
     return {
-      voiture: key,
+      voiture: key || null,
       vehiculeId: car?.idVehicule,
       agence: this.agency,
       agenceRetour: this.returnAgency,
@@ -196,17 +222,34 @@ export class DrivePage {
       !this.inventory() && original && sameModel ? original : id ? String(id) : '';
     this.auth.login(params);
   }
-  protected readonly categories = [
-    'Toutes',
-    'Prestige',
-    ...new Set(vehicles.map((vehicle) => vehicle.category)),
-  ];
+  protected get categories(): string[] {
+    const base = ['Toutes', 'Prestige'];
+    if (this.page === 'vehicules') {
+      const fromDb = this.liveCategories()
+        .filter((c) => c.statut !== false)
+        .map((c) => c.nom);
+      const fromCars = this.cataloguePool.map((c) => c.category);
+      const dynamic = [...new Set([...fromDb, ...fromCars].filter(Boolean))];
+      if (dynamic.length) {
+        return [...base, ...dynamic];
+      }
+    }
+    return [...base, ...new Set(vehicles.map((vehicle) => vehicle.category))];
+  }
+
+  protected get brands(): string[] {
+    return Array.from(new Set(this.cataloguePool.map((c) => c.marque).filter(Boolean))).sort(
+      (a, b) => a.localeCompare(b, 'fr'),
+    );
+  }
+
   protected readonly prestigeCount = vehicles.filter((vehicle) => vehicle.premium).length;
   protected readonly automaticCount = vehicles.filter(
     (vehicle) => vehicle.transmission === 'Automatique',
   ).length;
-  protected readonly fleetByCategory = this.categories
-    .slice(2)
+  protected readonly fleetByCategory = [
+    ...new Set(vehicles.map((vehicle) => vehicle.category)),
+  ]
     .map((category) => ({
       category,
       sample: vehicles.find((v) => v.category === category)!,
@@ -233,8 +276,9 @@ export class DrivePage {
     const changeDetector = inject(ChangeDetectorRef);
     const api = inject(HttpClient, { optional: true });
     if (api && ['accueil', 'vehicules', 'reservations'].includes(this.page)) {
+      const carEndpoint = this.page === 'vehicules' ? '/api/vehicules' : '/api/vehicules/disponibles';
       api
-        .get<Car[]>('/api/vehicules/disponibles')
+        .get<Car[]>(carEndpoint)
         .pipe(takeUntilDestroyed())
         .subscribe({
           next: (rows) => {
@@ -245,6 +289,22 @@ export class DrivePage {
           },
           error: () => this.unavailable.set(true),
         });
+      if (this.page === 'vehicules') {
+        api
+          .get<Category[]>('/api/categories')
+          .pipe(takeUntilDestroyed())
+          .subscribe({
+            next: (cats) => {
+              this.liveCategories.set(cats ?? []);
+              const requested = this.route.snapshot.queryParamMap.get('categorie');
+              if (requested) {
+                this.category =
+                  this.categories.find((item) => item === requested) ?? this.category;
+              }
+            },
+            error: () => undefined,
+          });
+      }
       api
         .get<AgenceResponse[]>('/api/agences')
         .pipe(takeUntilDestroyed())
@@ -290,28 +350,174 @@ export class DrivePage {
     });
   }
 
-  protected get filteredVehicles() {
-    const matching = vehicles
-      .filter(
-        (vehicle) =>
-          this.category === 'Toutes' ||
-          (this.category === 'Prestige' ? vehicle.premium : vehicle.category === this.category),
-      )
-      .filter(
-        (v) =>
-          v.name.toLowerCase().includes(this.query.trim().toLowerCase()) &&
-          (!this.transmission || this.transmission === v.transmission) &&
-          (this.maxPrice == null || v.price <= this.maxPrice) &&
-          (!this.availableOnly || !!this.match(v.image)),
-      );
-
-    if (this.sort === 'price-asc') return matching.sort((a, b) => a.price - b.price);
-    if (this.sort === 'price-desc') return matching.sort((a, b) => b.price - a.price);
-    return matching.sort((a, b) => Number(Boolean(b.premium)) - Number(Boolean(a.premium)));
+  protected get cataloguePool(): CatalogueCard[] {
+    const live = this.inventory();
+    if (this.page === 'vehicules' && live) {
+      return live.map((c) => this.toLiveCard(c));
+    }
+    return vehicles.map((v) => this.toStaticCard(v));
   }
 
-  protected vehiclePhoto(vehicle: (typeof vehicles)[number]) {
-    return 'media/fleet/' + vehicle.image + '.jpg';
+  protected resetCatalogueFilters() {
+    this.query = '';
+    this.transmission = '';
+    this.brandFilter = '';
+    this.statusFilter = '';
+    this.minYear = null;
+    this.maxYear = null;
+    this.maxKm = null;
+    this.maxPrice = null;
+    this.category = 'Toutes';
+    this.availableOnly = false;
+    this.sort = 'selection';
+  }
+
+  protected get filteredVehicles(): CatalogueCard[] {
+    const term = this.query.trim().toLowerCase();
+    const matching = this.cataloguePool.filter((v) => {
+      if (this.category !== 'Toutes') {
+        if (this.category === 'Prestige') {
+          if (!v.premium) return false;
+        } else if (v.category !== this.category) {
+          return false;
+        }
+      }
+      if (this.brandFilter && v.marque !== this.brandFilter) return false;
+      if (this.transmission && v.transmission !== this.transmission) return false;
+      if (this.statusFilter && v.statut !== this.statusFilter) return false;
+      if (this.minYear != null && (v.annee == null || v.annee < this.minYear)) return false;
+      if (this.maxYear != null && (v.annee == null || v.annee > this.maxYear)) return false;
+      if (this.maxKm != null && (v.kilometrage == null || v.kilometrage > this.maxKm)) return false;
+      if (this.maxPrice != null && (v.price == null || v.price > this.maxPrice)) return false;
+      if (this.availableOnly) {
+        if (this.inventory()) {
+          const isAvail = v.live ? (v.live.statut || 'DISPONIBLE') === 'DISPONIBLE' : !!this.match(v.image);
+          if (!isAvail) return false;
+        }
+      }
+      if (!term) return true;
+      return [
+        v.name,
+        v.marque,
+        v.modele,
+        v.immatriculation,
+        v.category,
+        v.statut,
+        v.annee,
+        v.kilometrage,
+        v.price,
+      ]
+        .filter((x) => x != null)
+        .some((x) => String(x).toLowerCase().includes(term));
+    });
+
+    return [...matching].sort((a, b) => {
+      switch (this.sort) {
+        case 'price-asc':
+          return (a.price ?? Number.MAX_SAFE_INTEGER) - (b.price ?? Number.MAX_SAFE_INTEGER);
+        case 'price-desc':
+          return (b.price ?? -1) - (a.price ?? -1);
+        case 'marque-asc':
+          return a.marque.localeCompare(b.marque, 'fr');
+        case 'marque-desc':
+          return b.marque.localeCompare(a.marque, 'fr');
+        case 'modele-asc':
+          return a.modele.localeCompare(b.modele, 'fr');
+        case 'modele-desc':
+          return b.modele.localeCompare(a.modele, 'fr');
+        case 'categorie-asc':
+          return a.category.localeCompare(b.category, 'fr');
+        case 'categorie-desc':
+          return b.category.localeCompare(a.category, 'fr');
+        case 'annee-desc':
+          return (b.annee ?? 0) - (a.annee ?? 0);
+        case 'annee-asc':
+          return (a.annee ?? 0) - (b.annee ?? 0);
+        case 'km-asc':
+          return (a.kilometrage ?? Number.MAX_SAFE_INTEGER) - (b.kilometrage ?? Number.MAX_SAFE_INTEGER);
+        case 'km-desc':
+          return (b.kilometrage ?? -1) - (a.kilometrage ?? -1);
+        case 'statut-asc':
+          return a.statut.localeCompare(b.statut, 'fr');
+        case 'statut-desc':
+          return b.statut.localeCompare(a.statut, 'fr');
+        case 'plate-asc':
+          return (a.immatriculation ?? '').localeCompare(b.immatriculation ?? '', 'fr');
+        case 'plate-desc':
+          return (b.immatriculation ?? '').localeCompare(a.immatriculation ?? '', 'fr');
+        default:
+          return Number(Boolean(b.premium)) - Number(Boolean(a.premium));
+      }
+    });
+  }
+
+  protected openGallery(card: CatalogueCard, dialog: HTMLDialogElement) {
+    this.detail = card;
+    this.galleryIndex = 0;
+    dialog.showModal();
+  }
+
+  private toStaticCard(v: (typeof vehicles)[number]): CatalogueCard {
+    const parts = v.name.split(' ');
+    const live = this.match(v.image);
+    return {
+      idVehicule: live?.idVehicule,
+      name: v.name,
+      marque: parts[0] ?? v.name,
+      modele: parts.slice(1).join(' ') || v.name,
+      immatriculation: live?.immatriculation,
+      category: v.category,
+      price: live ? (rateOf(live) ?? v.price) : v.price,
+      image: v.image,
+      photoUrl: live ? photo(live) || 'media/fleet/' + v.image + '.jpg' : 'media/fleet/' + v.image + '.jpg',
+      gallery: [
+        'media/fleet/' + v.image + '.jpg',
+        'media/fleet/' + v.image + '-detail.jpg',
+      ],
+      transmission: v.transmission,
+      seats: v.seats,
+      premium: v.premium,
+      annee: live?.annee ?? null,
+      kilometrage: live?.kilometrage ?? null,
+      statut: live?.statut ?? 'DISPONIBLE',
+      live,
+    };
+  }
+
+  private toLiveCard(c: Car): CatalogueCard {
+    const key = modelKey(c);
+    const meta = key ? vehicles.find((v) => v.image === key) : undefined;
+    const price = rateOf(c) ?? meta?.price ?? null;
+    const photos = allPhotos(c);
+    if (key) {
+      const detailUrl = 'media/fleet/' + key + '-detail.jpg';
+      if (!photos.includes(detailUrl)) {
+        photos.push(detailUrl);
+      }
+    }
+    return {
+      idVehicule: c.idVehicule,
+      name: `${c.marque} ${c.modele}`.trim(),
+      marque: c.marque,
+      modele: c.modele,
+      immatriculation: c.immatriculation,
+      category: c.categorie?.nom || meta?.category || 'Véhicule',
+      price,
+      image: key,
+      photoUrl: photo(c),
+      gallery: photos,
+      transmission: meta?.transmission ?? ((price ?? 0) >= 280 ? 'Automatique' : 'Standard'),
+      seats: meta?.seats ?? 5,
+      premium: meta?.premium ?? ((price ?? 0) >= 450),
+      annee: c.annee ?? null,
+      kilometrage: c.kilometrage ?? null,
+      statut: c.statut || 'DISPONIBLE',
+      live: c,
+    };
+  }
+
+  protected vehiclePhoto(vehicle: { photoUrl?: string; image: string }) {
+    return vehicle.photoUrl ?? (vehicle.image ? 'media/fleet/' + vehicle.image + '.jpg' : '');
   }
 
   protected get days() {

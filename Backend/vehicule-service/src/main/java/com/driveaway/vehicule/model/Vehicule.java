@@ -24,6 +24,9 @@ public class Vehicule {
 
     private Integer kilometrage;
 
+    @Column(name = "prix_journalier")
+    private Integer prixJournalier;
+
     @Column(nullable = false, length = 20)
     private String statut;
 
@@ -56,6 +59,9 @@ public class Vehicule {
 
     public Integer getKilometrage() { return kilometrage; }
     public void setKilometrage(Integer kilometrage) { this.kilometrage = kilometrage; }
+
+    public Integer getPrixJournalier() { return prixJournalier; }
+    public void setPrixJournalier(Integer prixJournalier) { this.prixJournalier = prixJournalier; }
 
     public String getStatut() { return statut; }
     public void setStatut(String statut) { this.statut = statut; }

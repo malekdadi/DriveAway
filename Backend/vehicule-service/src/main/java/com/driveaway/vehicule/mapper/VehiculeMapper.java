@@ -45,6 +45,7 @@ public final class VehiculeMapper {
         vehicule.setModele(request.modele().trim());
         vehicule.setAnnee(request.annee());
         vehicule.setKilometrage(request.kilometrage());
+        vehicule.setPrixJournalier(request.prixJournalier());
         vehicule.setStatut(request.statut());
         vehicule.setCategorie(categorie);
     }
@@ -57,6 +58,7 @@ public final class VehiculeMapper {
                 vehicule.getModele(),
                 vehicule.getAnnee(),
                 vehicule.getKilometrage(),
+                vehicule.getPrixJournalier(),
                 vehicule.getStatut(),
                 vehicule.getImageList(),
                 toResponse(vehicule.getCategorie())

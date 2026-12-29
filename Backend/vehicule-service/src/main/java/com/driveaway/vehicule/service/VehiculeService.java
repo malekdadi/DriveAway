@@ -15,9 +15,14 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @Transactional
@@ -42,6 +47,72 @@ public class VehiculeService {
         return vehiculeRepository.findAll().stream()
                 .map(VehiculeMapper::toResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<VehiculeResponse> findFiltered(
+            String q,
+            Long idCategorie,
+            String statut,
+            String marque,
+            Integer anneeMin,
+            Integer anneeMax,
+            Integer kmMax,
+            Integer prixMax,
+            String sortBy,
+            String direction) {
+        String term = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
+        String brand = marque == null ? "" : marque.trim();
+        String statusFilter = statut == null ? "" : statut.trim();
+        boolean desc = "desc".equalsIgnoreCase(direction);
+
+        Stream<Vehicule> stream = vehiculeRepository.findAll().stream()
+                .filter(v -> term.isEmpty() || matchesTerm(v, term))
+                .filter(v -> idCategorie == null || (v.getCategorie() != null && Objects.equals(v.getCategorie().getIdCategorie(), idCategorie)))
+                .filter(v -> statusFilter.isEmpty() || statusFilter.equalsIgnoreCase(v.getStatut()))
+                .filter(v -> brand.isEmpty() || (v.getMarque() != null && v.getMarque().equalsIgnoreCase(brand)))
+                .filter(v -> anneeMin == null || (v.getAnnee() != null && v.getAnnee() >= anneeMin))
+                .filter(v -> anneeMax == null || (v.getAnnee() != null && v.getAnnee() <= anneeMax))
+                .filter(v -> kmMax == null || (v.getKilometrage() != null && v.getKilometrage() <= kmMax))
+                .filter(v -> prixMax == null || (v.getPrixJournalier() != null && v.getPrixJournalier() <= prixMax));
+
+        Comparator<Vehicule> comparator = resolveComparator(sortBy);
+        if (desc) {
+            comparator = comparator.reversed();
+        }
+        return stream.sorted(comparator).map(VehiculeMapper::toResponse).toList();
+    }
+
+    private boolean matchesTerm(Vehicule v, String term) {
+        return Stream.of(
+                        v.getMarque(),
+                        v.getModele(),
+                        v.getImmatriculation(),
+                        v.getStatut(),
+                        v.getCategorie() != null ? v.getCategorie().getNom() : null,
+                        v.getAnnee() != null ? String.valueOf(v.getAnnee()) : null,
+                        v.getKilometrage() != null ? String.valueOf(v.getKilometrage()) : null,
+                        v.getPrixJournalier() != null ? String.valueOf(v.getPrixJournalier()) : null)
+                .filter(Objects::nonNull)
+                .anyMatch(s -> s.toLowerCase(Locale.ROOT).contains(term));
+    }
+
+    private Comparator<Vehicule> resolveComparator(String sortBy) {
+        String key = sortBy == null ? "idVehicule" : sortBy.trim().toLowerCase(Locale.ROOT);
+        return switch (key) {
+            case "marque" -> Comparator.comparing(Vehicule::getMarque, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                    .thenComparing(Vehicule::getModele, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "modele" -> Comparator.comparing(Vehicule::getModele, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "immatriculation" -> Comparator.comparing(Vehicule::getImmatriculation, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "annee" -> Comparator.comparing(Vehicule::getAnnee, Comparator.nullsLast(Integer::compareTo));
+            case "kilometrage" -> Comparator.comparing(Vehicule::getKilometrage, Comparator.nullsLast(Integer::compareTo));
+            case "prix", "prixjournalier" -> Comparator.comparing(Vehicule::getPrixJournalier, Comparator.nullsLast(Integer::compareTo));
+            case "statut" -> Comparator.comparing(Vehicule::getStatut, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "categorie" -> Comparator.comparing(
+                    v -> v.getCategorie() != null ? v.getCategorie().getNom() : null,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            default -> Comparator.comparing(Vehicule::getIdVehicule, Comparator.nullsLast(Long::compareTo));
+        };
     }
 
     @Transactional(readOnly = true)
@@ -141,6 +212,27 @@ public class VehiculeService {
     public VehiculeResponse updateImages(Long id, String images) {
         Vehicule vehicule = getVehicule(id);
         vehicule.setImages(images);
+        return VehiculeMapper.toResponse(vehicule);
+    }
+
+    public VehiculeResponse appendImages(Long id, List<String> newUrls) {
+        Vehicule vehicule = getVehicule(id);
+        List<String> combined = new ArrayList<>(vehicule.getImageList());
+        for (String url : newUrls) {
+            if (url != null && !url.isBlank() && !combined.contains(url)) {
+                combined.add(url);
+            }
+        }
+        vehicule.setImages(String.join(", ", combined));
+        return VehiculeMapper.toResponse(vehicule);
+    }
+
+    public VehiculeResponse removeImage(Long id, String imageUrl) {
+        Vehicule vehicule = getVehicule(id);
+        List<String> remaining = vehicule.getImageList().stream()
+                .filter(u -> !u.equals(imageUrl))
+                .toList();
+        vehicule.setImages(remaining.isEmpty() ? null : String.join(", ", remaining));
         return VehiculeMapper.toResponse(vehicule);
     }
 

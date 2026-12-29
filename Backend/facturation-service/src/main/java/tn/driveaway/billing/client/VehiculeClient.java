@@ -12,5 +12,5 @@ public interface VehiculeClient {
     Optional<List<Vehicule>> list();
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Vehicule(long idVehicule, String marque, String modele, String immatriculation) {}
+    record Vehicule(long idVehicule, String marque, String modele, String immatriculation, Integer prixJournalier) {}
 }

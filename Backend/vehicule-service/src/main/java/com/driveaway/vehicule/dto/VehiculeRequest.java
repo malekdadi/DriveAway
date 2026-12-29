@@ -36,6 +36,21 @@ public record VehiculeRequest(
 
         @Schema(description = "Category ID", example = "1")
         @NotNull(message = "L'identifiant de la catégorie est obligatoire")
-        Long idCategorie
+        Long idCategorie,
+
+        @Schema(description = "Daily rental rate in TND (optional)", example = "145")
+        @Min(value = 1, message = "Le tarif journalier doit être >= 1 DT")
+        Integer prixJournalier
 ) {
+    /** Backward-compatible 7-argument constructor without prixJournalier. */
+    public VehiculeRequest(
+            String immatriculation,
+            String marque,
+            String modele,
+            Integer annee,
+            Integer kilometrage,
+            String statut,
+            Long idCategorie) {
+        this(immatriculation, marque, modele, annee, kilometrage, statut, idCategorie, null);
+    }
 }

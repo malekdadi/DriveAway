@@ -2,6 +2,7 @@ package com.driveaway.vehicule.controller;
 
 import com.driveaway.vehicule.dto.VehiculeRequest;
 import com.driveaway.vehicule.dto.VehiculeResponse;
+import com.driveaway.vehicule.service.FileStorageService;
 import com.driveaway.vehicule.service.VehiculeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -13,9 +14,11 @@ import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
@@ -29,18 +32,36 @@ import java.util.Map;
 public class VehiculeController {
 
     private final VehiculeService vehiculeService;
+    private final FileStorageService fileStorageService;
 
-    public VehiculeController(VehiculeService vehiculeService) {
+    public VehiculeController(VehiculeService vehiculeService, FileStorageService fileStorageService) {
         this.vehiculeService = vehiculeService;
+        this.fileStorageService = fileStorageService;
     }
 
     // ==================== CRUD ====================
 
     @GetMapping
-    @Operation(summary = "List all vehicles")
+    @Operation(summary = "List vehicles with optional search, filters, and sorting")
     @ApiResponse(responseCode = "200", description = "List of vehicles")
-    public List<VehiculeResponse> findAll() {
-        return vehiculeService.findAll();
+    public List<VehiculeResponse> findAll(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Long idCategorie,
+            @RequestParam(required = false) String statut,
+            @RequestParam(required = false) String marque,
+            @RequestParam(required = false) Integer anneeMin,
+            @RequestParam(required = false) Integer anneeMax,
+            @RequestParam(required = false) Integer kmMax,
+            @RequestParam(required = false) Integer prixMax,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String direction) {
+        boolean hasFilter = q != null || idCategorie != null || statut != null || marque != null
+                || anneeMin != null || anneeMax != null || kmMax != null || prixMax != null
+                || sortBy != null || direction != null;
+        if (!hasFilter) {
+            return vehiculeService.findAll();
+        }
+        return vehiculeService.findFiltered(q, idCategorie, statut, marque, anneeMin, anneeMax, kmMax, prixMax, sortBy, direction);
     }
 
     @GetMapping("/page")
@@ -101,6 +122,28 @@ public class VehiculeController {
             @Parameter(description = "Vehicle id", example = "1") @PathVariable Long id) {
         vehiculeService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(path = "/{id}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload one or more photos for a vehicle (ADMIN)")
+    @ApiResponse(responseCode = "200", description = "Images uploaded and attached")
+    public VehiculeResponse uploadImages(
+            @PathVariable Long id,
+            @RequestPart("files") List<MultipartFile> files) {
+        List<String> urls = fileStorageService.saveFiles(files);
+        if (urls.isEmpty()) {
+            throw new IllegalArgumentException("Sélectionnez au moins une image valide");
+        }
+        return vehiculeService.appendImages(id, urls);
+    }
+
+    @DeleteMapping("/{id}/images")
+    @Operation(summary = "Detach an image URL from a vehicle (ADMIN)")
+    @ApiResponse(responseCode = "200", description = "Image removed")
+    public VehiculeResponse deleteImage(
+            @PathVariable Long id,
+            @RequestParam String url) {
+        return vehiculeService.removeImage(id, url);
     }
 
     // ==================== Search / Filter ====================

@@ -45,7 +45,7 @@ public class VehiculeProducer {
             return;
         }
         try {
-            String categorieNom = vehicule.getCategorie() != null ? vehicule.getCategorie().getNom() : "Flotte DriveAway";
+            String categorieNom = vehicule.getCategorie() != null ? vehicule.getCategorie().getNom() : "DriveAway";
             String label = vehicule.getMarque() + " " + vehicule.getModele();
 
             Map<String, Object> details = new LinkedHashMap<>();
@@ -54,6 +54,9 @@ public class VehiculeProducer {
             details.put("immatriculation", vehicule.getImmatriculation());
             if (vehicule.getAnnee() != null) {
                 details.put("annee", String.valueOf(vehicule.getAnnee()));
+            }
+            if (vehicule.getPrixJournalier() != null) {
+                details.put("tarif", vehicule.getPrixJournalier() + " DT/jour");
             }
             if (vehicule.getStatut() != null) {
                 details.put("statut", vehicule.getStatut());
@@ -67,7 +70,8 @@ public class VehiculeProducer {
                     "Un nouveau véhicule " + label + " (" + categorieNom
                             + (vehicule.getAnnee() != null ? ", " + vehicule.getAnnee() : "")
                             + ", " + vehicule.getImmatriculation()
-                            + ") vient d'être ajouté à notre flotte. Si ce modèle vous intéresse, consultez sa fiche et réservez-le dès maintenant !"
+                            + (vehicule.getPrixJournalier() != null ? ", " + vehicule.getPrixJournalier() + " DT/jour" : "")
+                            + ") est désormais disponible dans notre catalogue. Consultez sa fiche et réservez-le !"
             );
             payload.put("type", "VEHICULE");
             payload.put("sourceService", "vehicule-service");

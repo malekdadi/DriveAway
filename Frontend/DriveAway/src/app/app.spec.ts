@@ -153,8 +153,9 @@ describe('DriveAway', () => {
       '/vehicules?agence=Sfax%20Centre&agenceRetour=Sousse&depart=2099-02-01&retour=2099-02-08',
     );
     http
-      .expectOne('/api/vehicules/disponibles')
-      .flush([{ idVehicule: 42, marque: 'BMW', modele: 'X5', categorie: { nom: 'SUV' } }]);
+      .expectOne('/api/vehicules')
+      .flush([{ idVehicule: 42, marque: 'BMW', modele: 'X5', statut: 'DISPONIBLE', categorie: { nom: 'SUV' } }]);
+    http.expectOne('/api/categories').flush([{ idCategorie: 1, nom: 'SUV', statut: true, nombreVehicules: 1 }]);
     http.expectOne('/api/agences').flush([{ nom: 'Sfax Centre', statut: 'ACTIVE' }]);
     harness.detectChanges();
     const link = harness.routeNativeElement!.querySelector<HTMLAnchorElement>(

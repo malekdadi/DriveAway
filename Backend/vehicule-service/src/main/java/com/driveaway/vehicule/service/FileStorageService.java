@@ -18,7 +18,7 @@ import java.util.UUID;
 @Service
 public class FileStorageService {
 
-    public static final long MAX_FILE_SIZE_BYTES = (long) (2.5 * 1024 * 1024); // 2.5 MB = 2,621,440 bytes
+    public static final long MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024; // 10 MB aligned with application.yml & nginx
     private final Path uploadDir = Paths.get("uploads").toAbsolutePath().normalize();
 
     public FileStorageService() {
@@ -36,7 +36,7 @@ public class FileStorageService {
 
         if (file.getSize() > MAX_FILE_SIZE_BYTES) {
             double sizeMb = (double) file.getSize() / (1024 * 1024);
-            throw new IllegalArgumentException(String.format("Le fichier '%s' (%.2f Mo) dépasse la taille maximale autorisée de 2.5 Mo",
+            throw new IllegalArgumentException(String.format("Le fichier '%s' (%.2f Mo) dépasse la taille maximale autorisée de 10 Mo",
                     file.getOriginalFilename(), sizeMb));
         }
 
