@@ -237,6 +237,8 @@ services:
       SERVER_PORT: 8085
       EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
       API_GATEWAY_URL: http://api-gateway:8080
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8089/realms/driveaway/protocol/openid-connect/certs
+      SECURITY_ENABLED: "true"
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USER: guest
@@ -248,6 +250,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      keycloak:
+        condition: service_started
     networks:
       - driveaway-net
 
@@ -340,10 +344,48 @@ services:
     networks:
       - driveaway-net
 
+  # ===================================================================
+  # 5. OPTIONAL MONITORING STACK (Prometheus + Grafana — Value Added)
+  # Launch with: docker compose --profile monitoring up -d
+  # ===================================================================
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: driveaway-prometheus
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    volumes:
+      - ./Docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      agence-service:
+        condition: service_started
+    networks:
+      - driveaway-net
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: driveaway-grafana
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./Docker/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+    networks:
+      - driveaway-net
+
 volumes:
   mysql-data:
   mongo-data:
   rabbitmq-data:
+  grafana-data:
 
 networks:
   driveaway-net:
