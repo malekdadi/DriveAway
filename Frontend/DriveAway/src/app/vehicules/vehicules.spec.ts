@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
+import { Auth } from '../auth/auth';
 import { allPhotos, Car, Category, categoryPhoto, photo, rateOf } from './vehicule.models';
 import { VehiculesAdmin } from './vehicules-admin';
 
@@ -284,5 +285,71 @@ describe('Véhicules & Catégories CRUD, filters & Front-Office integration', ()
     expect(sortedNames).toEqual(['BMW X5', 'Audi A4', 'Renault Clio']);
 
     http.verify();
+  });
+
+  it('hides AI recommendations for guests and renders animated yellow Top-3 Star box for signed-in users', async () => {
+    localStorage.clear();
+    // 1. Guest visit -> no recommendation box and no /api/reservations/recommandations request
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: Auth, useValue: { user: () => null } },
+      ],
+    });
+    const guestHttp = TestBed.inject(HttpTestingController);
+    const guestHarness = await RouterTestingHarness.create('/vehicules');
+    guestHttp.expectOne('/api/vehicules').flush(sampleCars);
+    guestHttp.expectOne('/api/categories').flush(sampleCategories);
+    guestHttp.expectOne('/api/agences').flush([{ nom: 'Tunis-Carthage', statut: 'ACTIVE' }]);
+    guestHarness.detectChanges();
+    expect(guestHarness.routeNativeElement!.querySelector('.rec-star-box')).toBeNull();
+    guestHttp.verify();
+
+    // 2. Signed-in client -> requests /api/reservations/recommandations and shows 3 cards in .rec-star-box
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: Auth,
+          useValue: {
+            user: () => ({ id: 'kc-client-1', name: 'client', initials: 'CL', role: 'CLIENT', email: 'client@driveaway.tn' }),
+          },
+        },
+      ],
+    });
+    const authHttp = TestBed.inject(HttpTestingController);
+    const authHarness = await RouterTestingHarness.create('/vehicules');
+    authHttp.expectOne('/api/vehicules').flush(sampleCars);
+    authHttp.expectOne('/api/categories').flush(sampleCategories);
+    authHttp.expectOne('/api/agences').flush([{ nom: 'Tunis-Carthage', statut: 'ACTIVE' }]);
+    authHttp.expectOne('/api/users/keycloak/kc-client-1').flush({ idUser: 42, email: 'client@driveaway.tn' });
+
+    const recReq = authHttp.expectOne('/api/reservations/recommandations');
+    expect(recReq.request.method).toBe('POST');
+    expect(recReq.request.body.clientId).toBe(42);
+    recReq.flush({
+      modeleIa: 'gemini-2.5-flash',
+      utiliseIa: true,
+      totalReservationsAnalysees: 3,
+      resumeProfil: 'Client fidèle aux SUV et berlines récentes.',
+      top3: [
+        { idVehicule: 2, marque: 'BMW', modele: 'X5', categorie: 'SUV', prixJournalier: 690, images: ['/uploads/x5-custom.jpg'], score: 97, raison: 'Votre SUV favori.' },
+        { idVehicule: 3, marque: 'Audi', modele: 'A4', categorie: 'Citadine', prixJournalier: 380, images: ['/uploads/a4-front.png'], score: 91, raison: 'Consultée récemment.' },
+        { idVehicule: 1, marque: 'Renault', modele: 'Clio', categorie: 'Citadine', prixJournalier: 145, images: [], score: 82, raison: 'Économique en ville.' },
+      ],
+    });
+    authHarness.detectChanges();
+
+    const box = authHarness.routeNativeElement!.querySelector('.rec-star-box')!;
+    expect(box).not.toBeNull();
+    expect(box.textContent).toContain('GEMINI 2.5 FLASH');
+    expect(box.querySelectorAll('.rec-card')).toHaveLength(3);
+    expect(box.querySelector('.rec-card')!.textContent).toContain('BMW X5');
+    authHttp.verify();
   });
 });

@@ -23,6 +23,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     Optional<Reservation> findFirstByVehiculeIdAndStatutInAndDateFinGreaterThanEqualOrderByDateDebutAsc(
             Long vehiculeId, Collection<StatutReservation> statuts, LocalDate date);
 
+    /** Historique complet des réservations d'un client (plus récentes en premier). */
+    List<Reservation> findByClientIdOrderByDateReservationDesc(Long clientId);
+
     /** Réservations d'un client filtrées sur une liste de statuts (ex. EN_ATTENTE, CONFIRMEE). */
     List<Reservation> findByClientIdAndStatutIn(Long clientId,
                                                 Collection<StatutReservation> statuts,

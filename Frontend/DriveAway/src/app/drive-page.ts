@@ -4,6 +4,7 @@ import { Auth } from './auth/auth';
 import { FacturationModule } from './facturation/facturation-module';
 import { ReservationsModule } from './reservations/reservations-module';
 import { UtilisateursModule } from './utilisateurs/utilisateurs-module';
+import { AiRecommendations, recordUserChoice } from './vehicules/ai-recommendations';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectorRef, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -143,6 +144,7 @@ function parseRentalDate(value: string): number {
     FacturationModule,
     ReservationsModule,
     UtilisateursModule,
+    AiRecommendations,
   ],
   templateUrl: './drive-page.html',
 })
@@ -184,6 +186,7 @@ export class DrivePage {
   protected availableOnly = false;
   protected detail: CatalogueCard = this.toStaticCard(featuredVehicle);
   protected galleryIndex = 0;
+  protected recTrigger = 0;
   protected branches = signal(agencies);
   protected match(key: string) {
     return this.inventory()?.find((car) => modelKey(car) === key);
@@ -451,9 +454,23 @@ export class DrivePage {
     });
   }
 
+  protected trackChoice(update: Parameters<typeof recordUserChoice>[1]) {
+    const u = this.auth.user();
+    if (!u || this.page !== 'vehicules') return;
+    recordUserChoice(u.id, update);
+    this.recTrigger += 1;
+  }
+
   protected openGallery(card: CatalogueCard, dialog: HTMLDialogElement) {
     this.detail = card;
     this.galleryIndex = 0;
+    if (card.idVehicule) {
+      this.trackChoice({
+        vehiculesConsultes: [card.idVehicule],
+        categoriesPreferees: card.category ? [card.category] : undefined,
+        marquesPreferees: card.marque ? [card.marque] : undefined,
+      });
+    }
     dialog.showModal();
   }
 

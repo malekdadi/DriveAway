@@ -15,7 +15,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record GeminiProperties(
         @DefaultValue("https://generativelanguage.googleapis.com") String url,
         @DefaultValue("") String cle,
-        @DefaultValue("gemini-3.5-flash-lite") String modele,
+        @DefaultValue("gemini-2.5-flash") String modele,
         @DefaultValue("30") int delaiSecondes
 ) {
     /** La clé ne doit pas apparaître dans les journaux. */

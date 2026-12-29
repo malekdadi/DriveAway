@@ -1,0 +1,65 @@
+@if (auth.user()) {
+  <section class="rec-star-box" aria-label="Top 3 recommandations IA">
+    <div class="rec-head">
+      <div class="rec-title-wrap">
+        <span class="rec-star-icon" aria-hidden="true">★</span>
+        <div>
+          <p class="eyebrow">
+            TOP 3 POUR VOUS · {{ result()?.utiliseIa ? 'GEMINI 2.5 FLASH' : 'HISTORIQUE & CHOIX' }}
+          </p>
+          <h2>Vos 3 voitures recommandées</h2>
+          <p class="rec-summary">
+            {{ result()?.resumeProfil || 'Analyse de vos réservations et préférences en cours…' }}
+          </p>
+        </div>
+      </div>
+      <div class="actions">
+        @if (result()?.totalReservationsAnalysees) {
+          <span class="badge">{{ result()!.totalReservationsAnalysees }} résa analysée(s)</span>
+        }
+        <button type="button" class="mini" [disabled]="loading()" (click)="refresh()">
+          {{ loading() ? 'Analyse…' : 'Actualiser ★' }}
+        </button>
+      </div>
+    </div>
+
+    @if (loading() && !result()) {
+      <div class="skeleton" role="status">Analyse IA de vos préférences et réservations…</div>
+    } @else if (result()?.top3?.length) {
+      <div class="rec-grid">
+        @for (item of result()!.top3; track item.idVehicule; let idx = $index) {
+          <article class="rec-card">
+            <div class="rec-photo">
+              @if (photoFor(item); as src) {
+                <img [src]="src" [alt]="item.marque + ' ' + item.modele" loading="lazy" />
+              }
+              <span class="rec-rank">★ Top {{ idx + 1 }}</span>
+              <span class="rec-score">{{ item.score }}%</span>
+            </div>
+            <div class="rec-body">
+              <span class="car-category">{{ item.categorie || 'Véhicule' }}</span>
+              <h3>{{ item.marque }} {{ item.modele }}</h3>
+              <p class="rec-reason">{{ item.raison }}</p>
+              <div class="rec-foot">
+                <div>
+                  @if (item.prixJournalier) {
+                    <strong>{{ item.prixJournalier }} DT</strong><small> / jour</small>
+                  } @else {
+                    <strong>Sur devis</strong>
+                  }
+                </div>
+                <a
+                  class="outline"
+                  routerLink="/reservations"
+                  [queryParams]="bookingParams(item)"
+                >
+                  Réserver ↗
+                </a>
+              </div>
+            </div>
+          </article>
+        }
+      </div>
+    }
+  </section>
+}

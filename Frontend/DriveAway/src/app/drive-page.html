@@ -20,6 +20,7 @@
             type="search"
             placeholder="Marque, modèle, plaque..."
             [(ngModel)]="query"
+            (change)="query.trim() && trackChoice({ recherches: [query.trim()] })"
         /></label>
         <label
           >Marque<select
@@ -27,6 +28,7 @@
             [optional]="true"
             class="form-select"
             [(ngModel)]="brandFilter"
+            (ngModelChange)="$event && trackChoice({ marquesPreferees: [$event] })"
           >
             <option value="">Toutes</option>
             @for (b of brands; track b) {
@@ -96,6 +98,7 @@
             type="number"
             [minValue]="0"
             [(ngModel)]="maxPrice"
+            (change)="maxPrice != null && trackChoice({ budgetMax: maxPrice })"
         /></label>
         <div class="d-flex align-items-center gap-2">
           <input id="avail" type="checkbox" [(ngModel)]="availableOnly" /><label for="avail"
@@ -131,7 +134,7 @@
                 type="button"
                 [class.selected]="category === item"
                 [attr.aria-pressed]="category === item"
-                (click)="category = item"
+                (click)="category = item; item !== 'Toutes' && trackChoice({ categoriesPreferees: [item] })"
               >
                 {{ item }}
               </button>
@@ -158,6 +161,15 @@
             </select>
           </label>
         </div>
+      }
+      @if (page === 'vehicules' && auth.user()) {
+        <app-ai-recommendations
+          [agency]="agency"
+          [returnAgency]="returnAgency"
+          [start]="start"
+          [end]="end"
+          [refreshTrigger]="recTrigger"
+        />
       }
       @let cars = page === 'accueil' ? highlights : filteredVehicles;
       @if (page === 'vehicules') {

@@ -4,7 +4,10 @@ import com.driveaway.reservation.dto.ProlongationRequest;
 import com.driveaway.reservation.dto.ReservationConflitResponse;
 import com.driveaway.reservation.dto.ReservationRequest;
 import com.driveaway.reservation.dto.ReservationResponse;
+import com.driveaway.reservation.dto.recommandation.RecommandationRequest;
+import com.driveaway.reservation.dto.recommandation.RecommandationTopResponse;
 import com.driveaway.reservation.model.StatutReservation;
+import com.driveaway.reservation.service.RecommandationService;
 import com.driveaway.reservation.service.ReservationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -29,9 +32,11 @@ import java.util.Map;
 public class ReservationController {
 
     private final ReservationService service;
+    private final RecommandationService recommandationService;
 
-    public ReservationController(ReservationService service) {
+    public ReservationController(ReservationService service, RecommandationService recommandationService) {
         this.service = service;
+        this.recommandationService = recommandationService;
     }
 
     @Operation(summary = "Créer une réservation (statut EN_ATTENTE)")
@@ -124,6 +129,13 @@ public class ReservationController {
     @PatchMapping("/{id}/annulation")
     public ReservationResponse annuler(@PathVariable Long id) {
         return service.annuler(id);
+    }
+
+    @Operation(summary = "Recommander le Top 3 de véhicules pour un client authentifié (Gemini 2.5 Flash)")
+    @ApiResponse(responseCode = "200", description = "Top 3 personnalisé généré")
+    @PostMapping("/recommandations")
+    public RecommandationTopResponse recommanderTop3(@RequestBody(required = false) RecommandationRequest req) {
+        return recommandationService.recommanderTop3(req);
     }
 
     @Operation(summary = "Supprimer une réservation")

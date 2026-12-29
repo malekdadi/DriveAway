@@ -183,6 +183,14 @@ class ApiGatewayApplicationTests {
             client.get().uri("/api/reservations/" + url).exchange()
                     .expectStatus().value(code -> assertTrue(code != 401 && code != 403, url + " : " + code));
         }
+
+        // Recommandations IA : interdites aux invités (401), accessibles aux clients connectés
+        webTestClient.post().uri("/api/reservations/recommandations")
+                .contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
+                .exchange().expectStatus().isUnauthorized();
+        client.post().uri("/api/reservations/recommandations")
+                .contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
+                .exchange().expectStatus().value(code -> assertTrue(code != 401 && code != 403));
     }
 
     @Test
