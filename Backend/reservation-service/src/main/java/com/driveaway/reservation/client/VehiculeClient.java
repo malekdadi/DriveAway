@@ -15,6 +15,7 @@ public interface VehiculeClient {
 
     String STATUT_DISPONIBLE = "DISPONIBLE";
     String STATUT_LOUE = "LOUE";
+    String STATUT_EN_MAINTENANCE = "EN_MAINTENANCE";
 
     @GetMapping("/{id}")
     VehiculeDto getVehicule(@PathVariable("id") Long id);

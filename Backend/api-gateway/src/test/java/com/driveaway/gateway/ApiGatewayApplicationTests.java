@@ -162,6 +162,30 @@ class ApiGatewayApplicationTests {
     }
 
     @Test
+    void amendesEtObjetsTrouvesReservesALAgence() {
+        WebTestClient client = webTestClient.mutateWith(SecurityMockServerConfigurers.mockJwt()
+                .authorities(new SimpleGrantedAuthority("ROLE_CLIENT")));
+        for (String url : new String[]{"amendes", "amendes/responsable", "accidents", "objets-trouves", "objets-perdus"}) {
+            client.get().uri("/api/reservations/" + url).exchange().expectStatus().isForbidden();
+        }
+        for (String url : new String[]{"amendes", "amendes/lecture", "objets-trouves"}) {
+            client.post().uri("/api/reservations/" + url).contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
+                    .exchange().expectStatus().isForbidden();
+        }
+        for (String url : new String[]{"amendes/1/paiement", "accidents/1/cloture", "objets-trouves/1/remise",
+                "objets-trouves/1/refus"}) {
+            client.patch().uri("/api/reservations/" + url).exchange().expectStatus().isForbidden();
+        }
+        client.delete().uri("/api/reservations/amendes/1").exchange().expectStatus().isForbidden();
+        client.delete().uri("/api/reservations/objets-trouves/1").exchange().expectStatus().isForbidden();
+        // Côté client : pas bloqué par la sécurité (le service n'est pas lancé pendant le test)
+        for (String url : new String[]{"1/amendes", "1/accidents", "1/objets-perdus"}) {
+            client.get().uri("/api/reservations/" + url).exchange()
+                    .expectStatus().value(code -> assertTrue(code != 401 && code != 403, url + " : " + code));
+        }
+    }
+
+    @Test
     void gatewayStatusEndpointResponds() {
         Map<String, Object> status = dashboardController.getStatus().block();
         assertNotNull(status);

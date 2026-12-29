@@ -35,6 +35,17 @@ public interface ContratRepository extends JpaRepository<Contrat, Long> {
     List<Contrat> findByStatutAndDateFinPrevueAvant(@Param("statut") StatutContrat statut,
                                                     @Param("date") LocalDate date);
 
+    /** Contrats dont le client avait la voiture ce jour-là, d'après les dates réelles de départ et de retour. */
+    @Query("""
+            SELECT c FROM Contrat c JOIN FETCH c.reservation r
+            WHERE r.vehiculeId = :vehiculeId
+              AND c.kilometrageDepart IS NOT NULL
+              AND c.dateDebutEffective <= :date
+              AND (c.dateRetourEffective IS NULL OR c.dateRetourEffective >= :date)
+            ORDER BY c.dateDebutEffective, c.idContrat
+            """)
+    List<Contrat> locationsLe(@Param("vehiculeId") Long vehiculeId, @Param("date") LocalDate date);
+
     /** Somme des montants finaux des contrats TERMINE dont le retour effectif est dans [debut, fin]. */
     @Query("""
             SELECT COALESCE(SUM(c.montantFinal), 0) FROM Contrat c

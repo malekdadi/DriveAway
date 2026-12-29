@@ -5,6 +5,9 @@ spring:
     username: sa
     password:
     driver-class-name: org.h2.Driver
+  sql:
+    init:
+      mode: never   # migration.sql est pour MySQL
   jpa:
     hibernate:
       ddl-auto: create-drop
@@ -15,6 +18,13 @@ spring:
 driveaway:
   signature:
     afficher-code-demo: true
+  # Pas de tâche planifiée pendant les tests : elles sont appelées directement quand un test en a besoin
+  planification:
+    active: false
+  # Aucun appel réel à l'IA pendant les tests (les tests simulent LecteurPermis)
+  ia:
+    active: false
+    permis-obligatoire: false   # règle testée dans PermisIntegrationTest
 
 eureka:
   client:

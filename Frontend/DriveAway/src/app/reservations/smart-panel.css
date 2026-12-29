@@ -1,0 +1,145 @@
+/* Permis et état des lieux : même cadre fin, une ligne par élément. */
+.panel {
+  display: grid;
+  gap: 10px;
+  max-width: none;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+header,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+:is(header, .row) > div:not(.actions) {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+h4,
+p {
+  margin: 0;
+}
+h4 {
+  font-size: 0.95rem;
+}
+small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.row {
+  min-height: 50px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 0.88rem;
+}
+/* « row » est aussi une grille Bootstrap, qui étire chaque élément sur toute la largeur. */
+.row {
+  margin: 0;
+}
+.row > * {
+  width: auto;
+  margin-top: 0;
+}
+.row > div {
+  padding-inline: 0;
+}
+.file {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-height: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.file:focus-within {
+  outline: 2px solid var(--action-red);
+  outline-offset: 2px;
+}
+.file.off {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.moments {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+}
+.moment {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.photos {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.photos > * {
+  position: relative;
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--paper);
+}
+.photos img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photos button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #a3121f;
+  font-size: 0.7rem;
+}
+.gone {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.add {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  align-items: end;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.sums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 0.85rem;
+}

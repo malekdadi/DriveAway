@@ -3,17 +3,20 @@ package com.driveaway.reservation.service;
 import com.driveaway.reservation.dto.CalendrierPrixResponse;
 import com.driveaway.reservation.dto.CalendrierPrixResponse.NiveauDemande;
 import com.driveaway.reservation.dto.CalendrierPrixResponse.Offre;
+import com.driveaway.reservation.dto.CalendrierPrixResponse.RemiseDuree;
 import com.driveaway.reservation.dto.CalendrierPrixResponse.SuggestionDuree;
 import com.driveaway.reservation.dto.flotte.TarifAllerSimpleResponse;
 import com.driveaway.reservation.exception.BadRequestException;
 import com.driveaway.reservation.model.Reservation;
 import com.driveaway.reservation.model.StatutReservation;
+import com.driveaway.reservation.repository.DemandeAttenteRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -47,9 +50,11 @@ public class CalendrierPrixService {
             EnumSet.of(StatutReservation.EN_ATTENTE, StatutReservation.CONFIRMEE);
 
     private final FlotteService flotteService;
+    private final DemandeAttenteRepository demandeAttenteRepository;
 
-    public CalendrierPrixService(FlotteService flotteService) {
+    public CalendrierPrixService(FlotteService flotteService, DemandeAttenteRepository demandeAttenteRepository) {
         this.flotteService = flotteService;
+        this.demandeAttenteRepository = demandeAttenteRepository;
     }
 
     public CalendrierPrixResponse calendrier(Long vehiculeId, LocalDate debutFenetre, LocalDate finFenetre,
@@ -61,9 +66,17 @@ public class CalendrierPrixService {
 
         // Une seule lecture en base pour tout le calendrier
         List<Reservation> flotte = flotteService.chargerFlotte();
-        List<Reservation> reservationsVehicule = flotte.stream()
+        List<Reservation> reservationsVehicule = new ArrayList<>(flotte.stream()
                 .filter(r -> r.getVehiculeId().equals(vehiculeId) && STATUTS_BLOQUANTS.contains(r.getStatut()))
-                .toList();
+                .toList());
+        // Dates bloquées pour un client de la liste d'attente : la réservation y serait refusée
+        demandeAttenteRepository.findBloquantVehicule(vehiculeId, premierDepart,
+                finFenetre.plusDays(DUREE_MAX_JOURS), LocalDateTime.now()).forEach(d -> {
+            Reservation blocage = new Reservation();
+            blocage.setDateDebut(d.getDateDebut());
+            blocage.setDateFin(d.getDateFin());
+            reservationsVehicule.add(blocage);
+        });
         long nbVehicules = flotte.stream().map(Reservation::getVehiculeId).distinct().count();
 
         // 1. Une offre par date de départ (la location doit se terminer dans la fenêtre)
@@ -100,10 +113,16 @@ public class CalendrierPrixService {
         int nbDisponibles = (int) offres.stream().filter(Offre::disponible).count();
         return new CalendrierPrixResponse(vehiculeId, premierDepart, finFenetre, dureeJours,
                 prixJournalier.setScale(2, RoundingMode.HALF_UP), agenceRetraitId, retour, nbDisponibles,
-                meilleureMarquee, offresMarquees, suggestions);
+                meilleureMarquee, offresMarquees, suggestions, remises());
     }
 
     // ---------- Étapes ----------
+
+    private static List<RemiseDuree> remises() {
+        return PALIERS_REMISE.stream()
+                .map(jours -> new RemiseDuree(jours, ReservationService.tauxRemisePourcent(jours)))
+                .toList();
+    }
 
     private TarifAllerSimpleResponse tarif(List<Reservation> flotte, LocalDate debut, LocalDate fin,
                                            BigDecimal prixJournalier, Long retrait, Long retour) {

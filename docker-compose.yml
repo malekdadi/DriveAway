@@ -164,6 +164,8 @@ services:
       SPRING_RABBITMQ_USER: guest
       SPRING_RABBITMQ_PASSWORD: guest
       SIGNATURE_URL_VERIFICATION: http://localhost:8080/api/reservations/contrats/verifier/
+      # IA gratuite (Google Gemini) : GEMINI_API_KEY=... dans le fichier .env, jamais ici
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
       - "8082:8082"
     depends_on:

@@ -9,6 +9,6 @@ import java.time.LocalDate;
 public record ProlongationRequest(
         @Schema(example = "2027-01-20", requiredMode = Schema.RequiredMode.REQUIRED,
                 description = "Doit être postérieure à la date de fin actuelle")
-        @NotNull(message = "nouvelle_date_fin obligatoire") LocalDate nouvelleDateFin
+        @NotNull(message = "nouvelleDateFin obligatoire") LocalDate nouvelleDateFin
 ) {
 }

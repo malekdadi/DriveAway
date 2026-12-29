@@ -1,0 +1,293 @@
+<section class="panel" aria-label="État des lieux">
+  <header>
+    <app-reservation-picture name="camera" />
+    <div>
+      <h4>
+        État des lieux{{ admin() ? ' · ' + carName() + ' · ' + contract().numeroContrat : '' }}
+      </h4>
+      <small>{{
+        admin()
+          ? 'Suivez les 4 étapes. L’IA compare les photos et remplit les dommages, vous gardez la décision.'
+          : 'Comparaison de la voiture entre le départ et le retour.'
+      }}</small>
+    </div>
+    @if (report(); as r) {
+      <span
+        class="badge"
+        [class.good]="r.statut === 'AUCUN_DOMMAGE'"
+        [class.danger]="r.statut === 'DOMMAGES_DETECTES'"
+        [class.pending]="r.statut === 'A_VERIFIER_MANUELLEMENT'"
+        >{{
+          r.statut === 'AUCUN_DOMMAGE'
+            ? 'Aucun dommage'
+            : r.statut === 'DOMMAGES_DETECTES'
+              ? 'Dommages constatés'
+              : 'À vérifier'
+        }}</span
+      >
+    }
+  </header>
+  <app-feedback [state]="this" />
+
+  @if (admin()) {
+    <ol class="flow">
+      @for (m of moments; track m.code) {
+        @let done = kmOf(m.code) != null;
+        <li [class.done]="done" [class.wait]="m.code === 'RETOUR' && !left">
+          <h5>{{ m.name }}</h5>
+          @if (m.code === 'RETOUR' && !left) {
+            <small>Quand le client ramène la voiture.</small>
+          } @else {
+            <div class="pair">
+              <div class="moment">
+                <span class="line">
+                  <strong>{{ m.photo }}</strong>
+                  @if (open(m.code) && of(m.code).length < max) {
+                    <label class="mini file" [class.off]="busy() || preparing()">
+                      <app-reservation-icon name="plus" />Ajouter
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/jpeg,image/png,image/webp"
+                        [disabled]="busy() || preparing()"
+                        [attr.aria-label]="'Ajouter une ' + m.photo.toLowerCase()"
+                        (change)="add($event, m.code)"
+                      />
+                    </label>
+                  }
+                </span>
+                @if (of(m.code).length) {
+                  <div class="photos big">
+                    @for (p of of(m.code); track p.idPhoto) {
+                      <div>
+                        <img [src]="p.src" [alt]="p.nomFichier" />
+                        @if (open(m.code) && !(m.code === 'RETOUR' && report())) {
+                          <button
+                            type="button"
+                            [disabled]="busy()"
+                            [attr.aria-label]="'Retirer ' + p.nomFichier"
+                            (click)="removePhoto(p)"
+                          >
+                            <app-reservation-icon name="close" />
+                          </button>
+                        }
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <small>{{
+                    done && m.code === 'DEPART'
+                      ? 'Aucune photo prise au départ.'
+                      : m.code === 'DEPART'
+                        ? 'Obligatoire avant d’enregistrer le départ : l’IA en a besoin au retour.'
+                        : 'Obligatoire avant d’enregistrer le retour : prenez la même vue qu’au départ.'
+                  }}</small>
+                }
+              </div>
+              @if (done) {
+                <div>
+                  <strong>{{ m.km }}</strong>
+                  <p class="km">{{ kmOf(m.code) }} km</p>
+                  @if (m.code === 'RETOUR') {
+                    <small>{{ kmOf('RETOUR')! - kmOf('DEPART')! }} km parcourus</small>
+                  }
+                </div>
+              } @else if (current().statut === 'EN_COURS') {
+                <form class="km-form" daForm (validSubmit)="saveKm(m.code)">
+                  <label
+                    >{{ m.km
+                    }}<input
+                      daField="integer"
+                      type="number"
+                      [name]="'km' + m.code"
+                      [minValue]="kmOf('DEPART') ?? 0"
+                      [maxValue]="1000000"
+                      [(ngModel)]="km"
+                  /></label>
+                  <button
+                    class="mini main"
+                    [disabled]="busy() || preparing() || photoMissing(m.code)"
+                  >
+                    <app-reservation-icon name="check" />{{ m.save }}
+                  </button>
+                </form>
+              }
+            </div>
+          }
+        </li>
+      }
+
+      <li [class.done]="!!report()" [class.wait]="!report() && !!missing">
+        <span class="line">
+          <h5>
+            {{ byHand ? 'Dommages notés à la main' : 'L’IA compare et remplit les dommages' }}
+          </h5>
+          @if (!missing && (!report() || editable)) {
+            <button class="mini" type="button" [disabled]="busy()" (click)="analyse()">
+              <app-reservation-icon name="search" />{{
+                report() ? 'Comparer de nouveau' : 'Comparer'
+              }}
+            </button>
+          }
+        </span>
+        @if (comparing()) {
+          <p role="status">L’IA compare les deux photos, cela peut prendre une minute…</p>
+        } @else if (report()?.remarque; as note) {
+          <small>{{ note }}</small>
+        } @else if (!report()) {
+          <small>{{ missing || 'Tout est prêt pour la comparaison.' }}</small>
+        }
+        @for (d of report()?.dommages; track d.numero) {
+          <div class="damage" [class.gone]="d.ecarte">
+            <label
+              >Dommage<select
+                [name]="'type' + d.numero"
+                [disabled]="busy() || !editable || d.ecarte"
+                [ngModel]="d.type"
+                (ngModelChange)="correct(d, { type: $event })"
+              >
+                @for (k of kindCodes; track k) {
+                  <option [value]="k">{{ kinds[k] }}</option>
+                }
+              </select></label
+            >
+            <label
+              >Gravité<select
+                [name]="'gravite' + d.numero"
+                [disabled]="busy() || !editable || d.ecarte"
+                [ngModel]="d.gravite"
+                (ngModelChange)="correct(d, { gravite: $event })"
+              >
+                @for (l of levelCodes; track l) {
+                  <option [value]="l">{{ levels[l] }}</option>
+                }
+              </select></label
+            >
+            <label
+              >Où ?<input
+                #place
+                maxlength="150"
+                [value]="d.emplacement ?? ''"
+                [disabled]="busy() || !editable || d.ecarte"
+                (change)="correct(d, { emplacement: place.value })"
+            /></label>
+            <div>
+              <small>Prix</small><strong class="km">{{ money(d.montant) }}</strong>
+            </div>
+            @if (d.ecarte) {
+              <small>Non facturé</small>
+            } @else {
+              <button
+                class="mini danger"
+                type="button"
+                [disabled]="busy()"
+                (click)="dismiss(d.numero)"
+              >
+                <app-reservation-icon name="close" />Ne pas facturer
+              </button>
+            }
+          </div>
+        }
+        @if (returned && (!report() || editable)) {
+          <details [open]="!of('DEPART').length">
+            <summary>
+              {{ byHand ? 'Ajouter un dommage' : 'Ajouter un dommage que l’IA n’a pas vu' }}
+            </summary>
+            <form
+              class="damage"
+              daForm
+              #f="ngForm"
+              (validSubmit)="addDamage(); f.control.markAsUntouched(); f.control.markAsPristine()"
+            >
+              <label
+                >Dommage<select name="type" [(ngModel)]="draft.type">
+                  @for (k of kindCodes; track k) {
+                    <option [value]="k">{{ kinds[k] }}</option>
+                  }
+                </select></label
+              >
+              <label
+                >Gravité<select name="gravite" [(ngModel)]="draft.gravite">
+                  @for (l of levelCodes; track l) {
+                    <option [value]="l">{{ levels[l] }}</option>
+                  }
+                </select></label
+              >
+              <label
+                >Où ?<input
+                  daField="text"
+                  name="emplacement"
+                  [limit]="150"
+                  match=".*[A-Za-zÀ-ÿ؀-ۿ]{2,}.*"
+                  matchMessage="Écrivez avec des mots"
+                  placeholder="Portière avant gauche"
+                  [(ngModel)]="draft.emplacement"
+              /></label>
+              <button class="mini" [disabled]="busy()">
+                <app-reservation-icon name="plus" />Ajouter
+              </button>
+            </form>
+          </details>
+        }
+      </li>
+
+      <li [class.done]="!!report() && !editable" [class.wait]="!returned">
+        <h5>Validation et caution</h5>
+        @if (!returned) {
+          <small>Après le retour de la voiture.</small>
+        } @else if (!report() || editable) {
+          <p>
+            À retenir sur la caution de {{ money(current().caution) }} :
+            <strong>{{ money(toCharge) }}</strong>
+          </p>
+          <button
+            class="button"
+            type="button"
+            [disabled]="busy() || comparing()"
+            (click)="validate()"
+          >
+            <app-reservation-icon name="check" />{{
+              charged ? 'Valider et retenir sur la caution' : 'Valider sans dommage'
+            }}
+          </button>
+        } @else {
+          <ng-container [ngTemplateOutlet]="sums" />
+        }
+      </li>
+    </ol>
+  } @else if (report(); as r) {
+    @if (r.remarque && r.statut !== 'A_VERIFIER_MANUELLEMENT') {
+      <small>{{ r.remarque }}</small>
+    }
+    @for (d of r.dommages; track d.numero) {
+      <div class="row">
+        <div [class.gone]="d.ecarte">
+          <strong>{{ kinds[d.type] }} · gravité {{ levels[d.gravite].toLowerCase() }}</strong>
+          <small>{{ d.emplacement }}</small>
+        </div>
+        <span [class.gone]="d.ecarte">{{ money(d.montant) }}</span>
+      </div>
+    }
+    @if (r.statut !== 'A_VERIFIER_MANUELLEMENT') {
+      <ng-container [ngTemplateOutlet]="sums" />
+    }
+  }
+
+  <ng-template #sums>
+    @if (report(); as r) {
+      <p class="sums">
+        <span
+          >Retenu sur la caution : <strong>{{ money(r.retenueCaution) }}</strong></span
+        >
+        <span
+          >Caution rendue : <strong>{{ money(r.cautionRestituee) }}</strong></span
+        >
+        @if (r.resteAPayer) {
+          <span
+            >Reste à payer : <strong>{{ money(r.resteAPayer) }}</strong></span
+          >
+        }
+      </p>
+    }
+  </ng-template>
+</section>

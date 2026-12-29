@@ -1,0 +1,153 @@
+/* Une ligne : départ, retour, durée ; dessous, durées rapides et dates choisies. */
+.trip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 240px;
+  align-items: center;
+}
+.field {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 100%;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  transition: background 0.2s;
+}
+.field + .field {
+  border-left: 1px solid var(--line);
+}
+label.field:hover {
+  background: var(--paper);
+}
+.field:first-child {
+  border-top-left-radius: 11px;
+}
+.field-body {
+  display: grid;
+  flex: 1;
+  gap: 0;
+  min-width: 0;
+}
+.field-name {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.field app-reservation-picture {
+  width: 24px;
+  height: 24px;
+}
+.field select {
+  appearance: none;
+  min-height: 22px;
+  margin: 0;
+  padding: 0 16px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%236b7f96' stroke-width='1.6'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E")
+    right center / 10px no-repeat;
+  font-size: 0.86rem;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.field select option {
+  background: var(--surface);
+}
+.presets,
+.counter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.presets {
+  grid-column: 1 / 3;
+  gap: 6px;
+  padding: 8px 12px;
+}
+.trip-dates {
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+.trip-dates strong {
+  color: var(--ink);
+}
+.counter button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.62rem;
+  transition:
+    border-color 0.18s,
+    color 0.18s;
+}
+.counter button:hover {
+  border-color: var(--ink);
+}
+.counter button:disabled {
+  border-color: var(--line);
+  color: var(--muted);
+}
+.counter {
+  flex-wrap: nowrap;
+}
+.counter output {
+  min-width: 54px;
+  text-align: center;
+  font-size: 0.86rem;
+  font-weight: 750;
+}
+.presets button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.presets button:hover,
+.presets [aria-pressed='true'] {
+  border-color: var(--ink);
+}
+.presets [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.presets b {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--positive);
+  color: var(--success);
+  font-size: 0.68rem;
+}
+@media (max-width: 620px) {
+  .counter button {
+    width: 34px;
+    height: 34px;
+  }
+  .trip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .field + .field {
+    border-left: 0;
+  }
+  .presets {
+    grid-column: auto;
+  }
+  .trip-dates {
+    padding-top: 0;
+  }
+}

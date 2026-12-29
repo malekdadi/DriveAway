@@ -73,6 +73,10 @@ public class Reservation {
     @Column(name = "motif_annulation", length = 20)
     private MotifAnnulation motifAnnulation;
 
+    /** Moment de l'annulation ou du refus : prouve si elle a eu lieu plus ou moins de 48 h avant le départ. */
+    @Column(name = "date_annulation")
+    private LocalDateTime dateAnnulation;
+
     /**
      * Véhicule réservé à l'origine, avant un remplacement / surclassement (null si jamais remplacé).
      * Reste le premier véhicule même après plusieurs remplacements.

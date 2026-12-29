@@ -1,0 +1,197 @@
+@if (!readOnly() || lost().length || error()) {
+  <section class="panel" aria-label="Objets oubliés">
+    <header>
+      <app-reservation-picture name="key" />
+      <div>
+        <h4>{{ reservationId() == null ? 'Objets trouvés' : 'Objet oublié' }}</h4>
+        <small>{{
+          reservationId() == null
+            ? 'Notez l’objet : il est comparé aux objets que les clients cherchent dans la même voiture.'
+            : 'Décrivez l’objet laissé dans la voiture : vous êtes prévenu si l’agence le trouve.'
+        }}</small>
+      </div>
+      @if (!readOnly() && !step()) {
+        <button class="mini main" type="button" [disabled]="busy()" (click)="start()">
+          <app-reservation-icon name="plus" />{{
+            reservationId() == null ? 'Noter un objet trouvé' : 'J’ai oublié un objet'
+          }}
+        </button>
+      }
+    </header>
+    <app-feedback [state]="this" />
+
+    @if (step()) {
+      <form class="declare" daForm (validSubmit)="step() === 'text' ? analyse() : save()">
+        @if (reservationId() == null) {
+          <div class="fields">
+            <label
+              >Voiture<select daField="choice" name="car" [(ngModel)]="form.vehiculeId">
+                <option [ngValue]="null" disabled>À choisir</option>
+                @for (c of cars(); track c.idVehicule) {
+                  <option [ngValue]="c.idVehicule">{{ car(c.idVehicule) }}</option>
+                }
+              </select></label
+            >
+            <label
+              >Trouvé le<input
+                daField="date"
+                type="date"
+                name="date"
+                [minValue]="oldest"
+                [maxDate]="today"
+                [(ngModel)]="form.dateTrouve"
+            /></label>
+          </div>
+        }
+        <label
+          >Description, un seul objet à la fois<input
+            daField="text"
+            name="description"
+            [limit]="500"
+            match=".*[A-Za-zÀ-ÿ؀-ۿ]{2,}.*"
+            matchMessage="Écrivez avec des mots"
+            [readonly]="step() === 'form'"
+            [placeholder]="
+              reservationId() == null
+                ? 'Exemple : Ray-Ban noires sous le siège avant'
+                : 'Exemple : lunettes noires oubliées sur le siège arrière'
+            "
+            [(ngModel)]="form.description"
+        /></label>
+        @if (step() === 'form') {
+          @if (note()) {
+            <p class="note" role="alert">{{ note() }}</p>
+          } @else {
+            <p>Vérifiez le type et la couleur : ils servent à retrouver l’objet.</p>
+          }
+          <div class="fields">
+            <label
+              >Type d’objet<select daField="choice" name="type" [(ngModel)]="form.categorie">
+                <option [ngValue]="null" disabled>À choisir</option>
+                @for (t of types; track t[0]) {
+                  <option [ngValue]="t[0]">{{ t[1] }}</option>
+                }
+              </select></label
+            >
+            <label
+              >Couleur<select name="colour" [(ngModel)]="form.couleur">
+                <option [ngValue]="null">Je ne sais pas</option>
+                @for (c of colours; track c[0]) {
+                  <option [ngValue]="c[0]">{{ c[1] }}</option>
+                }
+              </select></label
+            >
+          </div>
+        }
+        <div class="actions">
+          @if (step() === 'text') {
+            <button
+              class="button"
+              [disabled]="
+                busy() ||
+                !form.description.trim() ||
+                (reservationId() == null && form.vehiculeId === null)
+              "
+            >
+              <app-reservation-icon name="next" />{{ busy() ? 'Lecture en cours…' : 'Continuer' }}
+            </button>
+          } @else {
+            <button class="button" [disabled]="busy() || form.categorie === null">
+              <app-reservation-icon name="check" />{{
+                reservationId() == null ? 'Enregistrer l’objet' : 'Envoyer la déclaration'
+              }}
+            </button>
+            <button class="outline" type="button" [disabled]="busy()" (click)="step.set('text')">
+              <app-reservation-icon name="back" />Changer la description
+            </button>
+          }
+          <button class="outline" type="button" [disabled]="busy()" (click)="step.set('')">
+            <app-reservation-icon name="close" />Annuler
+          </button>
+        </div>
+      </form>
+    }
+
+    @for (f of found(); track f.idObjetTrouve) {
+      <div class="row">
+        <div>
+          <strong>{{ f.description }}</strong>
+          <small>{{ kind(f) }}</small>
+          <small>{{ car(f.vehiculeId) }} · trouvé le {{ frDate(f.dateTrouve) }}</small>
+        </div>
+        <span
+          class="badge"
+          [class.good]="f.dateRemise"
+          [class.pending]="!f.dateRemise && f.correspondances.length"
+          >{{
+            f.dateRemise
+              ? 'Rendu'
+              : f.correspondances.length
+                ? 'Correspondance'
+                : 'Aucune correspondance'
+          }}</span
+        >
+        @if (!f.dateRemise) {
+          <button class="mini" type="button" [disabled]="busy()" (click)="remove(f)">
+            <app-reservation-icon name="delete" />{{
+              deleting() === f.idObjetTrouve ? 'Confirmer la suppression' : 'Supprimer'
+            }}
+          </button>
+        }
+      </div>
+      @for (l of f.correspondances; track l.idObjetPerdu) {
+        <div class="row note">
+          <div>
+            <strong>{{ client(l.clientId) }}</strong> cherche : « {{ l.description }} »
+            <small
+              >{{ kind(l) }} · réservation n° {{ l.reservationId }}. Demandez un détail avant de
+              rendre l’objet.</small
+            >
+          </div>
+          <button class="mini" type="button" [disabled]="busy()" (click)="give(f, l)">
+            <app-reservation-icon name="check" />Rendu au client
+          </button>
+          <button class="mini" type="button" [disabled]="busy()" (click)="reject(f, l)">
+            <app-reservation-icon name="close" />Pas le bon objet
+          </button>
+        </div>
+      }
+    } @empty {
+      @if (reservationId() == null && !busy() && !error()) {
+        <small>Aucun objet trouvé.</small>
+      }
+    }
+
+    @if (reservationId() == null && lost().length) {
+      <h4>Cherchés par les clients</h4>
+    }
+    @for (l of lost(); track l.idObjetPerdu) {
+      <div class="row">
+        <div>
+          <strong>{{ l.description }}</strong>
+          <small>{{ kind(l) }}</small>
+          @if (reservationId() == null) {
+            <small
+              >{{ car(l.vehiculeId) }} · {{ client(l.clientId) }}, réservation n°
+              {{ l.reservationId }}</small
+            >
+          } @else if (l.statut === 'PROPOSE') {
+            <small>Un objet ressemblant est à l’agence : passez le vérifier.</small>
+          }
+        </div>
+        <span
+          class="badge"
+          [class.good]="l.statut === 'RENDU'"
+          [class.pending]="l.statut === 'PROPOSE'"
+          >{{
+            l.statut === 'RENDU'
+              ? 'Rendu'
+              : l.statut === 'PROPOSE'
+                ? 'Peut-être retrouvé'
+                : 'Recherché'
+          }}</span
+        >
+      </div>
+    }
+  </section>
+}

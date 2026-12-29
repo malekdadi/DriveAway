@@ -3,6 +3,7 @@ package com.driveaway.reservation.controller;
 import com.driveaway.reservation.dto.options.*;
 import com.driveaway.reservation.service.OptionService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -41,6 +42,9 @@ public class OptionController {
 
     @Operation(summary = "Définir le stock d'un équipement dans une agence (ex. 3 sièges bébé à l'agence 1)",
             description = "Sans stock saisi, un équipement à stock limité n'est pas disponible dans l'agence.")
+    @ApiResponse(responseCode = "200", description = "Stock enregistré")
+    @ApiResponse(responseCode = "404", description = "Option inconnue")
+    @ApiResponse(responseCode = "409", description = "Cette option n'a pas de stock limité")
     @PutMapping("/options/stock/{agenceId}/{code}")
     public StockResponse definirStock(@PathVariable Long agenceId, @PathVariable String code,
                                       @Valid @RequestBody StockRequest req) {
@@ -60,6 +64,8 @@ public class OptionController {
     // ---------- Options d'une réservation ----------
 
     @Operation(summary = "Options d'une réservation, avec le détail des prix")
+    @ApiResponse(responseCode = "200", description = "Options de la réservation")
+    @ApiResponse(responseCode = "404", description = "Réservation introuvable")
     @GetMapping("/{id}/options")
     public OptionsReservationResponse consulter(@PathVariable Long id) {
         return service.consulter(id);
@@ -69,6 +75,9 @@ public class OptionController {
             description = "400 : quantité trop grande, conducteur de moins de 21 ans, option en double. "
                     + "409 : stock épuisé dans l'agence, assurance tous risques manquante pour un SUV, "
                     + "réservation annulée/terminée ou contrat signé. montant_estime est mis à jour.")
+    @ApiResponse(responseCode = "200", description = "Options enregistrées, montant recalculé")
+    @ApiResponse(responseCode = "404", description = "Réservation ou option introuvable")
+    @ApiResponse(responseCode = "409", description = "Stock épuisé, assurance obligatoire manquante ou contrat signé")
     @PutMapping("/{id}/options")
     public OptionsReservationResponse choisir(@PathVariable Long id, @Valid @RequestBody OptionsReservationRequest req) {
         return service.choisir(id, req);

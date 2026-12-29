@@ -13,6 +13,10 @@ import com.driveaway.reservation.exception.ConflictException;
 import com.driveaway.reservation.exception.ResourceNotFoundException;
 import com.driveaway.reservation.model.*;
 import com.driveaway.reservation.repository.ContratRepository;
+import com.driveaway.reservation.repository.DossierAccidentRepository;
+import org.springframework.beans.factory.annotation.Value;
+import com.driveaway.reservation.repository.RapportEtatLieuxRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -22,8 +26,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -35,28 +41,66 @@ public class ContratService {
     private final ContratPdfGenerator pdfGenerator;
     private final VehiculeClient vehiculeClient;
     private final ReservationProducer reservationProducer;
+    private final OptionService optionService;
+    private final BigDecimal cautionParDefaut;
+    private final ApplicationEventPublisher evenementsInternes;
+    private final VerificationPermisService verificationPermis;
+    private final RapportEtatLieuxRepository rapportEtatLieuxRepository;
+    private final DossierAccidentRepository dossierAccidentRepository;
 
     public ContratService(ContratRepository contratRepository, ReservationService reservationService,
                           ContratPdfGenerator pdfGenerator, VehiculeClient vehiculeClient,
-                          ReservationProducer reservationProducer) {
+                          ReservationProducer reservationProducer, OptionService optionService,
+                          @Value("${driveaway.contrat.caution-par-defaut:500}") BigDecimal cautionParDefaut,
+                          ApplicationEventPublisher evenementsInternes, VerificationPermisService verificationPermis,
+                          RapportEtatLieuxRepository rapportEtatLieuxRepository,
+                          DossierAccidentRepository dossierAccidentRepository) {
         this.contratRepository = contratRepository;
         this.reservationService = reservationService;
         this.pdfGenerator = pdfGenerator;
         this.vehiculeClient = vehiculeClient;
         this.reservationProducer = reservationProducer;
+        this.optionService = optionService;
+        this.cautionParDefaut = cautionParDefaut;
+        this.evenementsInternes = evenementsInternes;
+        this.verificationPermis = verificationPermis;
+        this.rapportEtatLieuxRepository = rapportEtatLieuxRepository;
+        this.dossierAccidentRepository = dossierAccidentRepository;
     }
 
     /** Contrat au format PDF (numéro, dates, montants). Retourne le numéro et les octets du document. */
     @Transactional(readOnly = true)
     public ContratPdf genererPdf(Long id) {
         Contrat c = trouver(id);
-        return new ContratPdf(c.getNumeroContrat(), pdfGenerator.generer(c));
+        return new ContratPdf(c.getNumeroContrat(), pdfGenerator.generer(c,
+                optionService.consulter(c.getReservation().getIdReservation()).lignes(),
+                rapportEtatLieuxRepository.findByContratId(id).orElse(null)));
     }
 
     public record ContratPdf(String numeroContrat, byte[] contenu) {
     }
 
     // ---------- CREATE ----------
+    /**
+     * Dernière étape du parcours client : la réservation EN_ATTENTE est confirmée (avec les mêmes contrôles
+     * que pour l'agence, ex. assurance obligatoire) et son contrat est établi avec la caution par défaut.
+     * Peut être rappelée sans risque : si le contrat existe déjà, il est simplement renvoyé.
+     */
+    public ContratResponse etablir(Long reservationId) {
+        Reservation r = reservationService.trouver(reservationId);
+        Optional<Contrat> existant = contratRepository.findByReservationIdReservation(reservationId);
+        if (existant.isPresent()) {
+            return ContratResponse.from(existant.get());
+        }
+        if (r.getStatut() == StatutReservation.EN_ATTENTE) {
+            verificationPermis.exigerPermisClientValide(reservationId);   // avant de confirmer
+        }
+        if (r.getStatut() == StatutReservation.EN_ATTENTE) {
+            reservationService.confirmer(reservationId);
+        }
+        return creer(new ContratRequest(reservationId, cautionParDefaut));
+    }
+
     public ContratResponse creer(ContratRequest req) {
         Reservation r = reservationService.trouver(req.reservationId());
         if (r.getStatut() != StatutReservation.CONFIRMEE) {
@@ -66,9 +110,12 @@ public class ContratService {
             throw new ConflictException("Un contrat existe déjà pour la réservation " + r.getIdReservation());
         }
 
+        verificationPermis.exigerPermisClientValide(r.getIdReservation());
+
         Contrat c = new Contrat();
         c.setReservation(r);
         c.setNumeroContrat("TMP-" + UUID.randomUUID().toString().substring(0, 20));
+        c.setDateCreation(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
         c.setDateFinPrevue(r.getDateFin());                  // reprise de date_fin
         c.setMontantTotal(r.getMontantEstime());             // reprise de montant_estime
         c.setCaution(req.caution());
@@ -116,6 +163,7 @@ public class ContratService {
         LocalDate aujourdhui = LocalDate.now();
         return contratRepository.findByStatutAndDateFinPrevueAvant(StatutContrat.EN_COURS, aujourdhui)
                 .stream()
+                .filter(c -> c.getKilometrageDepart() != null)   // voiture jamais partie = rien à rendre
                 .map(c -> {
                     Reservation r = c.getReservation();
                     long joursRetard = ChronoUnit.DAYS.between(c.getDateFinPrevue(), aujourdhui);
@@ -169,6 +217,8 @@ public class ContratService {
             throw new ConflictException("Le contrat doit être signé électroniquement avant le départ du véhicule "
                     + "(POST /api/reservations/contrats/" + id + "/signature/code)");
         }
+        // Option : pas de départ sans permis du client vérifié VALIDE (driveaway.ia.permis-obligatoire)
+        verificationPermis.exigerPermisClientValide(c.getReservation().getIdReservation());
         // date_signature est fixée par la signature électronique (req.dateSignature est ignorée)
         c.setDateDebutEffective(req.dateDebutEffective() != null ? req.dateDebutEffective() : LocalDate.now());
         c.setKilometrageDepart(req.kilometrageDepart());
@@ -191,11 +241,12 @@ public class ContratService {
             throw new ConflictException("Enregistrez d'abord le départ du véhicule");
         }
         if (req.kilometrageRetour() < c.getKilometrageDepart()) {
-            throw new BadRequestException("kilometrage_retour doit être supérieur ou égal au kilométrage de départ");
+            throw new BadRequestException("Le kilométrage au retour ne peut pas être plus petit qu'au départ ("
+                    + c.getKilometrageDepart() + " km)");
         }
         LocalDate retour = req.dateRetourEffective() != null ? req.dateRetourEffective() : LocalDate.now();
         if (retour.isBefore(c.getDateDebutEffective())) {
-            throw new BadRequestException("date_retour_effective ne peut pas précéder le départ");
+            throw new BadRequestException("La date de retour ne peut pas être avant le départ");
         }
 
         c.setDateRetourEffective(retour);
@@ -213,6 +264,15 @@ public class ContratService {
         // Après commit : "vehiculeId:kmRetour" sur location.terminee + mise à jour directe du véhicule
         Long vehiculeId = c.getReservation().getVehiculeId();
         Integer km = req.kilometrageRetour();
+        if (dossierAccidentRepository.existsByContratIdContratAndStatut(id, StatutAccident.OUVERT)) {
+            // Accident déclaré : la voiture est contrôlée avant d'être relouée. "location.terminee" la rendrait
+            // DISPONIBLE, ce message part donc à la clôture du dossier (AccidentService).
+            ApresCommit.executer(() -> {
+                vehiculeClient.changerStatut(vehiculeId, VehiculeClient.STATUT_EN_MAINTENANCE);
+                vehiculeClient.changerKilometrage(vehiculeId, km);
+            });
+            return ContratResponse.from(c);
+        }
         ApresCommit.executer(() -> {
             reservationProducer.publierLocationTerminee(vehiculeId, km);
             vehiculeClient.changerStatut(vehiculeId, VehiculeClient.STATUT_DISPONIBLE);
@@ -232,17 +292,29 @@ public class ContratService {
             throw new BadRequestException("caution doit être >= 0");
         }
         c.setCaution(caution);
+        c.annulerCodeSignature();
         return ContratResponse.from(c);
     }
 
+    /**
+     * Résiliation avant le départ du véhicule. Une fois le véhicule parti, il est chez le client :
+     * le contrat se termine par l'enregistrement de son retour (sinon il resterait LOUE dans vehicule-service).
+     */
     public ContratResponse resilier(Long id) {
         Contrat c = trouver(id);
         exigerEnCours(c);
+        if (c.getKilometrageDepart() != null) {
+            throw new ConflictException("Le véhicule est déjà parti : enregistrez son retour au lieu de résilier");
+        }
         c.setStatut(StatutContrat.RESILIE);
         Reservation r = c.getReservation();
         r.setStatut(StatutReservation.ANNULEE);
         r.setMotifAnnulation(MotifAnnulation.RESILIATION);
+        r.setDateAnnulation(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
         ApresCommit.executer(() -> reservationProducer.publierReservationAnnulee(r));
+        // Le véhicule se libère sur la période : la liste d'attente peut en profiter
+        Long vehiculeId = r.getVehiculeId();
+        ApresCommit.executer(() -> evenementsInternes.publishEvent(new VehiculeLibereEvent(vehiculeId)));
         return ContratResponse.from(c);
     }
 
@@ -250,7 +322,12 @@ public class ContratService {
     public void supprimer(Long id) {
         Contrat c = trouver(id);
         if (c.getStatut() == StatutContrat.EN_COURS && c.getKilometrageDepart() != null) {
-            throw new ConflictException("Impossible de supprimer un contrat en cours : résiliez-le d'abord");
+            throw new ConflictException("Impossible de supprimer : le véhicule est parti, enregistrez d'abord son retour");
+        }
+        if (c.estSigne()) {
+            // Le PDF signé porte un QR code : supprimer le contrat le ferait passer pour un faux
+            throw new ConflictException("Un contrat signé électroniquement est conservé (vérification par QR code) : "
+                    + "il ne peut pas être supprimé");
         }
         contratRepository.delete(c);
     }

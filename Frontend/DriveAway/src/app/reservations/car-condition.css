@@ -1,0 +1,122 @@
+/* Quatre étapes numérotées, dans l'ordre où l'agent travaille. */
+.flow {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.flow > li {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 4px 0 22px 46px;
+  counter-increment: step;
+}
+.flow > li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--action-red);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+.flow > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 34px;
+  bottom: 4px;
+  left: 14px;
+  width: 2px;
+  background: var(--line);
+}
+.flow > .done::before {
+  content: '✓';
+  background: #0b7a5e;
+}
+.flow > .wait::before {
+  background: var(--line);
+  color: var(--muted);
+}
+h5 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+.wait h5 {
+  color: var(--muted);
+}
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 14px 24px;
+  align-items: start;
+}
+.photos.big {
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+}
+.photos.big > * {
+  aspect-ratio: 3 / 2;
+}
+.km {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+.km-form {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.km-form label {
+  width: 100%;
+}
+.damage {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 80px 160px;
+  gap: 10px;
+  align-items: end;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.damage > div {
+  padding-bottom: 8px;
+}
+details .damage {
+  margin-top: 10px;
+}
+summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.flow .button {
+  justify-self: start;
+}
+@media (max-width: 900px) {
+  .damage {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .damage {
+    grid-template-columns: 1fr;
+  }
+  .flow > li {
+    padding-left: 40px;
+  }
+}

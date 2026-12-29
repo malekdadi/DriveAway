@@ -81,7 +81,10 @@ public class SecurityConfig {
                         .pathMatchers("/backoffice/**", "/backoffice", "/agence-backoffice/**", "/agence-backoffice", "/api/gateway/**").hasRole("ADMIN")
 
                         // Fleet, Categories, Agencies, Contracts & Maintenance admin write/control operations
-                        .pathMatchers(HttpMethod.POST, "/api/vehicules/**", "/api/categories/**", "/api/agences/**", "/api/reservations/contrats").hasRole("ADMIN")
+                        .pathMatchers(HttpMethod.POST, "/api/vehicules/**", "/api/categories/**", "/api/agences/**", "/api/reservations/contrats",
+                                "/api/reservations/contrats/*/etat-des-lieux/**",
+                                "/api/reservations/amendes", "/api/reservations/amendes/**",
+                                "/api/reservations/objets-trouves").hasRole("ADMIN")
                         .pathMatchers(HttpMethod.PUT, "/api/vehicules/**", "/api/categories/**", "/api/agences/**", "/api/factures/**").hasRole("ADMIN")
                         .pathMatchers(HttpMethod.PATCH,
                                 "/api/vehicules/**",
@@ -91,7 +94,11 @@ public class SecurityConfig {
                                 "/api/reservations/contrats/*/depart",
                                 "/api/reservations/contrats/*/retour",
                                 "/api/reservations/contrats/*/caution",
-                                "/api/reservations/contrats/*/resiliation"
+                                "/api/reservations/contrats/*/etat-des-lieux/**",
+                                "/api/reservations/contrats/*/resiliation",
+                                "/api/reservations/accidents/*/cloture",
+                                "/api/reservations/amendes/*/paiement",
+                                "/api/reservations/objets-trouves/**"
                         ).hasRole("ADMIN")
                         .pathMatchers(HttpMethod.DELETE,
                                 "/api/vehicules/**",
@@ -109,7 +116,12 @@ public class SecurityConfig {
                                 "/api/factures/stats",
                                 "/api/cautions",
                                 "/api/reservations/contrats/en-retard",
-                                "/api/reservations/contrats/chiffre-affaires"
+                                "/api/reservations/contrats/chiffre-affaires",
+                                "/api/reservations/accidents",
+                                "/api/reservations/amendes",
+                                "/api/reservations/amendes/**",
+                                "/api/reservations/objets-trouves",
+                                "/api/reservations/objets-perdus"
                         ).hasRole("ADMIN")
                         .pathMatchers(HttpMethod.POST, "/api/notifications/**").hasRole("ADMIN")
 
