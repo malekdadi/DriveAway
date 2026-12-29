@@ -34,16 +34,32 @@ describe('Keycloak and the backoffice', () => {
     ).toBe('ADMIN');
     expect(identity({ sub: '3', realm_access: { roles: ['viewer'] } })).toBeNull();
   });
-  it('redirects a client and allows ADMIN to mount all seven tabs', async () => {
+  it('redirects a client and allows ADMIN to mount the dashboard and seven operational tabs', async () => {
     const harness = await RouterTestingHarness.create('/backoffice');
     expect(TestBed.inject(Router).url).toBe('/');
     expect(harness.routeNativeElement?.querySelector('.workspace')).toBeNull();
     admin.set(true);
     await harness.navigateByUrl('/backoffice');
-    expect(harness.routeNativeElement?.querySelectorAll('.workspace nav button')).toHaveLength(7);
+    expect(harness.routeNativeElement?.querySelectorAll('.workspace nav button')).toHaveLength(8);
+    expect(harness.routeNativeElement?.querySelector('app-overview')).not.toBeNull();
+    await harness.navigateByUrl('/facturation');
+    expect(TestBed.inject(Router).url).toBe('/backoffice?tab=facturation');
+    expect(harness.routeNativeElement?.querySelector('app-facturation-admin')).not.toBeNull();
     admin.set(false);
     harness.detectChanges();
     expect(harness.routeNativeElement?.querySelector('.workspace')).toBeNull();
+  });
+  it('keeps existing status bookmarks and uses a plain label in new links', async () => {
+    admin.set(true);
+    const harness = await RouterTestingHarness.create('/backoffice?tab=gateway');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('État des services');
+    await harness.navigateByUrl('/backoffice?tab=services');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('État des services');
+  });
+  it('preserves the payment result on an administrator return', async () => {
+    admin.set(true);
+    await RouterTestingHarness.create('/facturation?stripe=success');
+    expect(TestBed.inject(Router).url).toBe('/backoffice?tab=facturation&stripe=success');
   });
   it('sends a bearer token only to relative API requests', async () => {
     const http = TestBed.inject(HttpClient);

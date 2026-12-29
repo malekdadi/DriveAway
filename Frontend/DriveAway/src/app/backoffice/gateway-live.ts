@@ -26,6 +26,31 @@ interface Log {
 export class GatewayLive {
   status = signal<Gateway | null | undefined>(undefined);
   logs = signal<Log[] | null>([]);
+  action(method: string) {
+    const labels: Record<string, string> = {
+      GET: 'Consultation',
+      POST: 'Envoi',
+      PUT: 'Modification',
+      PATCH: 'Mise à jour',
+      DELETE: 'Suppression',
+    };
+    return labels[method] ?? 'Autre';
+  }
+  service(target: string) {
+    const labels: Record<string, string> = {
+      vehicule: 'Véhicules',
+      agence: 'Agences',
+      maintenance: 'Entretien',
+      facturation: 'Facturation',
+      utilisateur: 'Comptes',
+      reservation: 'Réservations',
+      notification: 'Notifications',
+    };
+    return (
+      Object.entries(labels).find(([key]) => target?.toLowerCase().includes(key))?.[1] ??
+      'Plateforme'
+    );
+  }
   constructor() {
     const api = inject(HttpClient);
     timer(0, 10000)

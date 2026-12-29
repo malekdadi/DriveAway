@@ -209,7 +209,7 @@
           }
         },
         {
-          "name": "GET Konnect Availability",
+          "name": "GET Stripe Availability",
           "request": {
             "method": "GET",
             "header": [],

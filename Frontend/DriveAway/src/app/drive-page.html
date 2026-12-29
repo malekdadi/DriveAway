@@ -1,98 +1,372 @@
 <ng-template #catalogue>
-  <div class="fleet-toolbar">
-    <div class="filters" role="group" aria-label="Catégories">
-      @for (item of categories; track item) {
-        <button type="button" [class.selected]="category === item" [attr.aria-pressed]="category === item" (click)="category = item">{{ item }}</button>
+  <div [class.catalogue-layout]="page === 'vehicules'">
+    @if (page === 'vehicules') {
+      <aside class="surface search-panel stack">
+        <div class="line">
+          <h2>Filtres</h2>
+          <button
+            type="button"
+            class="reset-filters"
+            (click)="
+              query = '';
+              transmission = '';
+              maxPrice = null;
+              category = 'Toutes';
+              availableOnly = false;
+              sort = 'selection'
+            "
+          >
+            Réinitialiser
+          </button>
+        </div>
+        <label
+          >Recherche<input
+            daField="search"
+            [optional]="true"
+            class="form-control"
+            type="search"
+            placeholder="Marque ou modèle"
+            [(ngModel)]="query"
+        /></label>
+        <label
+          >Boîte<select
+            daField="choice"
+            [optional]="true"
+            class="form-select"
+            [(ngModel)]="transmission"
+          >
+            <option value="">Toutes</option>
+            <option>Automatique</option>
+            <option>Manuelle</option>
+          </select></label
+        >
+        <label
+          >DT / jour max.<input
+            daField="integer"
+            [optional]="true"
+            class="form-control"
+            type="number"
+            [minValue]="0"
+            [(ngModel)]="maxPrice"
+        /></label>
+        <div class="d-flex align-items-center gap-2">
+          <input id="avail" type="checkbox" [(ngModel)]="availableOnly" /><label for="avail"
+            >Disponibles maintenant</label
+          >
+        </div>
+      </aside>
+    }
+    <div class="catalogue-results">
+      @if (page === 'vehicules') {
+        @if (inventory() === null && !unavailable()) {
+          <div role="status" class="skeleton">Recherche des disponibilités…</div>
+        }
+        @if (unavailable()) {
+          <p class="feedback">
+            Données en direct incomplètes. Les tarifs affichés sont indicatifs.
+          </p>
+        }
+      }
+      @if (page === 'vehicules' && (start || end)) {
+        <p class="line">
+          {{ agency }} → {{ returnAgency || agency }} · {{ start || 'Départ à préciser' }} →
+          {{ end || 'Retour à préciser' }}
+          <a class="outline" routerLink="/" queryParamsHandling="preserve">Modifier</a>
+        </p>
+        <p>La disponibilité aux dates choisies sera vérifiée à la réservation.</p>
+      }
+      @if (page === 'vehicules') {
+        <div class="fleet-toolbar">
+          <div class="filters" role="group" aria-label="Catégories">
+            @for (item of categories; track item) {
+              <button
+                type="button"
+                [class.selected]="category === item"
+                [attr.aria-pressed]="category === item"
+                (click)="category = item"
+              >
+                {{ item }}
+              </button>
+            }
+          </div>
+          <label class="fleet-sort"
+            ><span>Trier par</span>
+            <select daField="choice" [optional]="true" [(ngModel)]="sort">
+              <option value="selection">Notre sélection</option>
+              <option value="price-asc">Prix croissant</option>
+              <option value="price-desc">Prix décroissant</option>
+            </select>
+          </label>
+        </div>
+      }
+      @let cars = page === 'accueil' ? highlights : filteredVehicles;
+      @if (page === 'vehicules') {
+        <p class="fleet-count" role="status">
+          {{ cars.length }} {{ cars.length === 1 ? 'véhicule' : 'véhicules' }}
+        </p>
+      }
+      <div class="fleet-grid">
+        @for (car of cars; track car.image) {
+          <article class="car">
+            <button
+              type="button"
+              class="car-photo"
+              [attr.aria-label]="'Voir les photos de ' + car.name"
+              (click)="detail = car; alternate = false; gallery.showModal()"
+            >
+              <img [src]="vehiclePhoto(car)" [alt]="car.name" loading="lazy" />
+              @if (car.premium) {
+                <span class="prestige-tag">{{
+                  page === 'accueil' ? car.category : 'Prestige'
+                }}</span>
+              }
+            </button>
+            <div class="car-body">
+              <div class="line">
+                <span class="car-category">{{ car.category }}</span>
+                @if (match(car.image); as live) {
+                  <small class="badge good">Disponible · {{ live.annee }}</small>
+                } @else if (inventory()) {
+                  <small>Indisponible</small>
+                }
+              </div>
+              <h3>{{ car.name }}</h3>
+              <p class="car-specs">
+                <span><i class="icon" aria-hidden="true">groups</i> {{ car.seats }} places</span>
+                <span><i class="icon" aria-hidden="true">settings</i> {{ car.transmission }}</span>
+              </p>
+              <div class="car-bottom">
+                <div>
+                  <strong>{{ car.price }} DT</strong><small> / jour</small>
+                </div>
+                <a
+                  class="outline"
+                  routerLink="/reservations"
+                  [queryParams]="bookingParams(car.image)"
+                  [attr.aria-label]="'Réserver ' + car.name"
+                  >{{ inventory() && !match(car.image) ? 'Estimer' : 'Réserver' }}
+                  <span aria-hidden="true">↗</span></a
+                >
+              </div>
+            </div>
+          </article>
+        } @empty {
+          <p role="status">Aucun modèle ne correspond à vos critères.</p>
+        }
+      </div>
+    </div>
+  </div>
+  <dialog #gallery aria-labelledby="gallery-title" class="gallery">
+    <div class="line">
+      <h2 id="gallery-title">{{ detail.name }}</h2>
+      <button class="mini" aria-label="Fermer" (click)="gallery.close()">×</button>
+    </div>
+    <img
+      [src]="'media/fleet/' + detail.image + (alternate ? '-detail' : '') + '.jpg'"
+      [alt]="detail.name"
+    />
+    <div class="actions">
+      @for (second of [false, true]; track second) {
+        <button
+          class="mini"
+          [attr.aria-pressed]="alternate === second"
+          (click)="alternate = second"
+        >
+          {{ second ? 'Autre vue' : 'Vue principale' }}
+        </button>
       }
     </div>
-    <label class="fleet-sort"><span>Trier par</span>
-      <select [(ngModel)]="sort"><option value="selection">Notre sélection</option><option value="price-asc">Prix croissant</option><option value="price-desc">Prix décroissant</option></select>
-    </label>
-  </div>
-  @let cars = filteredVehicles;
-  <p class="fleet-count" role="status">{{ cars.length }} {{ cars.length === 1 ? 'véhicule' : 'véhicules' }}</p>
-  <div class="fleet-grid">
-    @for (car of cars; track car.image) {
-      <article class="car">
-        <div class="car-photo">
-          <img [src]="vehiclePhoto(car)" [alt]="car.name" loading="lazy">
-          @if (car.premium) { <span class="prestige-tag">Prestige</span> }
-        </div>
-        <div class="car-body">
-          <span class="car-category">{{ car.category }}</span>
-          <h3>{{ car.name }}</h3>
-          <p class="car-specs">
-            <span><i class="icon" aria-hidden="true">groups</i> {{ car.seats }} places</span>
-            <span><i class="icon" aria-hidden="true">settings</i> {{ car.transmission }}</span>
-          </p>
-          <div class="car-bottom">
-            <div><strong>{{ car.price }} DT</strong><small> / jour</small></div>
-            <a class="outline" routerLink="/reservations" [queryParams]="{ voiture: car.image }" [attr.aria-label]="'Réserver ' + car.name">Réserver <span aria-hidden="true">↗</span></a>
-          </div>
-        </div>
-      </article>
+    <p>
+      {{ detail.category }} · {{ detail.transmission }} · {{ detail.seats }} places ·
+      {{ detail.price }} DT / jour
+    </p>
+    @if (match(detail.image); as car) {
+      <p>{{ car.annee }} · {{ car.kilometrage }} km · {{ car.immatriculation }}</p>
     }
-  </div>
+    <a
+      class="button"
+      routerLink="/reservations"
+      [queryParams]="bookingParams(detail.image)"
+      (click)="gallery.close()"
+      >Préparer ma réservation ↗</a
+    >
+  </dialog>
 </ng-template>
 
 @if (page === 'accueil') {
-  <section class="editorial-hero" aria-labelledby="home-title">
-    <div class="editorial-copy">
-      <p class="eyebrow"><span></span> LOCATION DE VOITURES EN TUNISIE</p>
-      <h1 id="home-title">Le plaisir de <em>prendre la route.</em></h1>
-      <p class="intro">De la citadine au SUV Prestige, choisissez la voiture qui vous convient et retirez-la à Tunis-Carthage, La Marsa ou Sousse.</p>
-      <div class="hero-actions">
-        <a class="button" routerLink="/vehicules">Découvrir les véhicules <span aria-hidden="true">↗</span></a>
-        <a class="hero-text-link" routerLink="/agences">Trouver une agence <span aria-hidden="true">→</span></a>
+  <section class="campaign" aria-labelledby="home-title">
+    <video
+      #film
+      [muted]="true"
+      playsinline
+      loop
+      [autoplay]="motion"
+      [preload]="motion ? 'auto' : 'none'"
+      poster="media/porsche.jpg"
+      (timeupdate)="progress = film.duration ? film.currentTime / film.duration : 0"
+      src="media/road.mp4"
+      (play)="paused = false"
+      (pause)="paused = true"
+      aria-hidden="true"
+    ></video>
+    <div class="shell">
+      <p class="eyebrow"><span></span> LA LIBERTÉ DE PRENDRE LA ROUTE</p>
+      <h1 id="home-title">Votre prochaine <br />aventure <br /><em>commence ici.</em></h1>
+      <p>
+        Découvrez notre sélection de véhicules et choisissez celui qui correspond à votre prochain
+        trajet.
+      </p>
+      <div class="actions">
+        <a class="button" routerLink="/vehicules">Découvrir nos véhicules ↗</a
+        ><a class="outline" routerLink="/" fragment="rental-title">Comment ça marche ?</a>
       </div>
     </div>
-    <figure class="editorial-visual">
-      <img [src]="studioPhoto" [alt]="featuredVehicle.name" fetchpriority="high" width="1774" height="887">
-      <figcaption>
-        <a routerLink="/reservations" [queryParams]="{ voiture: featuredVehicle.image }" [attr.aria-label]="'Réserver le ' + featuredVehicle.name">
-          <span class="campaign-model">
-            <span>Collection Prestige</span>
-            <strong>{{ featuredVehicle.name }}</strong>
-          </span>
-          <span class="campaign-arrow" aria-hidden="true">↗</span>
-        </a>
-      </figcaption>
-    </figure>
+    <div class="film-controls">
+      <button
+        class="film-toggle"
+        [attr.aria-label]="paused ? 'Lire la vidéo' : 'Mettre en pause'"
+        (click)="paused ? film.play() : film.pause()"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path [attr.d]="paused ? 'M6 3v18l15-9Z' : 'M5 3h5v18H5zM14 3h5v18h-5z'" />
+        </svg>
+      </button>
+      <div aria-hidden="true">
+        PORSCHE <span> / </span> DRIVEAWAY
+        <div class="film-track"><i [style.transform]="'scaleX(' + progress + ')'"></i></div>
+      </div>
+    </div>
   </section>
   <section class="shell booking-wrap" aria-labelledby="quick-book-title">
-    <h2 id="quick-book-title">Préparer ma location</h2>
-    <form class="quick-book" ngNativeValidate (ngSubmit)="prepareBooking()">
-      <label><span><i class="icon" aria-hidden="true">location_on</i> Lieu de retrait</span><select [(ngModel)]="agency" name="agence">@for (item of agencies; track item.name) {<option>{{ item.name }}</option>}</select></label>
-      <label><span><i class="icon" aria-hidden="true">calendar_month</i> Départ</span><input type="date" [(ngModel)]="start" name="depart" [min]="today"></label>
-      <label><span><i class="icon" aria-hidden="true">event_available</i> Retour</span><input type="date" [(ngModel)]="end" name="retour" [min]="earliestReturn"></label>
-      <button class="button">Continuer <span aria-hidden="true">→</span></button>
+    <h2 class="sr-only" id="quick-book-title">Préparer ma location</h2>
+    <form daForm class="quick-book" (validSubmit)="prepareBooking()">
+      <label
+        ><span><i class="icon" aria-hidden="true">location_on</i> Agence de départ</span
+        ><select daField="choice" [(ngModel)]="agency" name="agence">
+          @for (item of branches(); track item.name) {
+            <option>{{ item.name }}</option>
+          }
+        </select></label
+      >
+      <label
+        ><span><i class="icon" aria-hidden="true">calendar_month</i> Date de départ</span
+        ><input daField="date" type="date" [(ngModel)]="start" name="depart" [minValue]="today"
+      /></label>
+      <label
+        ><span><i class="icon" aria-hidden="true">location_on</i> Agence de retour</span
+        ><select daField="choice" [optional]="true" [(ngModel)]="returnAgency" name="agenceRetour">
+          <option value="">Même agence</option>
+          @for (item of branches(); track item.name) {
+            <option>{{ item.name }}</option>
+          }
+        </select></label
+      >
+      <label
+        ><span><i class="icon" aria-hidden="true">event_available</i> Date de retour</span
+        ><input
+          daField="date"
+          type="date"
+          [(ngModel)]="end"
+          name="retour"
+          [minValue]="earliestReturn"
+      /></label>
+      <button class="button">
+        Trouver ma voiture
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          fill="none"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <circle cx="10" cy="10" r="8" />
+          <path d="m16 16 6 6" />
+        </svg>
+      </button>
     </form>
   </section>
   <section class="shell section fleet">
-    <div class="heading"><div><p class="eyebrow"><span></span> NOS VÉHICULES DRIVEAWAY</p><h2>Quel sera votre prochain trajet ?</h2><p>Comparez les catégories et réservez au tarif journalier.</p></div><a class="outline" routerLink="/vehicules">Tous les véhicules ↗</a></div>
+    <div class="heading">
+      <div>
+        <p class="eyebrow"><span></span> LA SÉLECTION DRIVEAWAY</p>
+        <h2>À la une<span>.</span></h2>
+      </div>
+      <a class="section-link" routerLink="/vehicules"
+        >Tous les véhicules <span aria-hidden="true">→</span></a
+      >
+    </div>
     <ng-container [ngTemplateOutlet]="catalogue" />
   </section>
   <section class="rental-guide" aria-labelledby="rental-title">
-    <div class="shell section guide-layout">
-      <div>
-        <img class="guide-brand" src="media/driveaway.png" alt="DriveAway" width="540" height="211" loading="lazy">
-        <p class="eyebrow"><span></span> PRÉPARER SA LOCATION</p>
-        <h2 id="rental-title">Du premier clic<br>à la remise des clés.</h2>
-      </div>
-      <ol class="guide-steps">
-        <li><a routerLink="/vehicules"><span class="icon" aria-hidden="true">directions_car</span><span><strong>Choisissez votre voiture</strong><small>Comparez les catégories et les tarifs à la journée.</small></span><span aria-hidden="true">↗</span></a></li>
-        <li><a routerLink="/reservations"><span class="icon" aria-hidden="true">calendar_month</span><span><strong>Fixez vos dates</strong><small>Calculez le prix de votre location.</small></span><span aria-hidden="true">↗</span></a></li>
-        <li><a routerLink="/agences"><span class="icon" aria-hidden="true">location_on</span><span><strong>Choisissez votre lieu de retrait</strong><small>Sélectionnez l’agence qui vous convient.</small></span><span aria-hidden="true">↗</span></a></li>
+    <div class="shell section">
+      <p class="eyebrow"><span></span> DE LA RÉSERVATION AU DÉPART</p>
+      <h2 id="rental-title">Comment ça marche <span>?</span></h2>
+      <ol class="trip-steps">
+        <li>
+          <a routerLink="/vehicules">
+            <span class="icon" aria-hidden="true">directions_car</span>
+            <strong>Choisissez votre voiture</strong>
+            <p>Comparez les modèles, les équipements et les prix par jour.</p>
+          </a>
+        </li>
+        <li>
+          <a routerLink="/reservations">
+            <span class="icon" aria-hidden="true">calendar_month</span>
+            <strong>Réservez votre trajet</strong>
+            <p>Indiquez vos dates et choisissez vos agences de départ et de retour.</p>
+          </a>
+        </li>
+        <li>
+          <a routerLink="/agences">
+            <svg
+              class="icon"
+              width="1em"
+              height="1em"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              fill="none"
+              stroke-width="1.7"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M10 11a6 6 0 1 1 4 4l-2 2H9v3H6v2H2v-4Z" />
+              <circle cx="17" cy="7" r=".7" />
+            </svg>
+            <strong>Prenez les clés</strong>
+            <p>Après confirmation, présentez vos documents à l’agence de retrait.</p>
+          </a>
+        </li>
       </ol>
     </div>
   </section>
   <section class="shell section pickup-section" aria-labelledby="pickup-title">
-    <div class="heading"><div><p class="eyebrow"><span></span> DESTINATIONS POPULAIRES</p><h2 id="pickup-title">D’où partez-vous ?</h2></div><a class="outline" routerLink="/agences">Toutes les agences ↗</a></div>
-    <div class="pickup-grid">
-      @for (item of agencies; track item.name) {
-        <a class="pickup-link" routerLink="/reservations" [queryParams]="{ agence: item.name }">
-          <span class="icon" aria-hidden="true">{{ item.icon }}</span><span><strong>{{ item.name }}</strong><small>{{ item.area }}</small></span><span aria-hidden="true">↗</span>
+    <div class="heading">
+      <div>
+        <p class="eyebrow"><span></span> DESTINATIONS POPULAIRES</p>
+        <h2 id="pickup-title">Nos agences<span>.</span></h2>
+      </div>
+      <a class="section-link" routerLink="/agences"
+        >Toutes les agences <span aria-hidden="true">→</span></a
+      >
+    </div>
+    <div class="destination-grid">
+      @for (item of featuredAgencies(); track item.id) {
+        <a class="destination" routerLink="/reservations" [queryParams]="{ agence: item.nom }">
+          <img [src]="'media/' + item.photo + '.jpg'" alt="" loading="lazy" />
+          <div>
+            <small
+              ><span class="icon" aria-hidden="true">location_on</span>{{ item.ville }} ·
+              Tunisie</small
+            >
+            <h3>{{ item.nom }}</h3>
+            <p>{{ item.adresse }}</p>
+            <b>Choisir cette agence <span aria-hidden="true">↗</span></b>
+          </div>
         </a>
+      } @empty {
+        <a routerLink="/agences">Consulter les points de retrait disponibles ↗</a>
       }
     </div>
   </section>
@@ -100,13 +374,24 @@
     <div class="shell section">
       <div class="fleet-stats-heading">
         <h2 id="fleet-stats-title">Nos véhicules en chiffres</h2>
-        <a class="outline" routerLink="/vehicules">Voir le catalogue <span aria-hidden="true">↗</span></a>
+        <a class="outline" routerLink="/vehicules"
+          >Voir le catalogue <span aria-hidden="true">↗</span></a
+        >
       </div>
       <div class="fleet-stats-layout">
         <dl class="fleet-totals">
-          <div><dt>Véhicules au catalogue</dt><dd>{{ vehicles.length }}</dd></div>
-          <div><dt>Modèles Prestige</dt><dd>{{ prestigeCount }}</dd></div>
-          <div><dt>Boîtes automatiques</dt><dd>{{ automaticCount }}</dd></div>
+          <div>
+            <dt>Véhicules au catalogue</dt>
+            <dd>{{ vehicles.length }}</dd>
+          </div>
+          <div>
+            <dt>Modèles Prestige</dt>
+            <dd>{{ prestigeCount }}</dd>
+          </div>
+          <div>
+            <dt>Boîtes automatiques</dt>
+            <dd>{{ automaticCount }}</dd>
+          </div>
         </dl>
         <div class="fleet-breakdown">
           <h3>Répartition par catégorie</h3>
@@ -119,7 +404,12 @@
             @for (item of fleetByCategory; track item.category) {
               <li>
                 <a routerLink="/vehicules" [queryParams]="{ categorie: item.category }">
-                  <span class="fleet-swatch" aria-hidden="true"></span>
+                  <img
+                    class="category-shot"
+                    [src]="vehiclePhoto(item.sample)"
+                    alt=""
+                    loading="lazy"
+                  />
                   <span>{{ item.category }}</span>
                   <strong>{{ item.count }}</strong>
                   <span class="fleet-category-arrow" aria-hidden="true">↗</span>
@@ -135,108 +425,286 @@
     <div class="shell section faq-layout">
       <div>
         <h2 id="faq-title">Questions fréquentes</h2>
-        <a class="outline" routerLink="/reservations">Préparer ma location <span aria-hidden="true">↗</span></a>
+        <a class="outline" routerLink="/reservations"
+          >Préparer ma location <span aria-hidden="true">↗</span></a
+        >
       </div>
       <div class="faq-list">
         <details>
           <summary>Comment est calculé le prix de ma location ?</summary>
-          <p>Le total estimé correspond au tarif journalier du véhicule multiplié par le nombre de jours entre le départ et le retour.</p>
+          <p>
+            Départ et retour inclus. Une remise de 5 % s’applique dès 7 jours et de 10 % dès 14
+            jours.
+          </p>
         </details>
         <details>
           <summary>Où puis-je récupérer le véhicule ?</summary>
-          <p>Vous pouvez sélectionner Tunis-Carthage, La Marsa ou Sousse parmi les <a routerLink="/agences">points de retrait</a>.</p>
+          <p>
+            Vous pouvez sélectionner Tunis-Carthage, La Marsa ou Sousse parmi les
+            <a routerLink="/agences">points de retrait</a>.
+          </p>
         </details>
         <details>
           <summary>Que se passe-t-il après la création du récapitulatif ?</summary>
-          <p>Le récapitulatif est une estimation. Connectez-vous pour réserver, puis consultez votre contrat après confirmation.</p>
+          <p>
+            Le récapitulatif est une estimation. Connectez-vous pour réserver, puis consultez votre
+            contrat après confirmation.
+          </p>
         </details>
       </div>
     </div>
   </section>
+  <section class="closing-drive" aria-labelledby="closing-title">
+    <div class="shell section">
+      <p class="eyebrow"><span></span> DRIVEAWAY · TUNISIE</p>
+      <h2 id="closing-title">Prêt à prendre<br />la route <span>?</span></h2>
+      <a class="button" routerLink="/vehicules"
+        >Trouver ma voiture <span aria-hidden="true">→</span></a
+      >
+    </div>
+  </section>
 } @else {
-  <section class="subhero"><div class="shell"><a routerLink="/">← Accueil</a><h1>{{ service?.title }}</h1><p>{{ service?.description }}</p></div></section>
-  <section class="shell section module">
-    @switch (page) {
-      @case ('vehicules') {
-        @defer (on immediate) {<app-vehicules-module/>} @loading {<div class="skeleton">Chargement…</div>} @error {<p class="feedback">Écran indisponible. Rechargez la page.</p>}
-        <p class="eyebrow"><span></span> SÉLECTION DRIVEAWAY</p>
-        <ng-container [ngTemplateOutlet]="catalogue" />
-      }
-      @case ('agences') {
-        @defer (on immediate) {<app-agences-module />} @loading {<div class="skeleton">Chargement…</div>} @error {<p class="feedback">Écran indisponible. Rechargez la page.</p>}
-      }
-      @case ('utilisateurs') {
-        @if(auth.user()){@defer (on immediate) {<app-utilisateurs-module/>} @loading {<div class="skeleton">Chargement…</div>} @error {<p class="feedback">Écran indisponible. Rechargez la page.</p>}}
-        @else{<ng-container [ngTemplateOutlet]="login"/>}
-      }
-      @case ('reservations') {
-        @if(auth.user()){
-          @defer (on immediate) {<app-reservations-module [start]="start" [end]="end" [today]="today" [agency]="agency" [model]="selectedVehicle.name"/>} @loading {<div class="skeleton">Chargement…</div>} @error {<p class="feedback">Écran indisponible. Rechargez la page.</p>}
-        }@else{
-        <div class="module-grid">
-          <form class="panel" ngNativeValidate (ngSubmit)="reserve()">
-            <p class="demo-label">Estimation sans engagement</p><h2>Votre location</h2>
-            <label>Véhicule<select name="vehicule" [(ngModel)]="vehicle">@for (car of vehicles; track car.image) {<option [value]="car.image">{{ car.name }} · {{ car.price }} DT / jour</option>}</select></label>
-            <label>Lieu de retrait<select name="agence" [(ngModel)]="agency">@for (item of agencies; track item.name) {<option>{{ item.name }}</option>}</select></label>
-            <div class="form-row"><label>Départ<input name="depart" type="date" required [min]="today" [(ngModel)]="start"></label><label>Retour<input name="retour" type="date" required [min]="earliestReturn" [(ngModel)]="end"></label></div>
-            <button class="button">Créer le récapitulatif ↗</button>
-            <p><button type="button" class="outline" (click)="auth.login({voiture:vehicle, agence:agency, depart:start, retour:end})">Se connecter pour réserver</button></p>
-            @if (notice) {<p class="feedback" role="status">{{ notice }}</p>}
-          </form>
-          <div class="reservation-preview">
-            <figure class="vehicle-preview">
-              <img [src]="vehiclePhoto(selectedVehicle)" [alt]="selectedVehicle.name" width="768" height="435">
-              <figcaption><span><strong>{{ selectedVehicle.name }}</strong><small>{{ selectedVehicle.category }} · {{ selectedVehicle.transmission }}</small></span><span>{{ selectedVehicle.price }} DT / jour</span></figcaption>
-            </figure>
-            <aside class="panel estimate" aria-label="Estimation de la location" aria-live="polite">
-              <h2>Estimation de la location</h2>
-              @if (total > 0) {
-                <dl>
-                  <div><dt>Tarif journalier</dt><dd>{{ selectedVehicle.price }} DT</dd></div>
-                  <div><dt>Durée</dt><dd>{{ days }} {{ days === 1 ? 'jour' : 'jours' }}</dd></div>
-                  <div class="estimate-total"><dt>Total estimé</dt><dd>{{ total }} DT</dd></div>
-                </dl>
-              } @else {
-                <p>Choisissez vos dates pour afficher le prix de votre location.</p>
-              }
-            </aside>
-            @if (booking; as item) {
-              <article class="panel" aria-live="polite">
-                <div class="document-brand"><img src="media/driveaway.png" alt="DriveAway" width="540" height="211"><p class="demo-label">{{ item.reference }}</p></div>
-                <h2>Aperçu du contrat</h2><p>{{ item.vehicle }} · {{ item.agency }}</p><p>Du {{ item.start }} au {{ item.end }} · {{ item.days }} j</p><p><strong>{{ item.total }} DT</strong></p><a class="outline" routerLink="/facturation">Voir le récapitulatif de facturation ↗</a>
-              </article>
-            }
-          </div>
-        </div>
+  <section class="subhero">
+    <div class="shell">
+      <a routerLink="/">← Accueil</a>
+      <p class="eyebrow"><span></span> DRIVEAWAY / {{ service?.title }}</p>
+      <h1>{{ page === 'vehicules' ? 'Explorez nos véhicules' : service?.title }}</h1>
+      <p>{{ service?.description }}</p>
+    </div>
+  </section>
+  <section
+    class="shell section module"
+    [class.customer-layout]="
+      auth.user() && ['utilisateurs', 'reservations', 'facturation'].includes(page)
+    "
+  >
+    @if (auth.user() && ['utilisateurs', 'reservations', 'facturation'].includes(page)) {
+      <nav [daActiveNavigation]="page" class="customer-links surface" aria-label="Espace client">
+        <p class="eyebrow">Espace client</p>
+        @for (entry of services; track entry.path) {
+          <a
+            [routerLink]="['/', entry.path]"
+            [attr.aria-current]="page === entry.path ? 'page' : null"
+            ><span class="icon">{{ entry.icon }}</span
+            >{{ entry.title }}</a
+          >
         }
-      }
-      @case ('facturation') {
-        @if (auth.user(); as user) {
-          <app-facturation-module [email]="user.email" />
-        } @else {
-          <div class="module-grid">
-            @if(booking;as item){
-              <article class="panel"><p class="demo-label">Estimation · {{item.reference}}</p>
-              <h2>{{item.vehicle}}</h2><p>{{item.days}} j · <strong>{{item.total}} DT</strong></p>
-              <a class="outline" routerLink="/reservations">Revoir ma réservation</a></article>
-            }
-            <ng-container [ngTemplateOutlet]="login"/>
-          </div>
-        }
-      }
-      @case ('maintenance') {
-        <article class="surface stack">
-          <p class="eyebrow"><span></span> ATELIER DRIVEAWAY</p>
-          <h2>Suivi des interventions</h2>
-          <p>Les responsables de véhicules gèrent les interventions et les immobilisations depuis le backoffice.</p>
-          <div class="actions">
-            @if(auth.admin()){<a class="button" routerLink="/backoffice" [queryParams]="{tab:'maintenance'}">Ouvrir la maintenance ↗</a>}
-            @else if(!auth.user()){<button class="button" (click)="auth.login()">Connexion administrateur</button>}
-            <a class="outline" routerLink="/agences">Contacter une agence</a>
-          </div>
-        </article>
-      }
+      </nav>
     }
+    <div class="module-content">
+      @switch (page) {
+        @case ('vehicules') {
+          <ng-container [ngTemplateOutlet]="catalogue" />
+          @if (inventory(); as rows) {
+            <app-vehicules-module
+              [cars]="rows"
+              [agency]="agency"
+              [returnAgency]="returnAgency"
+              [start]="start"
+              [end]="end"
+            />
+          }
+        }
+        @case ('agences') {
+          @defer (on immediate) {
+            <app-agences-module />
+          } @loading {
+            <div class="skeleton">Chargement…</div>
+          } @error {
+            <p class="feedback">Écran indisponible. Rechargez la page.</p>
+          }
+        }
+        @case ('utilisateurs') {
+          @if (auth.user()) {
+            @defer (on immediate) {
+              <app-utilisateurs-module />
+            } @loading {
+              <div class="skeleton">Chargement…</div>
+            } @error {
+              <p class="feedback">Écran indisponible. Rechargez la page.</p>
+            }
+          } @else {
+            <ng-container [ngTemplateOutlet]="login" />
+          }
+        }
+        @case ('reservations') {
+          @if (auth.user()) {
+            @defer (on immediate) {
+              <app-reservations-module
+                [start]="start"
+                [end]="end"
+                [today]="today"
+                [agency]="agency"
+                [model]="selectedVehicle.name"
+              />
+            } @loading {
+              <div class="skeleton">Chargement…</div>
+            } @error {
+              <p class="feedback">Écran indisponible. Rechargez la page.</p>
+            }
+          } @else {
+            <div class="module-grid">
+              <form daForm #estimateForm="daForm" class="panel stack" (validSubmit)="reserve()">
+                <p class="demo-label">Simulation sans engagement</p>
+                <h2>Votre location</h2>
+                <label
+                  >Véhicule<select daField="choice" name="vehicule" [(ngModel)]="vehicle">
+                    @for (car of vehicles; track car.image) {
+                      <option [value]="car.image">
+                        {{ car.name }} · {{ car.price }} DT / jour
+                      </option>
+                    }
+                  </select></label
+                >
+                <label
+                  >Lieu de retrait<select daField="choice" name="agence" [(ngModel)]="agency">
+                    @for (item of branches(); track item.name) {
+                      <option>{{ item.name }}</option>
+                    }
+                  </select></label
+                >
+                <label
+                  >Agence de retour<select
+                    daField="choice"
+                    [optional]="true"
+                    [(ngModel)]="returnAgency"
+                    name="agenceRetour"
+                  >
+                    <option value="">Même agence</option>
+                    @for (item of branches(); track item.name) {
+                      <option>{{ item.name }}</option>
+                    }
+                  </select></label
+                >
+                <div class="form-row">
+                  <label
+                    >Départ<input
+                      daField="date"
+                      name="depart"
+                      type="date"
+                      [minValue]="today"
+                      [(ngModel)]="start" /></label
+                  ><label
+                    >Retour<input
+                      daField="date"
+                      name="retour"
+                      type="date"
+                      [minValue]="earliestReturn"
+                      [(ngModel)]="end"
+                  /></label>
+                </div>
+                <button class="button">Créer le récapitulatif ↗</button>
+                <p>
+                  <button
+                    type="button"
+                    class="outline"
+                    (click)="estimateForm.accept() && loginBooking()"
+                  >
+                    Se connecter pour réserver
+                  </button>
+                </p>
+                @if (notice) {
+                  <p class="feedback" role="status">{{ notice }}</p>
+                }
+              </form>
+              <div class="reservation-preview">
+                <figure class="vehicle-preview">
+                  <img
+                    [src]="vehiclePhoto(selectedVehicle)"
+                    [alt]="selectedVehicle.name"
+                    width="768"
+                    height="435"
+                  />
+                  <figcaption>
+                    <span
+                      ><strong>{{ selectedVehicle.name }}</strong
+                      ><small
+                        >{{ selectedVehicle.category }} · {{ selectedVehicle.transmission }}</small
+                      ></span
+                    ><span>{{ selectedVehicle.price }} DT / jour</span>
+                  </figcaption>
+                </figure>
+                <aside
+                  class="panel estimate"
+                  aria-label="Estimation de la location"
+                  aria-live="polite"
+                >
+                  <h2>Estimation de la location</h2>
+                  <p>Jour de retour inclus · hors frais aller simple.</p>
+                  @if (total > 0) {
+                    <dl>
+                      <div>
+                        <dt>Tarif journalier</dt>
+                        <dd>{{ selectedVehicle.price }} DT</dd>
+                      </div>
+                      <div>
+                        <dt>Durée</dt>
+                        <dd>{{ days }} {{ days === 1 ? 'jour' : 'jours' }}</dd>
+                      </div>
+                      <div class="estimate-total">
+                        <dt>Total estimé</dt>
+                        <dd>{{ total }} DT</dd>
+                      </div>
+                    </dl>
+                  } @else {
+                    <p>Choisissez vos dates pour afficher le prix de votre location.</p>
+                  }
+                </aside>
+                @if (booking; as item) {
+                  <article class="panel" aria-live="polite">
+                    <div class="document-brand">
+                      <img src="media/driveaway.png" alt="DriveAway" width="540" height="211" />
+                      <p class="demo-label">{{ item.reference }}</p>
+                    </div>
+                    <h2>Aperçu du contrat</h2>
+                    <p>{{ item.vehicle }} · {{ item.agency }}</p>
+                    <p>Du {{ item.start }} au {{ item.end }} · {{ item.days }} j</p>
+                    <p>
+                      <strong>{{ item.total }} DT</strong>
+                    </p>
+                    <a class="outline" routerLink="/facturation"
+                      >Voir le récapitulatif de facturation ↗</a
+                    >
+                  </article>
+                }
+              </div>
+            </div>
+          }
+        }
+        @case ('facturation') {
+          @if (auth.user(); as user) {
+            <app-facturation-module [email]="user.email" />
+          } @else {
+            <div class="module-grid">
+              @if (booking; as item) {
+                <article class="panel">
+                  <p class="demo-label">Estimation · {{ item.reference }}</p>
+                  <h2>{{ item.vehicle }}</h2>
+                  <p>
+                    {{ item.days }} j · <strong>{{ item.total }} DT</strong>
+                  </p>
+                  <a class="outline" routerLink="/reservations">Revoir ma réservation</a>
+                </article>
+              }
+              <ng-container [ngTemplateOutlet]="login" />
+            </div>
+          }
+        }
+        @case ('maintenance') {
+          <article class="surface stack">
+            <p class="eyebrow"><span></span> ATELIER DRIVEAWAY</p>
+            <h2>Assistance et entretien</h2>
+            <p>
+              Un voyant allumé ou un problème pendant votre location ? Contactez votre agence en
+              indiquant votre immatriculation et votre numéro de réservation.
+            </p>
+            <div class="actions">
+              <a class="outline" routerLink="/agences">Contacter une agence</a>
+            </div>
+          </article>
+        }
+      }
+    </div>
   </section>
 }
 <ng-template #login>

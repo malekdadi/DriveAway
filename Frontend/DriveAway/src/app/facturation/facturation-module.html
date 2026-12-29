@@ -16,8 +16,10 @@
     </div>
   }
   <div class="actions">
-    <form class="actions search" (ngSubmit)="load()">
+    <form daForm class="actions search" (validSubmit)="load()">
       <input
+        daField="search"
+        [optional]="true"
         type="search"
         name="query"
         aria-label="Rechercher une facture"
@@ -58,7 +60,11 @@
   }
   @if (loading()) {
     <div class="skeleton" role="status">
-      {{ reconnecting() ? 'Reconnexion au service de facturation en cours…' : 'Chargement des factures…' }}
+      {{
+        reconnecting()
+          ? 'Reconnexion au service de facturation en cours…'
+          : 'Chargement des factures…'
+      }}
     </div>
   } @else if (admin()) {
     <div class="table-wrap">
@@ -201,44 +207,60 @@
         </div>
         @if (demo(); as quote) {
           <small class="stripe-info">
-            <strong>Checkout · {{ preview(row.solde, quote.rate) | number: '1.2-2' }} {{ quote.currency }}</strong>
-            <span>Taux de démo · 1 {{ quote.currency }} = {{ quote.rate | number: '1.2-2' }} DT</span>
+            <strong
+              >Checkout · {{ preview(row.solde, quote.rate) | number: '1.2-2' }}
+              {{ quote.currency }}</strong
+            >
+            <span
+              >Taux de démo · 1 {{ quote.currency }} = {{ quote.rate | number: '1.2-2' }} DT</span
+            >
           </small>
         }
-        <button class="button" [disabled]="busy() || !stripe() || row.solde <= 0" (click)="checkout(row)">
+        <button
+          class="button"
+          [disabled]="busy() || !stripe() || row.solde <= 0"
+          (click)="checkout(row)"
+        >
           Payer par Stripe
         </button>
         @if (processing()) {
-          <small class="stripe-status" role="status"><span class="spinner"></span>{{ processing() }}</small>
+          <small class="stripe-status" role="status"
+            ><span class="spinner"></span>{{ processing() }}</small
+          >
         } @else if (stripe() === false) {
-          <small role="status">Le paiement par carte nécessite la configuration du compte Stripe de test.</small>
+          <small role="status"
+            >Le paiement par carte nécessite la configuration du compte Stripe de test.</small
+          >
         }
         <button class="outline" [disabled]="busy()" (click)="verify(row)">
           Vérifier mon paiement
         </button>
-        <form ngNativeValidate class="stack" (ngSubmit)="cash(row)">
-          <label
-            >Espèces reçues en agence (DT)<input
-              required
-              name="amount"
-              type="number"
-              min="0.01"
-              step="0.01"
-              [max]="row.solde"
-              [(ngModel)]="amount"
-          /></label>
-          <button class="outline" [disabled]="busy()">Confirmer l’encaissement en espèces</button>
-        </form>
+        @if (admin()) {
+          <form daForm class="stack" (validSubmit)="cash(row)">
+            <label
+              >Espèces reçues en agence (DT)<input
+                daField="money"
+                name="amount"
+                type="number"
+                [minValue]="0.01"
+                [maxValue]="row.solde"
+                [(ngModel)]="amount"
+            /></label>
+            <button class="outline" [disabled]="busy()">Confirmer l’encaissement en espèces</button>
+          </form>
+        } @else {
+          <p>Pour payer en espèces, présentez votre facture en agence.</p>
+        }
       } @else {
         <button class="button" (click)="download(row)">Télécharger le PDF</button>
       }
     </div>
   } @else {
-    <form class="stack" ngNativeValidate (ngSubmit)="save()">
+    <form daForm class="stack" (validSubmit)="save()">
       <label
         >Véhicule<select
+          daField="choice"
           name="vehicle"
-          required
           [(ngModel)]="draft.vehicule"
           (ngModelChange)="draft.cautionId = undefined"
         >
@@ -254,28 +276,31 @@
       @if (mode === 'deposit') {
         <label
           >Montant de la caution (DT)<input
+            daField="money"
             type="number"
             name="amount"
-            required
-            min="0.01"
-            max="99999999.99"
-            step="0.01"
+            [minValue]="0.01"
+            [maxValue]="99999999.99"
             [(ngModel)]="amount"
         /></label>
       } @else {
         <label
           >E-mail du client<input
+            daField="email"
+            [limit]="150"
             type="email"
             name="email"
-            maxlength="150"
-            required
             [(ngModel)]="draft.email"
             placeholder="client@exemple.com"
         /></label>
         @if (mailConfigured()) {
           <small>
             Après le paiement par Stripe, le client recevra la facture PDF à cette adresse.
-            @if (!admin() && draft.email.trim() && draft.email.trim().toLowerCase() !== email().toLowerCase()) {
+            @if (
+              !admin() &&
+              draft.email.trim() &&
+              draft.email.trim().toLowerCase() !== email().toLowerCase()
+            ) {
               Vous recevrez aussi une copie à {{ email() }}.
             }
           </small>
@@ -287,26 +312,36 @@
         @if (dates) {
           <div class="form-row">
             <label
-              >Départ<input name="depart" required type="date" [(ngModel)]="draft.depart"
+              >Départ<input daField="date" name="depart" type="date" [(ngModel)]="draft.depart"
             /></label>
             <label
-              >Retour<input name="retour" required type="date" [(ngModel)]="draft.retour"
+              >Retour<input
+                daField="invoiceReturn"
+                [afterDate]="draft.depart"
+                name="retour"
+                type="date"
+                [(ngModel)]="draft.retour"
             /></label>
           </div>
         } @else {
           <label
             >Nombre de jours<input
+              daField="integer"
               name="jours"
               type="number"
-              min="1"
-              max="365"
-              required
+              [minValue]="1"
+              [maxValue]="365"
               [(ngModel)]="draft.jours"
           /></label>
         }
         @if (available.length) {
           <label
-            >Caution<select name="advance" [(ngModel)]="draft.cautionId">
+            >Caution<select
+              daField="choice"
+              [optional]="true"
+              name="advance"
+              [(ngModel)]="draft.cautionId"
+            >
               <option [ngValue]="undefined">Sans caution</option>
               @for (a of available; track a.id) {
                 <option [ngValue]="a.id" [disabled]="a.montant > total">
@@ -321,9 +356,7 @@
           <strong>{{ total | number: '1.2-2' }} DT</strong>
         </div>
       }
-      <button [disabled]="busy() || (mode === 'invoice' && !total)" class="button">
-        Enregistrer
-      </button>
+      <button [disabled]="busy()" class="button">Enregistrer</button>
     </form>
   }
 </dialog>

@@ -1,0 +1,87 @@
+<div class="stack">
+  <form daForm class="actions" (validSubmit)="load()">
+    <label
+      >Année
+      <input
+        daField="integer"
+        type="number"
+        [minValue]="2000"
+        [maxValue]="2100"
+        [(ngModel)]="year"
+        name="year"
+    /></label>
+    <button class="outline" [disabled]="busy()">Actualiser</button>
+  </form>
+  <app-feedback [state]="this" />
+  @if (report(); as report) {
+    <div class="metrics">
+      <div>
+        Parc total<strong>{{ fleet().length }}</strong>
+      </div>
+      <div>
+        Demandes en attente<strong>{{ pending()?.totalElements }}</strong>
+      </div>
+      <div>
+        Contrats terminés · {{ report.annee }}<strong>{{ report.nombreContrats }}</strong>
+      </div>
+      <div>
+        Chiffre d’affaires · {{ report.annee }}<strong>{{ report.chiffreAffairesTotal }} DT</strong>
+      </div>
+    </div>
+    <div class="tiles">
+      <section class="surface stack">
+        <h2>Recettes mensuelles · {{ report.annee }}</h2>
+        @if (report.nombreContrats) {
+          <div class="annual-bars">
+            @for (m of report.mois; track m.mois) {
+              <div [title]="m.libelle + ' · ' + m.chiffreAffaires + ' DT'">
+                <b [style.height.%]="(m.chiffreAffaires / peak) * 80"></b
+                ><small>{{ m.mois }}</small>
+              </div>
+            }
+          </div>
+          <details>
+            <summary>Détail par mois</summary>
+            @for (m of report.mois; track m.mois) {
+              <p class="line">
+                {{ m.libelle }} <strong>{{ m.chiffreAffaires }} DT</strong>
+              </p>
+            }
+          </details>
+        } @else {
+          <p>Aucun contrat terminé pour cette année.</p>
+        }
+      </section>
+      <section class="surface stack">
+        <h2>État du parc</h2>
+        @for (item of breakdown; track item.label) {
+          <div class="chart-row">
+            <span>{{ item.label }}</span><i
+              ><b [style.width.%]="(100 * item.count) / fleet().length"></b></i
+            >{{ item.count }}
+          </div>
+        } @empty {
+          <p>Aucun véhicule.</p>
+        }
+        <a class="outline" routerLink="/backoffice" [queryParams]="{ tab: 'vehicules' }"
+          >Gérer le parc ↗</a
+        >
+      </section>
+    </div>
+    <div class="line">
+      <h2>Réservations en attente</h2>
+      <a class="button" routerLink="/backoffice" [queryParams]="{ tab: 'reservations' }"
+        >Traiter les demandes ↗</a
+      >
+    </div>
+    @for (r of pending()?.content?.slice(0, 5); track r.idReservation) {
+      <div class="line surface">
+        <code>#{{ r.idReservation }}</code
+        ><span>{{ r.dateDebut }} → {{ r.dateFin }}</span
+        ><strong>{{ r.montantEstime }} DT</strong>
+      </div>
+    } @empty {
+      <p>Aucune demande en attente.</p>
+    }
+  }
+</div>

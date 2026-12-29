@@ -1,5 +1,9 @@
-import { Component, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FacturationApiService } from '../facturation/facturation-api.service';
+import { base, Reservation } from '../reservations/reservation.models';
+import { Component, inject, signal, DestroyRef } from '@angular/core';
+import { DriveForms } from '../validation';
 import { switchMap, throwError } from 'rxjs';
 import { Auth } from '../auth/auth';
 import { Feedback } from '../feedback';
@@ -8,7 +12,7 @@ import { UtilisateurApi, Profile, User } from './utilisateur-api.service';
 
 @Component({
   selector: 'app-utilisateurs-module',
-  imports: [Feedback, FormsModule],
+  imports: [RouterLink, Feedback, DriveForms],
   templateUrl: './utilisateurs-module.html',
 })
 export class UtilisateursModule extends Workspace {
@@ -27,14 +31,31 @@ export class UtilisateursModule extends Workspace {
   answer = '';
   question = '';
   reply = signal('');
+  currentCount = signal<number | null>(null);
+  balance = signal<number | null>(null);
+  private viewDestroy = inject(DestroyRef);
   constructor() {
     super();
+    inject(FacturationApiService)
+      .invoices('', true)
+      .pipe(takeUntilDestroyed())
+      .subscribe({
+        next: (items) => this.balance.set(items.reduce((sum, item) => sum + item.solde, 0)),
+        error: () => this.balance.set(null),
+      });
     this.run(this.api.current(), (u) => {
       this.ready.set(true);
       if (u) {
         const { nom, prenom, telephone, adresse } = u;
         this.contact = { nom, prenom, telephone, adresse };
         this.user.set(u);
+        this.http
+          .get<Reservation[]>(base + '/client/' + u.idUser + '/en-cours')
+          .pipe(takeUntilDestroyed(this.viewDestroy))
+          .subscribe({
+            next: (rows) => this.currentCount.set(rows.length),
+            error: () => this.currentCount.set(null),
+          });
         this.run(this.api.profile(u.idUser), (p) => {
           if (p) this.profile = p;
         });

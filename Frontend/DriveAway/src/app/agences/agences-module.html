@@ -2,7 +2,7 @@
   <div class="ag-status" [class.live]="backendConnected()">
     <span class="ag-dot" aria-hidden="true"></span>
     @if (backendConnected()) {
-      <span>API connectée · <strong>API Gateway → AGENCE-SERVICE (via Eureka)</strong></span>
+      <span>Agences à jour</span>
     } @else {
       <span>Réseau hors ligne · données indicatives</span>
       <button type="button" class="mini" (click)="refreshAll()">Reconnecter</button>
@@ -12,10 +12,22 @@
 
 @if (stats(); as s) {
   <dl class="ag-kpis metrics">
-    <div><dt>Agences actives</dt><dd>{{ s.agencesActives }} / {{ s.totalAgences }}</dd></div>
-    <div><dt>Points actifs</dt><dd>{{ s.pointsActifs }}</dd></div>
-    <div><dt>Compatibles inter-villes</dt><dd>{{ s.pointsAutreVilleAutorise }}</dd></div>
-    <div><dt>Capacité totale</dt><dd>{{ s.capaciteTotaleActive }} places</dd></div>
+    <div>
+      <dt>Agences actives</dt>
+      <dd>{{ s.agencesActives }} / {{ s.totalAgences }}</dd>
+    </div>
+    <div>
+      <dt>Points actifs</dt>
+      <dd>{{ s.pointsActifs }}</dd>
+    </div>
+    <div>
+      <dt>Compatibles inter-villes</dt>
+      <dd>{{ s.pointsAutreVilleAutorise }}</dd>
+    </div>
+    <div>
+      <dt>Capacité totale</dt>
+      <dd>{{ s.capaciteTotaleActive }} places</dd>
+    </div>
   </dl>
 }
 
@@ -25,54 +37,84 @@
 
 @if (problem(); as err) {
   <div class="ag-alert feedback" role="alert">
-    <strong>{{ err.status ? 'HTTP ' + err.status + ' — ' : '' }}{{ err.title }}</strong>
+    <strong>{{ err.status === 409 ? 'Modification impossible' : 'Vérifiez votre demande' }}</strong>
     <p>{{ err.detail }}</p>
-    @if (problemErrorsList().length > 0) {
-      <ul>
-        @for (entry of problemErrorsList(); track entry[0]) {
-          <li><code>{{ entry[0] }}</code> : {{ entry[1] }}</li>
-        }
-      </ul>
-    }
   </div>
 }
 
-@if(loading()){<div class="skeleton">Chargement du réseau…</div>}
+@if (loading()) {
+  <div class="skeleton">Chargement du réseau…</div>
+}
 @if (!admin()) {
-  @if(backendConnected()){<app-agency-map [agencies]="agences()"/>}
+  @if (backendConnected()) {
+    <app-agency-map [agencies]="agences()" />
+  }
   <section class="ag-bar" aria-label="Recherche et filtres">
-    <form class="ag-filter-grid" (ngSubmit)="loadAgences()">
-      <label>Ville<input name="filterVille" [(ngModel)]="filterVille" placeholder="Ex: Tunis, Sousse..."></label>
-      <label>Nom d'agence<input name="filterNom" [(ngModel)]="filterNom" placeholder="Ex: Marsa, Carthage..."></label>
-      <label>Statut
-        <select name="filterStatut" [(ngModel)]="filterStatut">
+    <form daForm class="ag-filter-grid" (validSubmit)="loadAgences()">
+      <label
+        >Ville<input
+          daField="text"
+          [optional]="true"
+          name="filterVille"
+          [(ngModel)]="filterVille"
+          placeholder="Ex: Tunis, Sousse..."
+      /></label>
+      <label
+        >Nom d'agence<input
+          daField="text"
+          [optional]="true"
+          name="filterNom"
+          [(ngModel)]="filterNom"
+          placeholder="Ex: Marsa, Carthage..."
+      /></label>
+      <label
+        >Statut
+        <select daField="choice" [optional]="true" name="filterStatut" [(ngModel)]="filterStatut">
           <option value="">Tous</option>
-          @for (st of statuts; track st) { <option [value]="st">{{ statusLabel(st) }}</option> }
+          @for (st of statuts; track st) {
+            <option [value]="st">{{ statusLabel(st) }}</option>
+          }
         </select>
       </label>
-      <label>Type de point
-        <select name="filterTypePoint" [(ngModel)]="filterTypePoint">
+      <label
+        >Type de point
+        <select
+          daField="choice"
+          [optional]="true"
+          name="filterTypePoint"
+          [(ngModel)]="filterTypePoint"
+        >
           <option value="">Tous</option>
-          @for (tp of typesPoint; track tp) { <option [value]="tp">{{ tp }}</option> }
+          @for (tp of typesPoint; track tp) {
+            <option [value]="tp">{{ tp }}</option>
+          }
         </select>
       </label>
-      <label>Tri
-        <select name="sortBy" [(ngModel)]="sortBy">
+      <label
+        >Tri
+        <select daField="choice" [optional]="true" name="sortBy" [(ngModel)]="sortBy">
           <option value="nom">Nom</option>
           <option value="ville">Ville</option>
           <option value="heureOuverture">Heure d'ouverture</option>
           <option value="id">ID</option>
         </select>
       </label>
-      <label>Ordre
-        <select name="sortDirection" [(ngModel)]="sortDirection">
+      <label
+        >Ordre
+        <select daField="choice" [optional]="true" name="sortDirection" [(ngModel)]="sortDirection">
           <option value="asc">Croissant</option>
           <option value="desc">Décroissant</option>
         </select>
       </label>
       <div class="ag-checks">
-        <label class="ag-check"><input type="checkbox" name="openNow" [(ngModel)]="filterOuverteMaintenant"> Ouverte maintenant</label>
-        <label class="ag-check"><input type="checkbox" name="oneWay" [(ngModel)]="filterAutreVille"> Retour inter-villes</label>
+        <label class="ag-check"
+          ><input type="checkbox" name="openNow" [(ngModel)]="filterOuverteMaintenant" /> Ouverte
+          maintenant</label
+        >
+        <label class="ag-check"
+          ><input type="checkbox" name="oneWay" [(ngModel)]="filterAutreVille" /> Retour
+          inter-villes</label
+        >
       </div>
       <div class="ag-actions">
         <button class="button" type="submit">Filtrer</button>
@@ -80,19 +122,49 @@
       </div>
     </form>
 
-    <form class="ag-prox" (ngSubmit)="searchProximite()">
-      <strong><span class="icon" aria-hidden="true">my_location</span> Rechercher à proximité</strong>
-      <label>Lat<input type="number" step="any" name="proxLat" [(ngModel)]="proxLat"></label>
-      <label>Lng<input type="number" step="any" name="proxLng" [(ngModel)]="proxLng"></label>
-      <label>Rayon (km)<input type="number" min="1" max="1000" name="proxRayon" [(ngModel)]="proxRayonKm"></label>
-      <button class="outline" type="button" (click)="useBrowserLocation()">Autour de moi</button>
+    <form daForm class="ag-prox" #proximity="daForm" (validSubmit)="searchProximite()">
+      <strong
+        ><span class="icon" aria-hidden="true">my_location</span> Rechercher à proximité</strong
+      >
+      <label
+        >Latitude<input
+          daField="decimal"
+          [minValue]="-90"
+          [maxValue]="90"
+          type="number"
+          name="proxLat"
+          [(ngModel)]="proxLat"
+      /></label>
+      <label
+        >Longitude<input
+          daField="decimal"
+          [minValue]="-180"
+          [maxValue]="180"
+          type="number"
+          name="proxLng"
+          [(ngModel)]="proxLng"
+      /></label>
+      <label
+        >Rayon (km)<input
+          daField="decimal"
+          type="number"
+          [minValue]="1"
+          [maxValue]="1000"
+          name="proxRayon"
+          [(ngModel)]="proxRayonKm"
+      /></label>
+      <button class="outline" type="button" (click)="proximity.accept() && useBrowserLocation()">
+        Autour de moi
+      </button>
       <button class="button" type="submit">Trouver</button>
     </form>
   </section>
 
   <p class="fleet-count" role="status">
     {{ agences().length }} {{ agences().length === 1 ? 'agence' : 'agences' }}
-    @if (proximiteActive()) { · triées par distance (rayon {{ proxRayonKm }} km) }
+    @if (proximiteActive()) {
+      · triées par distance (rayon {{ proxRayonKm }} km)
+    }
   </p>
 
   <div class="ag-grid">
@@ -101,8 +173,17 @@
         <div class="ag-card-head">
           <span class="service-icon icon" aria-hidden="true">{{ iconForAgence(agence) }}</span>
           <div class="ag-badges">
-            <span class="ag-badge" [class.ok]="agence.statut === 'ACTIVE'" [class.warn]="agence.statut !== 'ACTIVE'">{{ statusLabel(agence.statut) }}</span>
-            <span class="ag-badge" [class.ok]="agence.ouverteMaintenant" [class.muted]="!agence.ouverteMaintenant">
+            <span
+              class="ag-badge"
+              [class.ok]="agence.statut === 'ACTIVE'"
+              [class.warn]="agence.statut !== 'ACTIVE'"
+              >{{ statusLabel(agence.statut) }}</span
+            >
+            <span
+              class="ag-badge"
+              [class.ok]="agence.ouverteMaintenant"
+              [class.muted]="!agence.ouverteMaintenant"
+            >
               {{ agence.ouverteMaintenant ? 'Ouverte' : 'Fermée' }}
             </span>
             @if (distancesByAgenceId()[agence.id] !== undefined) {
@@ -114,21 +195,36 @@
         <h3>{{ agence.nom }}</h3>
         <p class="ag-meta">{{ agence.ville }} · {{ agence.adresse }}</p>
         <p class="ag-meta">
-          <span class="icon" aria-hidden="true">schedule</span> {{ formatHours(agence) }} ({{ agence.joursOuverture }})
-          · <span class="icon" aria-hidden="true">call</span> {{ agence.telephone }}
+          <span class="icon" aria-hidden="true">schedule</span> {{ formatHours(agence) }} ({{
+            agence.joursOuverture
+          }}) · <span class="icon" aria-hidden="true">call</span> {{ agence.telephone }}
         </p>
 
         @if (backendConnected()) {
           <div class="ag-verify">
-            <input type="datetime-local" [(ngModel)]="checkDateHeure" [attr.aria-label]="'Créneau à vérifier pour ' + agence.nom">
-            <button type="button" class="mini" (click)="checkOuverture(agence.id)">Tester ouverture</button>
-            <button type="button" class="mini" (click)="checkRetour(agence.id, true)">Retour inter-villes ?</button>
+            <input
+              daField="datetime"
+              [optional]="true"
+              type="datetime-local"
+              [(ngModel)]="checkDateHeure"
+              [attr.aria-label]="'Créneau à vérifier pour ' + agence.nom"
+            />
+            <button type="button" class="mini" (click)="checkOuverture(agence.id)">
+              Vérifier l’ouverture
+            </button>
+            <button type="button" class="mini" (click)="checkRetour(agence.id, true)">
+              Retour inter-villes ?
+            </button>
           </div>
           @if (ouvertureResults()[agence.id]; as ov) {
-            <p class="ag-check-res" [class.ok]="ov.ouverte">{{ ov.ouverte ? '✓' : '✕' }} {{ ov.raison }}</p>
+            <p class="ag-check-res" [class.ok]="ov.ouverte">
+              {{ ov.ouverte ? '✓' : '✕' }} {{ ov.raison }}
+            </p>
           }
           @if (retourResults()[agence.id]; as rt) {
-            <p class="ag-check-res" [class.ok]="rt.retourAutorise">{{ rt.retourAutorise ? '✓' : '✕' }} {{ rt.raison }}</p>
+            <p class="ag-check-res" [class.ok]="rt.retourAutorise">
+              {{ rt.retourAutorise ? '✓' : '✕' }} {{ rt.raison }}
+            </p>
           }
         }
 
@@ -140,9 +236,12 @@
             @for (pt of agence.pointsRetrait; track pt.id) {
               <div class="ag-point" [class.inactive]="!pt.actif">
                 <div>
-                  <strong>{{ pt.nom }}</strong> <small>({{ pt.typePoint }} · {{ pt.capaciteMax }} places)</small>
+                  <strong>{{ pt.nom }}</strong>
+                  <small>({{ pt.typePoint }} · {{ pt.capaciteMax }} places)</small>
                   <p>{{ pt.adresse }}</p>
-                  @if (pt.instructionsAcces) { <p class="ag-hint">{{ pt.instructionsAcces }}</p> }
+                  @if (pt.instructionsAcces) {
+                    <p class="ag-hint">{{ pt.instructionsAcces }}</p>
+                  }
                 </div>
                 <div class="ag-tags">
                   <span [class.on]="pt.retraitAutorise">Retrait</span>
@@ -155,43 +254,100 @@
         </div>
 
         <div class="ag-card-foot">
-          <a class="outline" routerLink="/reservations" [queryParams]="{ agence: agence.nom }">Choisir pour réserver ↗</a>
+          <a class="outline" routerLink="/reservations" [queryParams]="{ agence: agence.nom }"
+            >Choisir pour réserver ↗</a
+          >
           @if (backendConnected()) {
-            <app-available-fleet [id]="agence.id"/>
+            <app-available-fleet [id]="agence.id" />
           }
         </div>
       </article>
     }
   </div>
-} @else if(backendConnected()) {
+} @else if (backendConnected()) {
   <div class="ag-admin-grid">
-    <form ngNativeValidate class="panel ag-form" (ngSubmit)="submitAgence()">
-
+    <form daForm class="panel ag-form" (validSubmit)="submitAgence()">
       <h2>{{ editingAgenceId !== null ? 'Modifier une agence' : 'Nouvelle agence' }}</h2>
       <div class="form-row">
-        <label>Nom *<input name="nom" required [(ngModel)]="agenceForm.nom"></label>
-        <label>Ville *<input name="ville" required [(ngModel)]="agenceForm.ville"></label>
+        <label
+          >Nom *<input daField="text" [limit]="100" name="nom" [(ngModel)]="agenceForm.nom"
+        /></label>
+        <label
+          >Ville *<input daField="place" [limit]="100" name="ville" [(ngModel)]="agenceForm.ville"
+        /></label>
       </div>
-      <label>Adresse *<input name="adresse" required [(ngModel)]="agenceForm.adresse"></label>
+      <label
+        >Adresse *<input
+          daField="text"
+          [limit]="255"
+          name="adresse"
+          [(ngModel)]="agenceForm.adresse"
+      /></label>
       <div class="form-row">
-        <label>Téléphone *<input name="telephone" required [(ngModel)]="agenceForm.telephone"></label>
-        <label>Statut
-          <select name="statut" [(ngModel)]="agenceForm.statut">
-            @for (st of statuts; track st) { <option [value]="st">{{ statusLabel(st) }}</option> }
+        <label
+          >Téléphone *<input daField="phone" name="telephone" [(ngModel)]="agenceForm.telephone"
+        /></label>
+        <label
+          >Statut
+          <select daField="choice" name="statut" [(ngModel)]="agenceForm.statut">
+            @for (st of statuts; track st) {
+              <option [value]="st">{{ statusLabel(st) }}</option>
+            }
           </select>
         </label>
       </div>
       <div class="form-row">
-        <label>Ouverture *<input type="time" name="heureOuverture" required [(ngModel)]="agenceForm.heureOuverture"></label>
-        <label>Fermeture *<input type="time" name="heureFermeture" required [(ngModel)]="agenceForm.heureFermeture"></label>
+        <label
+          >Ouverture *<input
+            daField="time"
+            type="time"
+            name="heureOuverture"
+            [(ngModel)]="agenceForm.heureOuverture"
+        /></label>
+        <label
+          >Fermeture *<input
+            daField="time"
+            [afterDate]="agenceForm.ouvert24h ? undefined : agenceForm.heureOuverture"
+            type="time"
+            name="heureFermeture"
+            [(ngModel)]="agenceForm.heureFermeture"
+        /></label>
       </div>
       <div class="form-row">
-        <label>Jours (LUN..DIM)<input name="joursOuverture" [(ngModel)]="agenceForm.joursOuverture"></label>
-        <label class="ag-check ag-check-box"><input type="checkbox" name="ouvert24h" [(ngModel)]="agenceForm.ouvert24h"> Ouverte 24h/24</label>
+        <label
+          >Jours (LUN..DIM)<input
+            daField="week"
+            [optional]="true"
+            [limit]="100"
+            name="joursOuverture"
+            [(ngModel)]="agenceForm.joursOuverture"
+        /></label>
+        <label class="ag-check ag-check-box"
+          ><input type="checkbox" name="ouvert24h" [(ngModel)]="agenceForm.ouvert24h" /> Ouverte
+          24h/24</label
+        >
       </div>
       <div class="form-row">
-        <label>Latitude<input type="number" step="any" name="lat" [(ngModel)]="agenceForm.latitude"></label>
-        <label>Longitude<input type="number" step="any" name="lng" [(ngModel)]="agenceForm.longitude"></label>
+        <label
+          >Latitude<input
+            daField="decimal"
+            [optional]="agenceForm.longitude == null"
+            [minValue]="-90"
+            [maxValue]="90"
+            type="number"
+            name="lat"
+            [(ngModel)]="agenceForm.latitude"
+        /></label>
+        <label
+          >Longitude<input
+            daField="decimal"
+            [optional]="agenceForm.latitude == null"
+            [minValue]="-180"
+            [maxValue]="180"
+            type="number"
+            name="lng"
+            [(ngModel)]="agenceForm.longitude"
+        /></label>
       </div>
       <div class="ag-actions">
         <button class="button" type="submit" [disabled]="!backendConnected()">
@@ -203,35 +359,88 @@
       </div>
     </form>
 
-    <form ngNativeValidate class="panel ag-form" (ngSubmit)="submitPoint()">
-
+    <form daForm class="panel ag-form" (validSubmit)="submitPoint()">
       <h2>{{ editingPointId !== null ? 'Modifier un point' : 'Nouveau point de retrait' }}</h2>
-      <label>Agence parente *
-        <select name="pointAgenceId" [(ngModel)]="pointAgenceId" [disabled]="editingPointId !== null">
-          @for (a of agences(); track a.id) { <option [ngValue]="a.id">{{ a.nom }} ({{ a.ville }})</option> }
+      <label
+        >Agence parente *
+        <select
+          daField="choice"
+          name="pointAgenceId"
+          [(ngModel)]="pointAgenceId"
+          [disabled]="editingPointId !== null"
+        >
+          @for (a of agences(); track a.id) {
+            <option [ngValue]="a.id">{{ a.nom }} ({{ a.ville }})</option>
+          }
         </select>
       </label>
       <div class="form-row">
-        <label>Nom du point *<input name="ptNom" required [(ngModel)]="pointForm.nom"></label>
-        <label>Type
-          <select name="ptType" [(ngModel)]="pointForm.typePoint">
-            @for (tp of typesPoint; track tp) { <option [value]="tp">{{ tp }}</option> }
+        <label
+          >Nom du point *<input
+            daField="text"
+            [limit]="120"
+            name="ptNom"
+            [(ngModel)]="pointForm.nom"
+        /></label>
+        <label
+          >Type
+          <select daField="choice" name="ptType" [(ngModel)]="pointForm.typePoint">
+            @for (tp of typesPoint; track tp) {
+              <option [value]="tp">{{ tp }}</option>
+            }
           </select>
         </label>
       </div>
-      <label>Adresse *<input name="ptAdresse" required [(ngModel)]="pointForm.adresse"></label>
+      <label
+        >Adresse *<input
+          daField="text"
+          [limit]="255"
+          name="ptAdresse"
+          [(ngModel)]="pointForm.adresse"
+      /></label>
       <div class="form-row">
-        <label>Capacité max<input type="number" min="1" max="1000" name="ptCap" [(ngModel)]="pointForm.capaciteMax"></label>
-        <label>Instructions d'accès<input name="ptInstr" [(ngModel)]="pointForm.instructionsAcces"></label>
+        <label
+          >Capacité max<input
+            daField="integer"
+            [optional]="true"
+            type="number"
+            [minValue]="1"
+            [maxValue]="1000"
+            name="ptCap"
+            [(ngModel)]="pointForm.capaciteMax"
+        /></label>
+        <label
+          >Instructions d'accès<input
+            daField="text"
+            [optional]="true"
+            [limit]="500"
+            name="ptInstr"
+            [(ngModel)]="pointForm.instructionsAcces"
+        /></label>
       </div>
       <div class="ag-checks">
-        <label class="ag-check"><input type="checkbox" name="ptRetrait" [(ngModel)]="pointForm.retraitAutorise"> Retrait</label>
-        <label class="ag-check"><input type="checkbox" name="ptRetour" [(ngModel)]="pointForm.retourAutorise"> Retour</label>
-        <label class="ag-check"><input type="checkbox" name="ptInter" [(ngModel)]="pointForm.autreVilleAutorise"> Inter-villes</label>
-        <label class="ag-check"><input type="checkbox" name="ptActif" [(ngModel)]="pointForm.actif"> Actif</label>
+        <label class="ag-check"
+          ><input type="checkbox" name="ptRetrait" [(ngModel)]="pointForm.retraitAutorise" />
+          Retrait</label
+        >
+        <label class="ag-check"
+          ><input type="checkbox" name="ptRetour" [(ngModel)]="pointForm.retourAutorise" />
+          Retour</label
+        >
+        <label class="ag-check"
+          ><input type="checkbox" name="ptInter" [(ngModel)]="pointForm.autreVilleAutorise" />
+          Inter-villes</label
+        >
+        <label class="ag-check"
+          ><input type="checkbox" name="ptActif" [(ngModel)]="pointForm.actif" /> Actif</label
+        >
       </div>
       <div class="ag-actions">
-        <button class="button" type="submit" [disabled]="!backendConnected() || pointAgenceId === null">
+        <button
+          class="button"
+          type="submit"
+          [disabled]="!backendConnected() || pointAgenceId === null"
+        >
           {{ editingPointId !== null ? 'Mettre à jour' : 'Ajouter le point' }}
         </button>
         @if (editingPointId !== null) {
@@ -246,25 +455,59 @@
       <article class="panel ag-manage-card">
         <div class="ag-manage-head">
           <div>
-            <h3>#{{ agence.id }} · {{ agence.nom }} <small>({{ agence.ville }})</small></h3>
+            <h3>
+              #{{ agence.id }} · {{ agence.nom }} <small>({{ agence.ville }})</small>
+            </h3>
             <p>{{ agence.adresse }} · {{ formatHours(agence) }} · {{ agence.joursOuverture }}</p>
           </div>
           <div class="ag-actions">
-            <select [ngModel]="agence.statut" (ngModelChange)="changeStatut(agence, $event)" [disabled]="!backendConnected()" [attr.aria-label]="'Statut de ' + agence.nom">
-              @for (st of statuts; track st) { <option [value]="st">{{ statusLabel(st) }}</option> }
+            <select
+              daField="choice"
+              [optional]="true"
+              [ngModel]="agence.statut"
+              (ngModelChange)="changeStatut(agence, $event)"
+              [disabled]="!backendConnected()"
+              [attr.aria-label]="'Statut de ' + agence.nom"
+            >
+              @for (st of statuts; track st) {
+                <option [value]="st">{{ statusLabel(st) }}</option>
+              }
             </select>
-            <button type="button" class="mini" (click)="openHorairesEditor(agence)">Horaires</button>
+            <button type="button" class="mini" (click)="openHorairesEditor(agence)">
+              Horaires
+            </button>
             <button type="button" class="mini" (click)="startEditAgence(agence)">Modifier</button>
-            <button type="button" class="mini danger" (click)="removeAgence(agence)">Supprimer</button>
+            <button type="button" class="mini danger" (click)="removeAgence(agence)">
+              Supprimer
+            </button>
           </div>
         </div>
 
         @if (horairesTargetId === agence.id) {
-          <form ngNativeValidate class="ag-patch-bar" (ngSubmit)="submitHorairesPatch()">
-            <input type="time" name="hOuv" [(ngModel)]="horairesForm.heureOuverture">
-            <input type="time" name="hFerm" [(ngModel)]="horairesForm.heureFermeture">
-            <input name="hJours" [(ngModel)]="horairesForm.joursOuverture">
-            <label class="ag-check"><input type="checkbox" name="h24" [(ngModel)]="horairesForm.ouvert24h"> 24h/24</label>
+          <form daForm class="ag-patch-bar" (validSubmit)="submitHorairesPatch()">
+            <input
+              daField="time"
+              type="time"
+              name="hOuv"
+              [(ngModel)]="horairesForm.heureOuverture"
+            />
+            <input
+              daField="time"
+              [afterDate]="horairesForm.ouvert24h ? undefined : horairesForm.heureOuverture"
+              type="time"
+              name="hFerm"
+              [(ngModel)]="horairesForm.heureFermeture"
+            />
+            <input
+              daField="week"
+              [limit]="100"
+              name="hJours"
+              [(ngModel)]="horairesForm.joursOuverture"
+            />
+            <label class="ag-check"
+              ><input type="checkbox" name="h24" [(ngModel)]="horairesForm.ouvert24h" />
+              24h/24</label
+            >
             <button type="submit" class="mini">Valider</button>
             <button type="button" class="mini" (click)="horairesTargetId = null">Fermer</button>
           </form>
@@ -274,14 +517,43 @@
           @for (pt of agence.pointsRetrait; track pt.id) {
             <div class="ag-point" [class.inactive]="!pt.actif">
               <div>
-                <strong>{{ pt.nom }}</strong> <small>({{ pt.typePoint }} · {{ pt.capaciteMax }} pl.)</small>
+                <strong>{{ pt.nom }}</strong>
+                <small>({{ pt.typePoint }} · {{ pt.capaciteMax }} pl.)</small>
                 <p>{{ pt.adresse }}</p>
               </div>
               <div class="ag-actions">
-                <button type="button" class="ag-chip" [class.on]="pt.retraitAutorise" (click)="togglePointFlag(pt, 'retraitAutorise')">Retrait</button>
-                <button type="button" class="ag-chip" [class.on]="pt.retourAutorise" (click)="togglePointFlag(pt, 'retourAutorise')">Retour</button>
-                <button type="button" class="ag-chip" [class.on]="pt.autreVilleAutorise" (click)="togglePointFlag(pt, 'autreVilleAutorise')">Inter-villes</button>
-                <button type="button" class="ag-chip" [class.on]="pt.actif" (click)="togglePointFlag(pt, 'actif')">{{ pt.actif ? 'Actif' : 'Inactif' }}</button>
+                <button
+                  type="button"
+                  class="ag-chip"
+                  [class.on]="pt.retraitAutorise"
+                  (click)="togglePointFlag(pt, 'retraitAutorise')"
+                >
+                  Retrait
+                </button>
+                <button
+                  type="button"
+                  class="ag-chip"
+                  [class.on]="pt.retourAutorise"
+                  (click)="togglePointFlag(pt, 'retourAutorise')"
+                >
+                  Retour
+                </button>
+                <button
+                  type="button"
+                  class="ag-chip"
+                  [class.on]="pt.autreVilleAutorise"
+                  (click)="togglePointFlag(pt, 'autreVilleAutorise')"
+                >
+                  Inter-villes
+                </button>
+                <button
+                  type="button"
+                  class="ag-chip"
+                  [class.on]="pt.actif"
+                  (click)="togglePointFlag(pt, 'actif')"
+                >
+                  {{ pt.actif ? 'Actif' : 'Inactif' }}
+                </button>
                 <button type="button" class="mini" (click)="startEditPoint(pt)">Éditer</button>
                 <button type="button" class="mini danger" (click)="removePoint(pt)">×</button>
               </div>

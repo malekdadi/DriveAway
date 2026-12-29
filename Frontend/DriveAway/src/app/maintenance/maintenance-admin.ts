@@ -1,5 +1,5 @@
 import { Component, signal, computed } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { DriveForms } from '../validation';
 import { forkJoin } from 'rxjs';
 import { Feedback } from '../feedback';
 import { Workspace } from '../workspace';
@@ -24,7 +24,7 @@ interface Immobilisation {
 }
 @Component({
   selector: 'app-maintenance-admin',
-  imports: [Feedback, FormsModule],
+  imports: [Feedback, DriveForms],
   templateUrl: './maintenance-admin.html',
 })
 export class MaintenanceAdmin extends Workspace {

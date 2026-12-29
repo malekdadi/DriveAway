@@ -1,0 +1,25 @@
+// Load only the Bootstrap components used here. Keep existing application resets.
+@use 'sass:map';
+@import 'bootstrap/scss/functions';
+$primary: #e7193f;
+$enable-deprecation-messages: false;
+@import 'bootstrap/scss/variables';
+@import 'bootstrap/scss/variables-dark';
+@import 'bootstrap/scss/maps';
+@import 'bootstrap/scss/mixins';
+@import 'bootstrap/scss/utilities';
+$utilities: (
+  'display': map.get($utilities, 'display'),
+  'gap': map.get($utilities, 'gap'),
+  'align-items': map.get($utilities, 'align-items'),
+  'justify-content': map.get($utilities, 'justify-content'),
+);
+@import 'bootstrap/scss/root';
+@import 'bootstrap/scss/grid';
+@import 'bootstrap/scss/forms/form-control';
+@import 'bootstrap/scss/forms/form-select';
+@import 'bootstrap/scss/tables';
+@import 'bootstrap/scss/dropdown';
+@import 'bootstrap/scss/pagination';
+@import 'bootstrap/scss/toasts';
+@import 'bootstrap/scss/utilities/api';

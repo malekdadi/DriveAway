@@ -112,8 +112,9 @@ Every call goes through `API Gateway` (`:8080` -> relative `/api/...`):
   - `GET /api/factures/stats`
   - `GET /api/reservations/contrats/en-retard`, `GET /api/reservations/contrats/chiffre-affaires`
   - `POST /api/notifications/**`
+- **Stripe** — `POST /api/stripe/webhook` requires a valid Stripe signature.
 - **`CLIENT` or `ADMIN` Role (`401` if unauthenticated):**
-  - All other endpoints under `/api/reservations/**`, `/api/factures/**`, `/api/paiements/**`, `/api/cautions/**`, `/api/konnect/**`, `/api/users/**`, `/api/profils/**`, `/api/notifications/**`.
+  - All other endpoints under `/api/reservations/**`, `/api/factures/**`, `/api/paiements/**`, `/api/cautions/**`, `/api/users/**`, `/api/profils/**`, `/api/notifications/**`.
 
 ---
 
@@ -180,7 +181,7 @@ Every call goes through `API Gateway` (`:8080` -> relative `/api/...`):
 - **Endpoints:**
   - **Client/Admin:** `GET /api/factures/vehicules`, `GET /api/factures?q=`, `GET /api/factures/{id}`, `POST /api/factures`, `GET /api/factures/{id}/pdf` (`blob`), `POST /api/factures/{id}/checkout`, `POST /api/factures/{id}/paiements/especes`, `POST /api/factures/{id}/paiements/verifier`, `GET /api/cautions`, `POST /api/cautions`.
   - **Admin Only (`ADMIN`):** `GET /api/factures/stats`, `PUT /api/factures/{id}`, `DELETE /api/factures/{id}`.
-- **Front-Office (`/facturation`):** Upgrade `test-facturation.html` into Angular — create invoice from vehicle catalogue, view balance (`solde`), pay cash (with auto-generated UUID) or Konnect checkout, manage cautions, download PDF.
+- **Front-Office (`/facturation`):** Upgrade `test-facturation.html` into Angular — create invoice from vehicle catalogue, view balance (`solde`), pay cash (with auto-generated UUID) or Stripe checkout, manage cautions, download PDF.
 - **Backoffice Tab (`Facturation & Paiements` — `ADMIN`):** 4-card metrics strip (`Stats`), search/filter table, edit/delete invoice, view cautions.
 
 ### G. Maintenance & Immobilisations (`src/app/maintenance/` — `ADMIN` Only!)
@@ -212,7 +213,7 @@ Because Astra is building the unified Frontend for the entire team at once, veri
 | **Mahmoud** | `agence-service` | Clean public `/agences` view (list, filters, OSRM map, `GET /api/agences/{id}/vehicules-disponibles`) — hide/move Admin CRUD buttons out of public UI | **Tab 3:** `Agences & Points` (`GET /api/agences/statistiques` + Agency & Pickup Point CRUD moved cleanly here) |
 | **Wissal** | `utilisateur-service` | Sign-In Gate + `/utilisateurs` (`POST /api/users`, `Profil` + license/KYC check, Math Captcha, Eligibility, Chatbot — separate from Keycloak login!) | **Tab 4:** `Utilisateurs & KYC` (Search, `Bloquer`, `Activer`, `Supprimer`, `controler-expirations`) |
 | **Nouha** | `reservation-service` | Sign-In Gate + `/reservations` (real booking `POST /api/reservations`, availability check, client history, cancel/extend, options, waiting list, contract + PDF download + OTP e-signature) | **Tab 5:** `Réservations & Contrats` (`confirmer`, `DELETE`, `contrats/en-retard`, `chiffre-affaires`, `flotte/agences`, `flotte/transferts`, `statistiques/resume`) |
-| **Malek** | `facturation-service` | Sign-In Gate + `/facturation` (replacing `test-facturation.html` in Angular: create invoice from `/api/factures/vehicules`, view balance `solde`, cash payment with UUID + Konnect checkout, Cautions, PDF download) | **Tab 6:** `Facturation & Paiements` (`GET /api/factures/stats` 4-KPI strip + Invoices edit/delete + Cautions table) |
+| **Malek** | `facturation-service` | Sign-In Gate + `/facturation` (replacing `test-facturation.html` in Angular: create invoice from `/api/factures/vehicules`, view balance `solde`, cash payment with UUID + Stripe checkout, Cautions, PDF download) | **Tab 6:** `Facturation & Paiements` (`GET /api/factures/stats` 4-KPI strip + Invoices edit/delete + Cautions table) |
 | **Farah** | `maintenance-service` | Clean informational `/maintenance` card prompting/linking `ADMIN` users to `/backoffice` (no broken public forms calling `ADMIN`-only routes) | **Tab 7:** `Maintenance & Immobilisations` (Interventions CRUD, Dashboard/TCO + Immobilizations with **"Lever l'immobilisation"** button) |
 | **Common** | `notification-service` (Flask + MongoDB) | **Side Notification Bell Icon** in header (visible when signed in) + **Slide-Over Side Drawer** (`GET /api/notifications`, filter by read/source, `PATCH /{id}/lue`, `DELETE` for `ADMIN`) | *(Also accessible globally from header side drawer while inside `/backoffice`)* |
 

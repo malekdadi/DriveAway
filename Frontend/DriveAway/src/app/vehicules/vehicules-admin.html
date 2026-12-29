@@ -17,8 +17,32 @@
     <h2>Véhicules</h2>
     <button class="button" (click)="editCar()">+ Véhicule</button>
   </div>
+  <div class="line">
+    <input
+      daField="search"
+      [optional]="true"
+      class="form-control"
+      style="max-width: 26rem"
+      aria-label="Rechercher dans le parc"
+      type="search"
+      placeholder="Modèle, plaque, catégorie…"
+      [(ngModel)]="query"
+      (ngModelChange)="page = 1"
+    />
+    <div ngbDropdown>
+      <button class="outline" ngbDropdownToggle>{{ status || 'Tous les états' }}</button>
+      <div ngbDropdownMenu>
+        @for (value of ['', ...statuses]; track value) {
+          <button ngbDropdownItem (click)="status = value; page = 1">
+            {{ value || 'Tous les états' }}
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+  @let filtered = results;
   <div class="table-wrap">
-    <table>
+    <table class="table">
       <thead>
         <tr>
           <th>Immatriculation</th>
@@ -30,12 +54,17 @@
         </tr>
       </thead>
       <tbody>
-        @for (c of cars(); track c.idVehicule) {
+        @for (c of filtered.slice((page - 1) * 5, page * 5); track c.idVehicule) {
           <tr>
             <td data-label="Immatriculation">
               <code>{{ c.immatriculation }}</code>
             </td>
-            <td data-label="Modèle">{{ c.marque }} {{ c.modele }}</td>
+            <td data-label="Modèle">
+              @if (photo(c); as src) {
+                <img class="category-shot" [src]="src" alt="" />
+              }
+              {{ c.marque }} {{ c.modele }}
+            </td>
             <td data-label="Catégorie">{{ c.categorie.nom }}</td>
             <td data-label="Kilométrage">{{ c.kilometrage }} km</td>
             <td data-label="État">
@@ -61,6 +90,14 @@
       </tbody>
     </table>
   </div>
+  @if (filtered.length > 5) {
+    <ngb-pagination
+      [collectionSize]="filtered.length"
+      [pageSize]="5"
+      [(page)]="page"
+      [maxSize]="4"
+    />
+  }
   <div class="line">
     <h2>Catégories</h2>
     <button class="outline" (click)="editCategory()">+ Catégorie</button>
@@ -98,7 +135,7 @@
   </div>
 </div>
 <dialog #dialog aria-labelledby="fleet-title" (cancel)="busy() ? $event.preventDefault() : true">
-  <form ngNativeValidate class="stack" (ngSubmit)="save()">
+  <form daForm class="stack" (validSubmit)="save()">
     <div class="line">
       <h2 id="fleet-title">{{ id ? 'Modifier' : 'Ajouter' }} · {{ kind }}</h2>
       <button class="mini" type="button" (click)="dialog.close()" [disabled]="busy()">
@@ -107,32 +144,41 @@
     </div>
     @if (kind === 'vehicules') {
       <div class="form-row">
-        <label>Marque<input name="brand" required maxlength="50" [(ngModel)]="car.marque" /></label
+        <label
+          >Marque<input daField="text" [limit]="50" name="brand" [(ngModel)]="car.marque" /></label
         ><label
-          >Modèle<input required name="model" maxlength="50" [(ngModel)]="car.modele"
+          >Modèle<input daField="text" [limit]="50" name="model" [(ngModel)]="car.modele"
         /></label>
       </div>
       <label
         >Immatriculation<input
-          required
+          daField="plate"
+          [limit]="20"
           name="plate"
-          maxlength="20"
           [(ngModel)]="car.immatriculation"
       /></label>
       <div class="form-row">
         <label
           >Année<input
+            daField="integer"
+            [optional]="true"
             name="year"
             type="number"
-            min="1900"
-            max="2100"
+            [minValue]="1900"
+            [maxValue]="2100"
             [(ngModel)]="car.annee" /></label
         ><label
-          >Kilométrage<input name="km" type="number" min="0" [(ngModel)]="car.kilometrage"
+          >Kilométrage<input
+            daField="integer"
+            [optional]="true"
+            name="km"
+            type="number"
+            [minValue]="0"
+            [(ngModel)]="car.kilometrage"
         /></label>
       </div>
       <label
-        >Catégorie<select name="category" required [(ngModel)]="car.idCategorie">
+        >Catégorie<select daField="choice" name="category" [(ngModel)]="car.idCategorie">
           @for (c of categories(); track c.idCategorie) {
             <option [ngValue]="c.idCategorie">{{ c.nom }}</option>
           }
@@ -140,21 +186,26 @@
       >
       <label
         >Statut<input
+          daField="text"
+          [limit]="20"
           name="status"
-          required
           list="statuses"
-          maxlength="20"
           [(ngModel)]="car.statut"
         /><datalist id="statuses">
           <option>DISPONIBLE</option>
           <option>LOUE</option>
-          <option>MAINTENANCE</option>
+          <option>EN_MAINTENANCE</option>
         </datalist></label
       >
     } @else {
-      <label>Nom<input name="name" required maxlength="100" [(ngModel)]="category.nom" /></label
+      <label>Nom<input daField="text" [limit]="100" name="name" [(ngModel)]="category.nom" /></label
       ><label
-        >Description<input name="description" maxlength="500" [(ngModel)]="category.description"
+        >Description<input
+          daField="text"
+          [optional]="true"
+          [limit]="500"
+          name="description"
+          [(ngModel)]="category.description"
       /></label>
       <label><input name="enabled" type="checkbox" [(ngModel)]="category.statut" /> Active</label>
     }
@@ -166,6 +217,8 @@
         accept="image/jpeg,image/png"
         (change)="files = upload.files ? toFiles(upload.files) : []"
     /></label>
-    <app-feedback [state]="this" /><button class="button" [disabled]="busy()">Enregistrer</button>
+    <app-feedback [state]="this" /><button type="submit" class="button" [disabled]="busy()">
+      Enregistrer
+    </button>
   </form>
 </dialog>

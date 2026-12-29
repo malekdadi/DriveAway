@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { DriveForms } from '../validation';
 import { forkJoin } from 'rxjs';
 import { Feedback } from '../feedback';
 import { Workspace } from '../workspace';
@@ -7,7 +7,7 @@ import { base, Late, Page, Reservation, Transfer } from './reservation.models';
 
 @Component({
   selector: 'app-reservations-admin',
-  imports: [FormsModule, Feedback],
+  imports: [DriveForms, Feedback],
   templateUrl: './reservations-admin.html',
 })
 export class ReservationsAdmin extends Workspace {

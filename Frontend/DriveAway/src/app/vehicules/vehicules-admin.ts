@@ -1,17 +1,35 @@
+import { NgbDropdownModule, NgbPagination } from '@ng-bootstrap/ng-bootstrap';
 import { Component, ElementRef, signal, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { DriveForms } from '../validation';
 import { forkJoin, switchMap, map } from 'rxjs';
 import { Workspace } from '../workspace';
 import { Feedback } from '../feedback';
-import { Car, Category } from './vehicule.models';
+import { Car, Category, photo } from './vehicule.models';
 
 @Component({
   selector: 'app-vehicules-admin',
-  imports: [FormsModule, Feedback],
+  imports: [NgbDropdownModule, NgbPagination, DriveForms, Feedback],
   templateUrl: './vehicules-admin.html',
 })
 export class VehiculesAdmin extends Workspace {
   cars = signal<Car[]>([]);
+  photo = photo;
+  query = '';
+  status = '';
+  page = 1;
+  get statuses() {
+    return [...new Set(this.cars().map((c) => c.statut))];
+  }
+  get results() {
+    return this.cars().filter(
+      (c) =>
+        (!this.status || this.status === c.statut) &&
+        [c.marque, c.modele, c.immatriculation, c.categorie.nom]
+          .join(' ')
+          .toLowerCase()
+          .includes(this.query.trim().toLowerCase()),
+    );
+  }
   categories = signal<Category[]>([]);
   dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   kind: 'vehicules' | 'categories' = 'vehicules';
@@ -48,6 +66,7 @@ export class VehiculesAdmin extends Workspace {
         categories: this.http.get<Category[]>('/api/categories'),
       }),
       (data) => {
+        this.page = 1;
         this.cars.set(data.cars);
         this.categories.set(data.categories);
       },
@@ -88,6 +107,16 @@ export class VehiculesAdmin extends Workspace {
     modal.showModal();
   }
   save() {
+    if (
+      this.files.some(
+        (f) =>
+          !['image/jpeg', 'image/png'].includes(f.type) || !f.size || f.size > 10 * 1024 * 1024,
+      ) ||
+      this.files.reduce((total, f) => total + f.size, 0) > 25 * 1024 * 1024
+    ) {
+      this.error.set('Photos JPEG ou PNG uniquement, 10 Mo par fichier et 25 Mo au total.');
+      return;
+    }
     const vehicle = this.kind === 'vehicules';
     const base = '/api/' + this.kind;
     const body = vehicle ? this.car : this.category;

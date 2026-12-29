@@ -1,33 +1,82 @@
-<header class="site-header" (keydown.escape)="menuOpen && closeMenu(menuButton)">
+<header
+  class="site-header"
+  [class.admin-bar]="auth.admin()"
+  (keydown.escape)="menuOpen && closeMenu(menuButton)"
+>
   <a class="skip-link" href="#main">Aller au contenu</a>
   <div class="shell header-inner">
-    <a class="brand" routerLink="/" (click)="menuOpen = false" aria-label="DriveAway, accueil"
+    <a
+      class="brand"
+      [routerLink]="auth.admin() ? '/backoffice' : '/'"
+      (click)="menuOpen = false"
+      aria-label="DriveAway, accueil"
       ><img src="media/driveaway.png" alt="DriveAway"
     /></a>
     <button
+      [hidden]="auth.admin()"
       #menuButton
       class="menu-toggle"
+      aria-label="Menu principal"
       type="button"
       (click)="menuOpen = !menuOpen"
       [attr.aria-expanded]="menuOpen"
       aria-controls="navigation"
     >
-      <span class="icon" aria-hidden="true">{{ menuOpen ? 'close' : 'menu' }}</span> Menu
+      <span class="icon" aria-hidden="true">{{ menuOpen ? 'close' : 'menu' }}</span>
     </button>
-    <nav id="navigation" class="module-nav" [class.open]="menuOpen" aria-label="Services DriveAway">
-      @for (service of services; track service.path) {
+    @if (!auth.admin()) {
+      <nav
+        id="navigation"
+        class="module-nav"
+        [class.open]="menuOpen"
+        aria-label="Services DriveAway"
+      >
         <a
-          class="module-link"
-          [routerLink]="['/', service.path]"
+          class="module-link primary-link"
+          routerLink="/"
           routerLinkActive="active"
-          ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="{ exact: true }"
           (click)="menuOpen = false"
+          >Accueil</a
         >
-          <span class="nav-icon icon" aria-hidden="true">{{ service.icon }}</span>
-          <span class="nav-label">{{ service.title }}</span>
-        </a>
-      }
-    </nav>
+        @for (service of services; track service.path) {
+          <a
+            class="module-link"
+            [routerLink]="['/', service.path]"
+            routerLinkActive="active"
+            ariaCurrentWhenActive="page"
+            (click)="menuOpen = false"
+          >
+            <span class="nav-icon icon" aria-hidden="true">{{ service.icon }}</span>
+            <span class="nav-label">{{ service.title }}</span>
+          </a>
+        }
+        <a
+          class="module-link primary-link guide-link"
+          routerLink="/"
+          fragment="rental-title"
+          (click)="menuOpen = false"
+          >Comment ça marche ?</a
+        >
+        <a
+          class="module-link primary-link guide-link"
+          routerLink="/"
+          fragment="faq-title"
+          (click)="menuOpen = false"
+          >FAQ</a
+        >
+        @if (!auth.user()) {
+          <button class="mobile-only button" (click)="menuOpen = false; auth.openSignup()">
+            Créer un compte ↗
+          </button>
+        }
+        <button class="mobile-only outline" (click)="setTheme(!nightMode)">
+          {{ nightMode ? 'Mode jour' : 'Mode nuit' }}
+        </button>
+      </nav>
+    } @else {
+      <a class="admin-title" routerLink="/backoffice">Administration</a>
+    }
     <div class="theme-switch" role="group" aria-label="Apparence du site">
       <button
         type="button"
@@ -51,11 +100,6 @@
     <div class="account actions">
       @if (auth.user(); as user) {
         <app-notifications />
-        @if (auth.admin()) {
-          <a class="admin-link" routerLink="/backoffice" (click)="menuOpen = false"
-            >Backoffice Admin</a
-          >
-        }
         <div class="identity">
           <b>{{ user.initials }}</b><span
             >{{ user.name }}<small [class.danger]="auth.admin()">{{ user.role }}</small></span
@@ -65,7 +109,7 @@
           <span class="icon" aria-hidden="true">logout</span>
         </button>
       } @else {
-        <button class="outline" type="button" (click)="auth.openSignup()">Inscription</button>
+        <button class="outline" type="button" (click)="auth.openSignup()">Créer un compte ↗</button>
         <button class="button" type="button" (click)="auth.login()">
           <span class="icon" aria-hidden="true">person</span> Connexion
         </button>
@@ -78,6 +122,7 @@
 </header>
 <main id="main" tabindex="-1"><router-outlet /></main>
 <dialog
+  class="auth-box"
   #loginDialog
   aria-labelledby="driveaway-login-title"
   (cancel)="$event.preventDefault(); auth.closeLogin()"
@@ -117,25 +162,25 @@
       <p role="alert" class="feedback">{{ auth.loginError() }}</p>
     }
     @if (auth.authMode() === 'signin') {
-      <p>Authentification par jeton sécurisé OAuth2 / JWT (rôles Client &amp; Administrateur).</p>
-      <form class="stack" ngNativeValidate (ngSubmit)="submitLogin()">
+      <p>Retrouvez vos réservations, vos contrats et vos factures.</p>
+      <form daForm class="stack" (validSubmit)="submitLogin()">
         <label
           >Identifiant ou e-mail
           <input
+            daField="login"
             type="text"
             name="username"
-            required
             autocomplete="username"
-            placeholder="client ou admin"
+            placeholder="Identifiant ou adresse e-mail"
             [(ngModel)]="loginUsername"
           />
         </label>
         <label
           >Mot de passe
           <input
+            daField="password"
             type="password"
             name="password"
-            required
             autocomplete="current-password"
             placeholder="••••••••"
             [(ngModel)]="loginPassword"
@@ -145,30 +190,48 @@
           <button class="button" type="submit" [disabled]="auth.busy()">
             {{ auth.busy() ? 'Connexion…' : 'Se connecter' }}
           </button>
-          <button class="outline" type="button" [disabled]="auth.busy()" (click)="auth.closeLogin()">
+          <button
+            class="outline"
+            type="button"
+            [disabled]="auth.busy()"
+            (click)="auth.closeLogin()"
+          >
             Annuler
           </button>
         </div>
       </form>
     } @else {
       <p>Votre profil est enregistré dans DriveAway avec accès Client sécurisé.</p>
-      <form class="stack" ngNativeValidate (ngSubmit)="submitSignup()">
+      <form daForm class="stack" (validSubmit)="submitSignup()">
         <div class="form-row">
           <label
             >Nom
-            <input type="text" name="nom" required [(ngModel)]="signupForm.nom" />
+            <input
+              daField="person"
+              [limit]="255"
+              type="text"
+              name="nom"
+              [(ngModel)]="signupForm.nom"
+            />
           </label>
           <label
             >Prénom
-            <input type="text" name="prenom" required [(ngModel)]="signupForm.prenom" />
+            <input
+              daField="person"
+              [limit]="255"
+              type="text"
+              name="prenom"
+              [(ngModel)]="signupForm.prenom"
+            />
           </label>
         </div>
         <label
           >E-mail
           <input
+            daField="email"
+            [limit]="255"
             type="email"
             name="email"
-            required
             autocomplete="email"
             placeholder="nom@exemple.tn"
             [(ngModel)]="signupForm.email"
@@ -177,29 +240,46 @@
         <label
           >Mot de passe (min. 6 caractères)
           <input
+            daField="signupPassword"
             type="password"
             name="signupPassword"
-            required
-            minlength="6"
             autocomplete="new-password"
             [(ngModel)]="signupForm.password"
           />
         </label>
         <div class="form-row">
           <label
-            >Téléphone
-            <input type="tel" name="telephone" [(ngModel)]="signupForm.telephone" />
+            >Téléphone (facultatif)
+            <input
+              daField="phone"
+              [optional]="true"
+              type="tel"
+              name="telephone"
+              [(ngModel)]="signupForm.telephone"
+            />
           </label>
           <label
-            >Adresse
-            <input type="text" name="adresse" [(ngModel)]="signupForm.adresse" />
+            >Adresse (facultatif)
+            <input
+              daField="text"
+              [optional]="true"
+              [limit]="255"
+              type="text"
+              name="adresse"
+              [(ngModel)]="signupForm.adresse"
+            />
           </label>
         </div>
         <div class="actions">
           <button class="button" type="submit" [disabled]="auth.busy()">
             {{ auth.busy() ? 'Création…' : 'Créer mon compte' }}
           </button>
-          <button class="outline" type="button" [disabled]="auth.busy()" (click)="auth.closeLogin()">
+          <button
+            class="outline"
+            type="button"
+            [disabled]="auth.busy()"
+            (click)="auth.closeLogin()"
+          >
             Annuler
           </button>
         </div>
@@ -207,18 +287,32 @@
     }
   </div>
 </dialog>
-<footer>
-  <div class="shell footer-inner">
-    <div class="footer-brand">
-      <a class="brand" routerLink="/" aria-label="DriveAway, accueil"
-        ><img src="media/driveaway.png" alt="DriveAway"
-      /></a>
-      <span>Location de voitures en Tunisie</span>
+@if (!auth.admin()) {
+  <footer>
+    <div class="shell footer-inner">
+      <div class="footer-brand">
+        <a class="brand" routerLink="/" aria-label="DriveAway, accueil"
+          ><img src="media/driveaway.png" alt="DriveAway"
+        /></a>
+        <span>Location de voitures en Tunisie</span>
+      </div>
+      <nav aria-label="DriveAway">
+        <strong>DriveAway</strong>
+        <a routerLink="/vehicules">Nos véhicules</a>
+        <a routerLink="/agences">Nos agences</a>
+        <a routerLink="/" fragment="rental-title">Comment ça marche ?</a>
+      </nav>
+      <nav aria-label="Espace client">
+        <strong>Espace client</strong>
+        <a routerLink="/utilisateurs">Mon profil</a>
+        <a routerLink="/reservations">Mes réservations</a>
+        <a routerLink="/facturation">Mes factures</a>
+      </nav>
+      <nav aria-label="Assistance">
+        <strong>Assistance</strong>
+        <a routerLink="/maintenance">Service entretien</a>
+        <a routerLink="/" fragment="faq-title">Questions fréquentes</a>
+      </nav>
     </div>
-    <nav class="footer-links" aria-label="Navigation de pied de page">
-      <a routerLink="/vehicules">Nos véhicules</a>
-      <a routerLink="/agences">Nos agences</a>
-      <a routerLink="/reservations">Préparer ma location <span aria-hidden="true">↗</span></a>
-    </nav>
-  </div>
-</footer>
+  </footer>
+}

@@ -1,8 +1,8 @@
 import { input } from '@angular/core';
 import { AgencyMap, AvailableFleet } from './agency-map';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { DriveForms } from '../validation';
 import { RouterLink } from '@angular/router';
 import { AgenceApiService } from './agence-api.service';
 import {
@@ -129,7 +129,7 @@ const FALLBACK_AGENCES: AgenceResponse[] = [
 
 @Component({
   selector: 'app-agences-module',
-  imports: [CommonModule, FormsModule, RouterLink, AgencyMap, AvailableFleet],
+  imports: [CommonModule, DriveForms, RouterLink, AgencyMap, AvailableFleet],
   templateUrl: './agences-module.html',
   styleUrl: './agences-module.css',
 })
@@ -188,11 +188,6 @@ export class AgencesModule implements OnInit {
   protected readonly statuts: StatutAgence[] = ['ACTIVE', 'FERMEE_TEMPORAIREMENT', 'FERMEE_DEFINITIVEMENT'];
   protected readonly typesPoint: TypePointRetrait[] = ['AEROPORT', 'CENTRE_VILLE', 'GARE', 'PORT', 'HOTEL'];
 
-  protected readonly problemErrorsList = computed(() => {
-    const p = this.problem();
-    if (!p?.errors) return [];
-    return Object.entries(p.errors);
-  });
 
   ngOnInit(): void {
     if (this.api.isHttpAvailable) {
@@ -365,8 +360,8 @@ export class AgencesModule implements OnInit {
       next: saved => {
         this.successMessage.set(
           this.editingAgenceId !== null
-            ? `Agence « ${saved.nom} » mise à jour (200 OK).`
-            : `Agence « ${saved.nom} » créée avec succès (201 Created).`,
+            ? `Agence « ${saved.nom} » mise à jour.`
+            : `Agence « ${saved.nom} » créée avec succès.`,
         );
         this.cancelEditAgence();
         this.loadAgences();
@@ -381,7 +376,7 @@ export class AgencesModule implements OnInit {
     this.clearMessages();
     this.api.updateStatut(agence.id, statut).subscribe({
       next: updated => {
-        this.successMessage.set(`Statut de « ${updated.nom} » passé à ${updated.statut} (PATCH 200 OK).`);
+        this.successMessage.set(`Statut de « ${updated.nom} » passé à ${updated.statut}.`);
         this.loadAgences();
         this.loadStatistiques();
       },
@@ -409,7 +404,7 @@ export class AgencesModule implements OnInit {
       joursOuverture: this.horairesForm.joursOuverture,
     }).subscribe({
       next: updated => {
-        this.successMessage.set(`Horaires de « ${updated.nom} » mis à jour (PATCH 200 OK).`);
+        this.successMessage.set(`Horaires de « ${updated.nom} » mis à jour.`);
         this.horairesTargetId = null;
         this.loadAgences();
       },
@@ -423,7 +418,7 @@ export class AgencesModule implements OnInit {
     this.clearMessages();
     this.api.deleteAgence(agence.id).subscribe({
       next: () => {
-        this.successMessage.set(`Agence « ${agence.nom} » supprimée (204 No Content).`);
+        this.successMessage.set(`Agence « ${agence.nom} » supprimée.`);
         this.loadAgences();
         this.loadStatistiques();
       },
@@ -474,8 +469,8 @@ export class AgencesModule implements OnInit {
       next: saved => {
         this.successMessage.set(
           this.editingPointId !== null
-            ? `Point « ${saved.nom} » mis à jour (200 OK).`
-            : `Point « ${saved.nom} » ajouté à l’agence (201 Created).`,
+            ? `Point « ${saved.nom} » mis à jour.`
+            : `Point « ${saved.nom} » ajouté à l’agence.`,
         );
         this.cancelEditPoint();
         this.loadAgences();
@@ -490,7 +485,7 @@ export class AgencesModule implements OnInit {
     this.clearMessages();
     this.api.updatePointParametres(point.agenceId, point.id, { [field]: !point[field] }).subscribe({
       next: updated => {
-        this.successMessage.set(`Paramètre « ${field} » mis à jour sur « ${updated.nom} » (PATCH 200 OK).`);
+        this.successMessage.set(`Paramètre « ${field} » mis à jour sur « ${updated.nom} ».`);
         this.loadAgences();
         this.loadStatistiques();
       },
@@ -504,7 +499,7 @@ export class AgencesModule implements OnInit {
     this.clearMessages();
     this.api.deletePoint(point.agenceId, point.id).subscribe({
       next: () => {
-        this.successMessage.set(`Point « ${point.nom} » supprimé (204 No Content).`);
+        this.successMessage.set(`Point « ${point.nom} » supprimé.`);
         this.loadAgences();
         this.loadStatistiques();
       },

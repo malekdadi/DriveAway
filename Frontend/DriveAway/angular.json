@@ -16,6 +16,7 @@
         "build": {
           "builder": "@angular/build:application",
           "options": {
+            "polyfills": ["@angular/localize/init"],
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
             "loader": {
@@ -28,7 +29,7 @@
               }
             ],
             "styles": [
-              "src/styles.css"
+              "src/bootstrap.scss", "src/styles.css", "src/astra.css"
             ]
           },
           "configurations": {

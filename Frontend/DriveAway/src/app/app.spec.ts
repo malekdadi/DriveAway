@@ -24,7 +24,9 @@ describe('DriveAway', () => {
       const fixture = TestBed.createComponent(App);
       fixture.detectChanges();
       const page = fixture.nativeElement as HTMLElement;
-      const toggle = page.querySelector<HTMLButtonElement>('.theme-switch button[aria-label="Mode nuit"]')!;
+      const toggle = page.querySelector<HTMLButtonElement>(
+        '.theme-switch button[aria-label="Mode nuit"]',
+      )!;
       toggle.click();
       fixture.detectChanges();
       expect(page.classList.contains('night-mode')).toBe(true);
@@ -46,10 +48,17 @@ describe('DriveAway', () => {
     fixture.detectChanges();
     const header = fixture.nativeElement as HTMLElement;
     const router = TestBed.inject(Router);
-    const links = Array.from(header.querySelectorAll<HTMLAnchorElement>('header nav a'));
+    const links = Array.from(
+      header.querySelectorAll<HTMLAnchorElement>('header nav a:not(.primary-link)'),
+    );
 
-    expect(links.map(link => link.getAttribute('href'))).toEqual([
-      '/utilisateurs', '/vehicules', '/reservations', '/facturation', '/agences', '/maintenance',
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/utilisateurs',
+      '/vehicules',
+      '/reservations',
+      '/facturation',
+      '/agences',
+      '/maintenance',
     ]);
 
     const menu = header.querySelector<HTMLButtonElement>('.menu-toggle')!;
@@ -66,8 +75,8 @@ describe('DriveAway', () => {
       await fixture.whenStable();
       fixture.detectChanges();
       expect(link.getAttribute('aria-current')).toBe('page');
-      expect(header.querySelector('main h1')?.textContent).toContain(
-        link.querySelector('.nav-label')?.firstChild?.textContent?.trim(),
+      expect(header.querySelector('main h1')?.textContent?.toLowerCase()).toContain(
+        link.querySelector('.nav-label')?.firstChild?.textContent?.trim().toLowerCase(),
       );
     }
   });
@@ -83,67 +92,143 @@ describe('DriveAway', () => {
     });
     const http = TestBed.inject(HttpTestingController);
     const harness = await RouterTestingHarness.create('/');
+    http.expectOne('/api/vehicules/disponibles').flush([]);
+    http.expectOne('/api/agences').flush([]);
     await harness.navigateByUrl('/facturation');
-    http.expectOne(req => req.url === '/api/factures' && req.params.get('mine') === 'true').flush([]);
+    http
+      .expectOne((req) => req.url === '/api/factures' && req.params.get('mine') === 'true')
+      .flush([]);
     http.expectOne('/api/factures/vehicules').flush([]);
-    http.expectOne('/api/paiements/disponibilite').flush({ stripeConfigured: true, mailConfigured: true });
+    http
+      .expectOne('/api/paiements/disponibilite')
+      .flush({ stripeConfigured: true, mailConfigured: true });
     harness.detectChanges();
-    expect(harness.routeNativeElement!.querySelector('app-facturation-module')?.textContent)
-      .toContain('Nouvelle facture');
-    const field = harness.routeNativeElement!.querySelector<HTMLInputElement>('input[name="email"]')!;
+    expect(
+      harness.routeNativeElement!.querySelector('app-facturation-module')?.textContent,
+    ).toContain('Nouvelle facture');
+    const field =
+      harness.routeNativeElement!.querySelector<HTMLInputElement>('input[name="email"]')!;
     expect(field.readOnly).toBe(false);
     http.verify();
   });
 
-  it('shows the Porsche Macan in the homepage campaign', async () => {
+  it('uses a local driving film and offers a motion-free Porsche poster', async () => {
     const harness = await RouterTestingHarness.create('/');
-    const campaign = harness.routeNativeElement!.querySelector('.editorial-visual')!;
-    const heroImage = campaign.querySelector('img')!;
-    expect(heroImage.getAttribute('src')).toMatch(/^data:image\/jpeg;base64,/);
-    expect(heroImage.alt).toBe('Porsche Macan');
-    expect(campaign.querySelector('figcaption a')?.getAttribute('href')).toBe('/reservations?voiture=macan');
+    const video = harness.routeNativeElement!.querySelector('video')!;
+    expect(video.getAttribute('poster')).toBe('media/porsche.jpg');
+    expect(video.getAttribute('src')).toBe('media/road.mp4');
+    expect(video.hasAttribute('playsinline')).toBe(true);
+    expect(video.muted).toBe(true);
+  });
+
+  it('features only open branches with live addresses and keeps every open branch in search', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create('/');
+    http.expectOne('/api/vehicules/disponibles').flush([]);
+    http.expectOne('/api/agences').flush([
+      { id: 5, nom: 'Sfax Centre', statut: 'ACTIVE' },
+      { id: 2, nom: 'Sousse', statut: 'FERMEE_TEMPORAIREMENT' },
+      { id: 3, nom: 'La Marsa', ville: 'Tunis', adresse: '14 Avenue', statut: 'ACTIVE' },
+    ]);
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    expect(page.querySelectorAll('.destination')).toHaveLength(1);
+    expect(page.querySelector('.destination')?.textContent).toContain('14 Avenue');
+    expect(page.querySelector('.destination')?.getAttribute('href')).toContain('agence=La%20Marsa');
+    expect(page.querySelectorAll('select[name=agence] option')).toHaveLength(2);
+    expect(page.querySelectorAll('.fleet .car')).toHaveLength(3);
+    expect(page.querySelector('.fleet .car h3')?.textContent).toContain('Porsche Macan');
+    http.verify();
+  });
+
+  it('carries the live vehicle id and active agency through a dated catalogue search', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create(
+      '/vehicules?agence=Sfax%20Centre&agenceRetour=Sousse&depart=2099-02-01&retour=2099-02-08',
+    );
+    http
+      .expectOne('/api/vehicules/disponibles')
+      .flush([{ idVehicule: 42, marque: 'BMW', modele: 'X5', categorie: { nom: 'SUV' } }]);
+    http.expectOne('/api/agences').flush([{ nom: 'Sfax Centre', statut: 'ACTIVE' }]);
+    harness.detectChanges();
+    const link = harness.routeNativeElement!.querySelector<HTMLAnchorElement>(
+      '.car a[aria-label="Réserver BMW X5"]',
+    )!;
+    const query = new URL(link.href).searchParams;
+    expect(Object.fromEntries(query)).toMatchObject({
+      vehiculeId: '42',
+      voiture: 'x5',
+      agence: 'Sfax Centre',
+      agenceRetour: 'Sousse',
+      depart: '2099-02-01',
+      retour: '2099-02-08',
+    });
+    http.verify();
   });
 
   it('opens the catalogue filtered from the fleet statistics', async () => {
     const harness = await RouterTestingHarness.create('/');
-    const links = [...harness.routeNativeElement!.querySelectorAll<HTMLAnchorElement>('.fleet-breakdown a')];
-    const suvLink = links.find(link => link.textContent?.includes('SUV'))!;
+    const links = [
+      ...harness.routeNativeElement!.querySelectorAll<HTMLAnchorElement>('.fleet-breakdown a'),
+    ];
+    const suvLink = links.find((link) => link.textContent?.includes('SUV'))!;
 
     await harness.navigateByUrl(suvLink.getAttribute('href')!);
 
-    expect(harness.routeNativeElement!.querySelector('.filters [aria-pressed="true"]')?.textContent?.trim()).toBe('SUV');
+    expect(
+      harness
+        .routeNativeElement!.querySelector('.filters [aria-pressed="true"]')
+        ?.textContent?.trim(),
+    ).toBe('SUV');
     expect(harness.routeNativeElement!.querySelectorAll('.car')).toHaveLength(4);
   });
 
   it('filters the catalogue and carries the booking estimate into billing', async () => {
     const harness = await RouterTestingHarness.create('/vehicules');
-    const buttons = Array.from(harness.routeNativeElement!.querySelectorAll<HTMLButtonElement>('.filters button'));
+    const buttons = Array.from(
+      harness.routeNativeElement!.querySelectorAll<HTMLButtonElement>('.filters button'),
+    );
     expect(harness.routeNativeElement!.querySelectorAll('.car')).toHaveLength(7);
-    buttons.find(button => button.textContent?.trim() === 'Prestige')!.click();
+    buttons.find((button) => button.textContent?.trim() === 'Prestige')!.click();
     harness.detectChanges();
     await harness.fixture.whenStable();
     expect(harness.routeNativeElement!.querySelectorAll('.car')).toHaveLength(4);
 
-    const sort = harness.routeNativeElement!.querySelector<HTMLSelectElement>('.fleet-sort select')!;
+    const sort =
+      harness.routeNativeElement!.querySelector<HTMLSelectElement>('.fleet-sort select')!;
     sort.value = 'price-desc';
     sort.dispatchEvent(new Event('change'));
     harness.detectChanges();
-    expect(harness.routeNativeElement!.querySelector('.car h3')!.textContent).toBe('Range Rover Sport');
+    expect(harness.routeNativeElement!.querySelector('.car h3')!.textContent).toBe(
+      'Range Rover Sport',
+    );
 
-    buttons.find(button => button.textContent?.trim() === 'Berline')!.click();
+    buttons.find((button) => button.textContent?.trim() === 'Berline')!.click();
     harness.detectChanges();
 
     expect(harness.routeNativeElement!.querySelectorAll('.car')).toHaveLength(1);
-    expect(harness.routeNativeElement!.querySelector('.car h3')!.textContent).toBe('Mercedes-Benz Classe E');
+    expect(harness.routeNativeElement!.querySelector('.car h3')!.textContent).toBe(
+      'Mercedes-Benz Classe E',
+    );
 
-    await harness.navigateByUrl('/reservations?voiture=classe-e&depart=2099-01-01&retour=2099-01-04');
+    await harness.navigateByUrl(
+      '/reservations?voiture=classe-e&depart=2099-01-01&retour=2099-01-04',
+    );
     await harness.fixture.whenStable();
-    harness.routeNativeElement!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    harness
+      .routeNativeElement!.querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     harness.detectChanges();
-    expect(harness.routeNativeElement!.querySelector('article')!.textContent).toContain('1470 DT');
+    expect(harness.routeNativeElement!.querySelector('article')!.textContent).toContain('1960 DT');
 
     await harness.navigateByUrl('/facturation');
-    expect(harness.routeNativeElement!.querySelector('article')!.textContent).toContain('1470 DT');
+    expect(harness.routeNativeElement!.querySelector('article')!.textContent).toContain('1960 DT');
   });
 
   it('refreshes the reservation when its URL changes and rejects invalid calendar dates', async () => {
@@ -156,11 +241,13 @@ describe('DriveAway', () => {
     expect(page.querySelector<HTMLInputElement>('input[name="depart"]')!.value).toBe('');
     expect(page.querySelector('.estimate-total')).toBeNull();
 
-    await harness.navigateByUrl('/reservations?voiture=x5&agence=Sousse&depart=2099-01-01&retour=2099-01-03');
+    await harness.navigateByUrl(
+      '/reservations?voiture=x5&agence=Sousse&depart=2099-01-01&retour=2099-01-03',
+    );
     await harness.fixture.whenStable();
     expect(page.querySelector<HTMLImageElement>('.vehicle-preview img')!.alt).toBe('BMW X5');
     expect(page.querySelector<HTMLSelectElement>('select[name="agence"]')!.value).toBe('Sousse');
-    expect(page.querySelector<HTMLInputElement>('input[name="retour"]')!.min).toBe('2099-01-02');
-    expect(page.querySelector('.estimate-total')!.textContent).toContain('1380 DT');
+    expect(page.querySelector('form')!.noValidate).toBe(true);
+    expect(page.querySelector('.estimate-total')!.textContent).toContain('2070 DT');
   });
 });

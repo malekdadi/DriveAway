@@ -1,3 +1,4 @@
+import {userMessage} from './user-message';
 import { DestroyRef, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -24,8 +25,7 @@ export class Workspace {
       error: (e: HttpErrorResponse) => {
         this.busy.set(false);
         this.error.set(
-          e.error?.detail ||
-            e.error?.message ||
+          userMessage(e.error?.detail || e.error?.message,'') ||
             (e.message?.startsWith('DriveAway') && e.message) ||
             'Service indisponible ou demande refusée. Vérifiez les données et réessayez.',
         );

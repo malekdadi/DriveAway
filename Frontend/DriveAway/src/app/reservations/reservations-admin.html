@@ -1,7 +1,8 @@
 <div class="stack">
-  <form ngNativeValidate class="actions" (ngSubmit)="load()">
-    <label>Du<input type="date" required name="start" [(ngModel)]="debut" /></label
-    ><label>Au<input type="date" required name="end" [min]="debut" [(ngModel)]="fin" /></label
+  <form daForm class="actions" (validSubmit)="load()">
+    <label>Du<input daField="date" type="date" name="start" [(ngModel)]="debut" /></label
+    ><label
+      >Au<input daField="date" type="date" name="end" [minValue]="debut" [(ngModel)]="fin" /></label
     ><button class="outline">Actualiser</button>
   </form>
   <app-feedback [state]="this" />
@@ -66,21 +67,20 @@
       </button>
     </div>
   }
-  <form class="surface actions" ngNativeValidate (ngSubmit)="contract()">
+  <form daForm class="surface actions" (validSubmit)="contract()">
     <label
       >N° réservation confirmée<input
+        daField="integer"
         type="number"
-        min="1"
+        [minValue]="1"
         name="reservation"
-        required
         [(ngModel)]="reservationId" /></label
     ><label
       >Caution (DT)<input
+        daField="money"
         type="number"
-        min="0"
+        [minValue]="0"
         name="caution"
-        step="0.01"
-        required
         [(ngModel)]="caution" /></label
     ><button class="button" [disabled]="busy()">Établir le contrat</button>
   </form>

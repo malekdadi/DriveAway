@@ -1,5 +1,5 @@
 import { Component, ElementRef, effect, inject, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { DriveForms } from './validation';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Auth } from './auth/auth';
 import { Notifications } from './notifications/notifications';
@@ -7,9 +7,12 @@ import { services } from './services';
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, Notifications, RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [DriveForms, Notifications, RouterLink, RouterLinkActive, RouterOutlet],
   templateUrl: './app.html',
-  host: { '[class.night-mode]': 'nightMode' },
+  host: {
+    '[attr.data-bs-theme]': "nightMode ? 'dark' : 'light'",
+    '[class.night-mode]': 'nightMode',
+  },
 })
 export class App {
   protected readonly auth = inject(Auth);
@@ -33,6 +36,7 @@ export class App {
       const dialog = this.loginDialog()?.nativeElement;
       if (!dialog) return;
       if (this.auth.modalOpen()) {
+        this.menuOpen = false;
         if (!dialog.open) dialog.showModal();
       } else if (dialog.open) {
         this.loginPassword = '';
@@ -53,7 +57,14 @@ export class App {
   protected async submitSignup() {
     await this.auth.register(this.signupForm);
     if (!this.auth.modalOpen()) {
-      this.signupForm = { nom: '', prenom: '', email: '', password: '', telephone: '', adresse: '' };
+      this.signupForm = {
+        nom: '',
+        prenom: '',
+        email: '',
+        password: '',
+        telephone: '',
+        adresse: '',
+      };
     }
   }
 
@@ -68,9 +79,9 @@ export class App {
 
   private readTheme() {
     try {
-      return localStorage.getItem('driveaway-theme') === 'night';
+      return localStorage.getItem('driveaway-theme') !== 'day';
     } catch {
-      return false;
+      return true;
     }
   }
 

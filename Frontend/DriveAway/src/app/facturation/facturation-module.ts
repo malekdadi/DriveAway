@@ -1,7 +1,8 @@
+import {userMessage} from '../user-message';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormsModule } from '@angular/forms';
+import { DriveForms } from '../validation';
 import { Observable, catchError, finalize, forkJoin, of, retry, Subscription, throwError, timer } from 'rxjs';
 import { FacturationApiService } from './facturation-api.service';
 import type { Advance, FactureInput, Invoice, Stats, Vehicle } from './facturation.models';
@@ -19,7 +20,7 @@ export function stripeLink(value: string): boolean {
 
 @Component({
   selector: 'app-facturation-module',
-  imports: [FormsModule, DatePipe, DecimalPipe],
+  imports: [DriveForms, DatePipe, DecimalPipe],
   templateUrl: './facturation-module.html',
   styleUrl: './facturation-module.css',
 })
@@ -165,7 +166,7 @@ export class FacturationModule {
   }
   photo(row: Invoice) {
     const image = this.vehicles().find((v) => v.modele === row.modele)?.image;
-    return image && /^[a-z0-9-]+$/i.test(image) ? 'media/' + image + '.jpg' : '';
+    return image && /^[a-z0-9-]+$/i.test(image) ? 'media/fleet/' + image + '.jpg' : '';
   }
   open(mode: FacturationModule['mode'], row?: Invoice) {
     this.error.set('');
@@ -227,7 +228,7 @@ export class FacturationModule {
   }
   cash(row: Invoice) {
     const amount = this.amount;
-    if (!amount || amount <= 0 || amount > row.solde || this.busy()) return;
+    if (!this.admin() || !amount || amount <= 0 || amount > row.solde || this.busy()) return;
     // Keep the same idempotency key after a timeout or a lost response.
     let attempt = this.cashAttempts.get(row.id);
     if (!attempt || attempt.amount !== amount) {
@@ -300,8 +301,7 @@ export class FacturationModule {
   }
   private fail(e: { error?: { detail?: string; message?: string }; status: number }) {
     this.error.set(
-      e.error?.detail ||
-        e.error?.message ||
+      userMessage(e.error?.detail || e.error?.message,'') ||
         'Opération impossible. Vérifiez la connexion et le solde avant de réessayer.',
     );
   }

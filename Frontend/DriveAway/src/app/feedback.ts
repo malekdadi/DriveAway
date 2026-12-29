@@ -1,7 +1,9 @@
+import { NgbToast } from '@ng-bootstrap/ng-bootstrap';
 import { Component, input } from '@angular/core';
 import { Workspace } from './workspace';
 @Component({
   selector: 'app-feedback',
+  imports: [NgbToast],
   template: `
     @if (state().busy()) {
       <div class="skeleton" role="status">Traitement en cours…</div>
@@ -10,7 +12,9 @@ import { Workspace } from './workspace';
       <p role="alert" class="feedback">{{ state().error() }}</p>
     }
     @if (state().success()) {
-      <p role="status" class="success">{{ state().success() }}</p>
+      <ngb-toast role="status" class="success" [delay]="5000" (hidden)="state().success.set('')">{{
+        state().success()
+      }}</ngb-toast>
     }
   `,
 })

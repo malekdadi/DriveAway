@@ -8,10 +8,10 @@
     </div>
   } @else if (clientId()) {
     <div class="module-grid">
-      <form class="surface stack" ngNativeValidate (ngSubmit)="reserve()">
+      <form daForm #journey="daForm" class="surface stack" (validSubmit)="reserve()">
         <h2>Votre location</h2>
         <label
-          >Véhicule<select name="car" required [(ngModel)]="carId">
+          >Véhicule<select daField="choice" name="car" [(ngModel)]="carId">
             <option value="">Choisir le véhicule</option>
             @for (v of vehicles(); track v.id) {
               <option [value]="v.id">
@@ -24,7 +24,7 @@
           <p>Pas de véhicule disponible avec tarif confirmé.</p>
         }
         <label
-          >Retrait<select name="pickup" required [(ngModel)]="pickup">
+          >Retrait<select daField="choice" name="pickup" [(ngModel)]="pickup">
             <option [ngValue]="null">Choisir une agence</option>
             @for (a of agencies(); track a.id) {
               <option [ngValue]="a.id">{{ a.nom }}</option>
@@ -32,7 +32,7 @@
           </select></label
         >
         <label
-          >Retour<select name="dropoff" [(ngModel)]="dropoff">
+          >Retour<select daField="choice" [optional]="true" name="dropoff" [(ngModel)]="dropoff">
             <option [ngValue]="null">Même agence</option>
             @for (a of agencies(); track a.id) {
               <option [ngValue]="a.id">{{ a.nom }}</option>
@@ -41,23 +41,55 @@
         >
         <div class="form-row">
           <label
-            >Départ<input required type="date" name="depart" [min]="today()" [(ngModel)]="from"
+            >Départ<input
+              daField="date"
+              type="date"
+              name="depart"
+              [minValue]="today()"
+              [(ngModel)]="from"
           /></label>
           <label
             >Retour<input
-              required
+              daField="date"
               type="date"
               name="retour"
-              [min]="from || today()"
+              [minValue]="from || today()"
               [(ngModel)]="until"
           /></label>
         </div>
         @if (estimate) {
           <div class="line">
-            {{ days }} j · Hors frais de retour<strong>{{ estimate }} DT</strong>
+            {{ days }} j · Retour inclus · hors frais aller simple<strong>{{ estimate }} DT</strong>
           </div>
         }
-        <button class="button" [disabled]="busy() || !estimate || !pickup">
+        @if (estimate && pickup && days <= 30 && from >= today()) {
+          <button
+            type="button"
+            class="outline"
+            [disabled]="busy()"
+            (click)="journey.accept() && compare()"
+          >
+            Comparer les départs sur 7 jours
+          </button>
+          @if (offers.length) {
+            <div class="offer-days" aria-label="Calendrier des départs">
+              @for (o of offers; track o.dateDebut) {
+                <button
+                  type="button"
+                  class="mini"
+                  [disabled]="!o.disponible"
+                  [attr.aria-pressed]="from === o.dateDebut"
+                  (click)="choose(o)"
+                  [title]="o.motifIndisponibilite || o.dateFin"
+                >
+                  {{ o.dateDebut.slice(8) }}/{{ o.dateDebut.slice(5, 7) }}
+                  <strong>{{ o.disponible ? o.montantTotal + ' DT' : 'Complet' }}</strong>
+                </button>
+              }
+            </div>
+          }
+        }
+        <button class="button" [disabled]="busy() || offers.at(0)?.disponible === false">
           Vérifier et réserver
         </button>
       </form>
@@ -65,7 +97,7 @@
         @if (car; as v) {
           @if (v.image) {
             <figure class="vehicle-preview">
-              <img [src]="'media/' + v.image + '.jpg'" [alt]="v.modele" />
+              <img [src]="'media/fleet/' + v.image + '.jpg'" [alt]="v.modele" />
             </figure>
           }
         }
@@ -102,12 +134,11 @@
           >
         }
         @if (!c.signe) {
-          <form ngNativeValidate class="actions" (ngSubmit)="sign(c)">
+          <form daForm class="actions" (validSubmit)="sign(c)">
             <button class="outline" type="button" (click)="otp(c)">Demander le code</button
             ><input
+              daField="otp"
               name="code"
-              required
-              pattern="[0-9]{6}"
               inputmode="numeric"
               placeholder="Code à 6 chiffres"
               aria-label="Code de signature"

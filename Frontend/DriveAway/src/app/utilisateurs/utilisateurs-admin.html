@@ -1,7 +1,7 @@
 <div class="stack">
   <div class="line">
-    <form class="actions" (ngSubmit)="load()">
-      <input
+    <form daForm class="actions" (validSubmit)="load()">
+      <input daField="search" [optional]="true"
         name="search"
         type="search"
         placeholder="Nom ou e-mail exact"

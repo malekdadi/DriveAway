@@ -82,7 +82,7 @@ describe('AgencesModule', () => {
 
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.textContent).toContain('API connectée');
+    expect(el.textContent).toContain('Agences à jour');
     expect(el.textContent).toContain('Tunis-Carthage');
     expect(el.textContent).toContain('Terminal 1');
     expect(el.textContent).toContain('40 places');
@@ -112,7 +112,7 @@ describe('AgencesModule', () => {
     );
 
     fixture.detectChanges();
-    expect(el.textContent).toContain('HTTP 409');
+    expect(el.textContent).toContain('Modification impossible');
     expect(el.textContent).toContain('point(s) de retrait');
     httpMock.verify();
   });

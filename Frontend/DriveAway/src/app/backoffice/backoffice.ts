@@ -1,3 +1,5 @@
+import { ActiveNavigation } from '../active-navigation';
+import { Overview } from './overview';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Component, inject, computed } from '@angular/core';
@@ -12,7 +14,9 @@ import { ReservationsAdmin } from '../reservations/reservations-admin';
 
 @Component({
   imports: [
+    ActiveNavigation,
     RouterLink,
+    Overview,
     GatewayLive,
     FacturationAdmin,
     AgencesAdmin,
@@ -26,7 +30,8 @@ import { ReservationsAdmin } from '../reservations/reservations-admin';
 export class Backoffice {
   auth = inject(Auth);
   tabs = [
-    ['monitor_heart', 'Gateway & Eureka Live'],
+    ['calendar_month', 'Tableau de bord'],
+    ['monitor_heart', 'État des services'],
     ['directions_car', 'Véhicules & catégories'],
     ['location_on', 'Agences & points'],
     ['badge', 'Utilisateurs & KYC'],
@@ -35,7 +40,8 @@ export class Backoffice {
     ['build', 'Maintenance & immobilisations'],
   ];
   readonly paths = [
-    'gateway',
+    'dashboard',
+    'services',
     'vehicules',
     'agences',
     'utilisateurs',
@@ -44,7 +50,9 @@ export class Backoffice {
     'maintenance',
   ];
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
-  readonly active = computed(() =>
-    Math.max(0, this.paths.indexOf(this.params()?.get('tab') ?? '')),
-  );
+  readonly active = computed(() => {
+    const tab = this.params()?.get('tab') ?? '';
+    // Preserve existing bookmarks while keeping new links in French.
+    return Math.max(0, this.paths.indexOf(tab === 'gateway' ? 'services' : tab));
+  });
 }

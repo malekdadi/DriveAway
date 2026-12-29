@@ -1,3 +1,4 @@
+import { userMessage } from '../user-message';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpInterceptorFn } from '@angular/common/http';
 import { CanActivateFn, Router } from '@angular/router';
@@ -163,13 +164,15 @@ export class Auth {
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { message?: string };
-        this.loginError.set(err.message || 'Inscription impossible. Vérifiez vos informations.');
+        this.loginError.set(
+          userMessage(err.message, 'Inscription impossible. Vérifiez vos informations.'),
+        );
         return;
       }
       this.busy.set(false);
       await this.signIn(email, password);
     } catch {
-      this.loginError.set('Impossible de contacter le serveur d’inscription.');
+      this.loginError.set('Inscription indisponible. Réessayez dans un instant.');
       this.busy.set(false);
     }
   }
@@ -221,11 +224,13 @@ export class Auth {
       const query = this.pendingQuery;
       this.pendingQuery = undefined;
       this.modalOpen.set(false);
-      if (query) {
+      if (this.admin()) {
+        void this.router.navigateByUrl('/backoffice');
+      } else if (query) {
         void this.router.navigate([], { queryParams: query, queryParamsHandling: 'merge' });
       }
     } catch {
-      this.loginError.set('Impossible de contacter le serveur de sécurité.');
+      this.loginError.set('Connexion indisponible. Réessayez dans un instant.');
     } finally {
       this.busy.set(false);
     }

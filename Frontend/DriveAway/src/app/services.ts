@@ -33,6 +33,6 @@ export const services = [
     path: 'maintenance',
     icon: 'build',
     title: 'Service entretien',
-    description: 'Consultez les informations d’entretien des véhicules.',
+    description: 'Trouvez une agence pour vous accompagner pendant votre location.',
   },
 ];

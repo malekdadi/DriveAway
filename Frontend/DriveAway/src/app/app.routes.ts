@@ -1,12 +1,32 @@
-import { adminGuard } from './auth/auth';
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { adminGuard, Auth } from './auth/auth';
+import { Routes, Router, CanActivateFn } from '@angular/router';
 import { services } from './services';
 const loadComponent = () => import('./drive-page').then((m) => m.DrivePage);
 
+const customerArea: CanActivateFn = (route) => {
+  if (inject(Auth).user()?.role !== 'ADMIN') return true;
+  const page = route.data['page'];
+  return inject(Router).createUrlTree(['/backoffice'], {
+    queryParams: {
+      ...(page === 'accueil' ? {} : { tab: page }),
+      ...(page === 'facturation' && route.queryParams['stripe']
+        ? { stripe: route.queryParams['stripe'] }
+        : {}),
+    },
+  });
+};
 export const routes: Routes = [
-  { path: '', loadComponent, data: { page: 'accueil' }, title: 'DriveAway — Location de voitures' },
+  {
+    path: '',
+    canActivate: [customerArea],
+    loadComponent,
+    data: { page: 'accueil' },
+    title: 'DriveAway — Location de voitures',
+  },
   ...services.map((service) => ({
     path: service.path,
+    canActivate: [customerArea],
     loadComponent,
     data: { page: service.path },
     title: service.title + ' | DriveAway',

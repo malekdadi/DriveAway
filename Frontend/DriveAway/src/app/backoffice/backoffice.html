@@ -2,14 +2,12 @@
   <div class="workspace">
     <aside>
       <p class="eyebrow"><span></span> ADMINISTRATION</p>
-      <nav aria-label="Backoffice">
-        @for (tab of tabs; track tab[0]) {
+      <nav [daActiveNavigation]="active()" aria-label="Backoffice">
+        @for (tab of tabs; track paths[$index]) {
           <button
             [attr.aria-pressed]="active() === $index"
             routerLink="/backoffice"
             [queryParams]="{ tab: paths[$index] }"
-            (click)="button.scrollIntoView({ block: 'nearest', inline: 'center' })"
-            #button
           >
             <span class="icon" aria-hidden="true">{{ tab[0] }}</span>{{ tab[1] }}
           </button>
@@ -21,24 +19,27 @@
       <h1>{{ tabs[active()][1] }}</h1>
       @switch (active()) {
         @case (0) {
-          <app-gateway-live />
+          <app-overview />
         }
         @case (1) {
-          <app-vehicules-admin />
+          <app-gateway-live />
         }
         @case (2) {
-          <app-agences-admin />
+          <app-vehicules-admin />
         }
         @case (3) {
-          <app-utilisateurs-admin />
+          <app-agences-admin />
         }
         @case (4) {
-          <app-reservations-admin />
+          <app-utilisateurs-admin />
         }
         @case (5) {
-          <app-facturation-admin />
+          <app-reservations-admin />
         }
         @case (6) {
+          <app-facturation-admin />
+        }
+        @case (7) {
           <app-maintenance-admin />
         }
       }

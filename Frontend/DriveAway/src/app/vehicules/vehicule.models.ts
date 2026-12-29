@@ -17,10 +17,24 @@ export interface Car {
   images: string[];
   categorie: Category;
 }
+
+export function modelKey(car: Car) {
+  const name = (car.marque + car.modele).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const models: Record<string, string | undefined> = {
+    renaultclio: 'clio',
+    peugeot3008: '3008',
+    volkswagengolf: 'golf',
+    mercedeseclass: 'classe-e',
+    mercedesbenzclassee: 'classe-e',
+    bmwx5: 'x5',
+    porschemacan: 'macan',
+    rangeroversport: 'range-rover',
+  };
+  return models[name] ?? '';
+}
 export function photo(car: Car) {
-  return (
-    car.images?.find((url) => url.startsWith('/uploads/')) ||
-    car.images?.find((url) => url.startsWith('https://')) ||
-    ''
-  );
+  const key = modelKey(car);
+  return key
+    ? 'media/fleet/' + key + '.jpg'
+    : car.images?.find((url) => url.startsWith('/uploads/')) || '';
 }

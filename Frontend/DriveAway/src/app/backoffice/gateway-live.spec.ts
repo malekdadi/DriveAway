@@ -18,7 +18,7 @@ it('keeps live status visible on log failure and stops polling when leaving the 
       .flush({ servicesCount: 2, services: ['one', 'two'], timestamp: 1000, totalLogs: 4 });
     requests.expectOne('/api/gateway/logs').flush(null, { status: 503, statusText: 'Unavailable' });
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('ONLINE');
+    expect(fixture.nativeElement.textContent).toContain('En ligne');
     expect(fixture.nativeElement.textContent).toContain('Journal indisponible');
     fixture.destroy();
     vi.advanceTimersByTime(11000);

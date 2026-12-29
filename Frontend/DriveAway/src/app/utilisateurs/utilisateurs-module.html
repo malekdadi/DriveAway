@@ -1,28 +1,66 @@
 <div class="stack">
   <app-feedback [state]="this" />
   @if (ready()) {
+    <div class="line">
+      <h2>Bonjour, {{ account.name }}</h2>
+      <a class="button" routerLink="/vehicules">Nouvelle réservation ↗</a>
+    </div>
+    <div class="metrics account-summary">
+      <div>
+        Réservations en cours<strong>{{ currentCount() ?? '—' }}</strong
+        ><a routerLink="/reservations">Mes réservations ↗</a>
+      </div>
+      <div>
+        Solde à régler<strong>{{ balance() === null ? '—' : balance() + ' DT' }}</strong
+        ><a routerLink="/facturation">Mes factures ↗</a>
+      </div>
+      <div>
+        Permis · expiration<strong>{{ profile.dateExpirationPermis || '—' }}</strong
+        ><a routerLink="/agences">Nos agences ↗</a>
+      </div>
+    </div>
     <div class="tiles">
-      <form class="surface stack" ngNativeValidate (ngSubmit)="save()">
+      <form daForm class="surface stack" (validSubmit)="save()">
         <h2>{{ user() ? 'Mes coordonnées' : 'Créer ma fiche client' }}</h2>
         <p>{{ account.email }}</p>
         <div class="form-row">
           <label
             >Prénom<input
-              required
+              daField="person"
+              [limit]="255"
               name="prenom"
               autocomplete="given-name"
               [(ngModel)]="contact.prenom" /></label
           ><label
-            >Nom<input required name="nom" autocomplete="family-name" [(ngModel)]="contact.nom"
+            >Nom<input
+              daField="person"
+              [limit]="255"
+              name="nom"
+              autocomplete="family-name"
+              [(ngModel)]="contact.nom"
           /></label>
         </div>
         <label
-          >Téléphone<input name="telephone" type="tel" [(ngModel)]="contact.telephone"
+          >Téléphone<input
+            daField="phone"
+            [optional]="true"
+            name="telephone"
+            type="tel"
+            [(ngModel)]="contact.telephone"
         /></label>
-        <label>Adresse<input name="adresse" [(ngModel)]="contact.adresse" /></label>
+        <label
+          >Adresse<input
+            daField="text"
+            [optional]="true"
+            [limit]="255"
+            name="adresse"
+            [(ngModel)]="contact.adresse"
+        /></label>
         @if (!user()) {
           @if (challenge(); as c) {
-            <label>{{ c.question }}<input required name="answer" [(ngModel)]="answer" /></label>
+            <label
+              >{{ c.question }}<input daField="captcha" name="answer" [(ngModel)]="answer"
+            /></label>
           }
           <button type="button" class="mini" (click)="captcha()">Nouveau défi</button>
         }
@@ -31,27 +69,36 @@
         </button>
       </form>
       @if (user()) {
-        <form class="surface stack" ngNativeValidate (ngSubmit)="saveProfile()">
+        <form daForm class="surface stack" (validSubmit)="saveProfile()">
           <div class="line">
             <h2>Mon permis</h2>
             <span class="badge">{{ profile.statutVerification || 'À compléter' }}</span>
           </div>
           <label
-            >N° de permis<input required name="permis" [(ngModel)]="profile.numeroPermis"
+            >N° de permis<input
+              daField="licence"
+              [limit]="255"
+              name="permis"
+              [(ngModel)]="profile.numeroPermis"
           /></label>
           <label
-            >Pays de délivrance<input required name="pays" [(ngModel)]="profile.paysDelivrance"
+            >Pays de délivrance<input
+              daField="place"
+              [limit]="255"
+              name="pays"
+              [(ngModel)]="profile.paysDelivrance"
           /></label>
           <label
             >Obtention<input
-              required
+              daField="issue"
               type="date"
               name="obtention"
               [(ngModel)]="profile.dateObtentionPermis"
           /></label>
           <label
             >Expiration<input
-              required
+              daField="expiry"
+              [afterDate]="profile.dateObtentionPermis"
               type="date"
               name="expiration"
               [(ngModel)]="profile.dateExpirationPermis"
@@ -66,9 +113,10 @@
             <p class="feedback">{{ profile.motifRejet }}</p>
           }
         </form>
-        <form class="surface stack" ngNativeValidate (ngSubmit)="ask()">
+        <form daForm class="surface stack" (validSubmit)="ask()">
           <h2>Assistant DriveAway</h2>
-          <label>Votre question<input name="question" required [(ngModel)]="question" /></label
+          <label
+            >Votre question<input daField="text" name="question" [(ngModel)]="question" /></label
           ><button class="outline" [disabled]="busy()">Envoyer</button>
           @if (reply()) {
             <p class="success" role="status">{{ reply() }}</p>

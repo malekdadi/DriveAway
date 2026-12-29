@@ -116,7 +116,7 @@ describe('Facturation', () => {
     expect(c.error()).toBeTruthy();
   });
   it('rejects invalid periods, overpayments and duplicate clicks, reuses a cash UUID on retry', () => {
-    const c = load();
+    const c = load(true);
     c.draft = { email, vehicule: 'vehicule-1', depart: '2027-01-02', retour: '2027-01-01' };
     c.save();
     c.amount = 300;
@@ -132,6 +132,7 @@ describe('Facturation', () => {
     expect(retry.request.body).toEqual(req.request.body);
     retry.flush({}, { status: 409, statusText: 'Conflict' });
   });
+  it('keeps cash collection in the backoffice',()=>{const c=load();c.amount=25;c.cash(row);http.expectNone('/api/factures/4/paiements/especes');});
   it('loads admin indicators and prevents changes after an operation', () => {
     const c = load(true);
     expect(c.stats()?.solde).toBe(580);

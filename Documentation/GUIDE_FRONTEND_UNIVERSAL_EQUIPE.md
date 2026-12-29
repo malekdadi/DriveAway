@@ -131,10 +131,10 @@ Ouvrez **`http://localhost:4200`**.
      - `GET /api/factures/vehicules` (via OpenFeign `facturation -> vehicule`)
      - `GET /api/factures?q=`, `GET /api/factures/{id}`, `POST /api/factures`
      - `GET /api/factures/{id}/pdf` (`responseType: 'blob'`)
-     - `POST /api/factures/{id}/checkout` (Konnect) | `POST /api/factures/{id}/paiements/especes`
+     - `POST /api/factures/{id}/checkout` (Stripe) | `POST /api/factures/{id}/paiements/especes`
      - `GET /api/cautions`, `POST /api/cautions`
      - **Admin (`ADMIN` only dans Gateway) :** `GET /api/factures/stats`, `PUT /api/factures/{id}`, `DELETE /api/factures/{id}`.
-   - `facturation-module.ts` & `.html` : vue Front-Office (mes factures, création, téléchargement PDF, paiement espèces/Konnect, cautions).
+   - `facturation-module.ts` & `.html` : vue Front-Office (mes factures, création, téléchargement PDF, paiement espèces/Stripe, cautions).
    - `facturation-admin.ts` & `.html` : onglet Admin `/backoffice` (statistiques + CRUD complet).
 3. **Tester sur ton PC (`http://localhost:4200`) :**
    - Vérifie `GET /api/factures/vehicules` -> 7 véhicules affichés.

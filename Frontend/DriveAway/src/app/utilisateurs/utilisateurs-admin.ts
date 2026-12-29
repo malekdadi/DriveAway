@@ -1,12 +1,12 @@
 import { Component, signal, inject } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { DriveForms } from '../validation';
 import { Feedback } from '../feedback';
 import { Workspace } from '../workspace';
 import { UtilisateurApi, User } from './utilisateur-api.service';
 
 @Component({
   selector: 'app-utilisateurs-admin',
-  imports: [Feedback, FormsModule],
+  imports: [Feedback, DriveForms],
   templateUrl: './utilisateurs-admin.html',
 })
 export class UtilisateursAdmin extends Workspace {

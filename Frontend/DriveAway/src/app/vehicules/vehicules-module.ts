@@ -1,16 +1,14 @@
-import { Component, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { Component, input } from '@angular/core';
+
 import { RouterLink } from '@angular/router';
-import { Car, photo } from './vehicule.models';
+import { Car, photo, modelKey } from './vehicule.models';
 
 @Component({
   selector: 'app-vehicules-module',
   imports: [RouterLink],
   template: `
-    @if (loading()) {
-      <div class="skeleton">Recherche des véhicules disponibles…</div>
-    }
-    @if (cars().length) {
+    <details class="surface">
+      <summary>Parc disponible · {{ cars().length }} véhicules par immatriculation</summary>
       <section class="stack">
         <h2>Disponibles en agence</h2>
         <div class="fleet-grid">
@@ -31,7 +29,14 @@ import { Car, photo } from './vehicule.models';
                   }}<a
                     class="outline"
                     routerLink="/reservations"
-                    [queryParams]="{ vehiculeId: car.idVehicule }"
+                    [queryParams]="{
+                      vehiculeId: car.idVehicule,
+                      voiture: key(car),
+                      agence: agency(),
+                      agenceRetour: this.returnAgency(),
+                      depart: start(),
+                      retour: end(),
+                    }"
                     >Réserver ↗</a
                   >
                 </div>
@@ -40,33 +45,16 @@ import { Car, photo } from './vehicule.models';
           }
         </div>
       </section>
-    } @else if (!loading()) {
-      <p role="status">{{ message() }}</p>
-    }
+    </details>
   `,
   styles: [':host{display:block;margin-bottom:32px}'],
 })
 export class VehiculesModule {
-  cars = signal<Car[]>([]);
+  cars = input.required<Car[]>();
+  start = input('');
+  end = input('');
+  agency = input('');
+  returnAgency = input('');
   photo = photo;
-  loading = signal(false);
-  message = signal('Aucun véhicule disponible en agence.');
-  constructor() {
-    const http = inject(HttpClient, { optional: true });
-    if (http) {
-      this.loading.set(true);
-      http.get<Car[]>('/api/vehicules/disponibles').subscribe({
-        next: (rows) => {
-          this.loading.set(false);
-          this.cars.set(rows);
-        },
-        error: () => {
-          this.loading.set(false);
-          this.message.set(
-            'Disponibilités en direct indisponibles. Consultez la sélection ci-dessous.',
-          );
-        },
-      });
-    }
-  }
+  key = modelKey;
 }

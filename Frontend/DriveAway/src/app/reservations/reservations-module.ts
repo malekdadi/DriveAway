@@ -1,5 +1,5 @@
 import { Component, inject, signal, input, DestroyRef } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { DriveForms } from '../validation';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { forkJoin, switchMap, throwError, catchError, of } from 'rxjs';
@@ -11,11 +11,18 @@ import { AgenceResponse } from '../agences/agence.models';
 import { Car } from '../vehicules/vehicule.models';
 import { Workspace } from '../workspace';
 import { Feedback } from '../feedback';
-import { base, Reservation, Contract } from './reservation.models';
+import { base, Reservation, Contract, rentalEstimate } from './reservation.models';
 
+interface Offer {
+  dateDebut: string;
+  dateFin: string;
+  disponible: boolean;
+  montantTotal?: number;
+  motifIndisponibilite?: string;
+}
 @Component({
   selector: 'app-reservations-module',
-  imports: [Feedback, FormsModule, RouterLink],
+  imports: [Feedback, DriveForms, RouterLink],
   templateUrl: './reservations-module.html',
 })
 export class ReservationsModule extends Workspace {
@@ -45,11 +52,46 @@ export class ReservationsModule extends Workspace {
   get car() {
     return this.vehicles().find((v) => v.id === this.carId);
   }
+  calendar = signal<{ key: string; offers: Offer[] } | null>(null);
+  get calendarKey() {
+    return [this.carId, this.pickup, this.dropoff, this.from, this.until].join('|');
+  }
+  get offers() {
+    const data = this.calendar();
+    return data?.key === this.calendarKey ? data.offers : [];
+  }
+  compare() {
+    if (
+      !this.car?.prix ||
+      !this.pickup ||
+      this.from < this.today() ||
+      !(this.days > 0 && this.days <= 30)
+    )
+      return;
+    const key = this.calendarKey;
+    const params = {
+      vehiculeId: Number(this.carId.slice('vehicule-'.length)),
+      agenceRetrait: this.pickup,
+      agenceRetour: this.dropoff ?? this.pickup,
+      prixJournalier: this.car.prix,
+      duree: this.days,
+      debutFenetre: this.from,
+      finFenetre: new Date(Date.parse(this.until) + 6 * 86400000).toISOString().slice(0, 10),
+    };
+    this.run(this.http.get<{ offres: Offer[] }>(base + '/calendrier-prix', { params }), (data) =>
+      this.calendar.set({ key, offers: data.offres }),
+    );
+  }
+  choose(offer: Offer) {
+    this.from = offer.dateDebut;
+    this.until = offer.dateFin;
+    this.calendar.set({ key: this.calendarKey, offers: [offer] });
+  }
   get days() {
-    return (Date.parse(this.until) - Date.parse(this.from)) / 86400000;
+    return 1 + (Date.parse(this.until) - Date.parse(this.from)) / 86400000;
   }
   get estimate() {
-    return this.days > 0 ? this.days * (this.car?.prix || 0) : 0;
+    return rentalEstimate(this.days, this.car?.prix || 0);
   }
   constructor() {
     super();
@@ -90,6 +132,8 @@ export class ReservationsModule extends Workspace {
               id ? v.id === 'vehicule-' + id : v.modele === this.model(),
             )?.id ?? '';
           const agency = this.route.snapshot.queryParamMap.get('agence') || this.agency();
+          const destination = this.route.snapshot.queryParamMap.get('agenceRetour');
+          this.dropoff = this.agencies().find((a) => a.nom === destination)?.id ?? null;
           this.pickup = this.agencies().find((a) => a.nom === agency)?.id ?? null;
         },
       );

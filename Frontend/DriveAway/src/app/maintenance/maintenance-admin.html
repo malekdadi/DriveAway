@@ -36,20 +36,20 @@
     </table>
   </div>
   <div class="tiles">
-    <form ngNativeValidate class="surface stack" (ngSubmit)="save()">
+    <form daForm class="surface stack" (validSubmit)="save()">
       <h2>{{ draft.id ? 'Modifier #' + draft.id : 'Nouvelle intervention' }}</h2>
       <div class="form-row">
         <label
           >N° véhicule<input
-            required
-            min="1"
+            daField="integer"
+            [minValue]="1"
             type="number"
             name="v"
             [readonly]="!!draft.id"
             [(ngModel)]="draft.vehiculeId"
         /></label>
         <label
-          >Type<select name="type" [(ngModel)]="draft.type">
+          >Type<select daField="choice" name="type" [(ngModel)]="draft.type">
             @for (t of types; track t) {
               <option>{{ t }}</option>
             }
@@ -57,26 +57,40 @@
         >
       </div>
       <label
-        >Statut<select name="statut" [(ngModel)]="draft.statut">
+        >Statut<select daField="choice" name="statut" [(ngModel)]="draft.statut">
           @for (s of statuses; track s) {
             <option>{{ s }}</option>
           }
         </select></label
       >
-      <label>Garage<input name="garage" [(ngModel)]="draft.garageNom" /></label>
       <label
-        >Date<input type="datetime-local" name="date" [(ngModel)]="draft.dateIntervention"
+        >Garage<input daField="text" [optional]="true" name="garage" [(ngModel)]="draft.garageNom"
+      /></label>
+      <label
+        >Date<input
+          daField="datetime"
+          [optional]="true"
+          type="datetime-local"
+          name="date"
+          [(ngModel)]="draft.dateIntervention"
       /></label>
       <div class="form-row">
         <label
-          >Kilométrage<input type="number" name="km" min="0" [(ngModel)]="draft.kilometrage"
+          >Kilométrage<input
+            daField="integer"
+            [optional]="true"
+            type="number"
+            name="km"
+            [minValue]="0"
+            [(ngModel)]="draft.kilometrage"
         /></label>
         <label
           >Coût (DT)<input
+            daField="money"
+            [optional]="true"
             type="number"
             name="cost"
-            min="0"
-            step="0.01"
+            [minValue]="0"
             [(ngModel)]="draft.coutTotal"
         /></label>
       </div>
@@ -84,23 +98,25 @@
         @for (p of draft.pieces; track p) {
           <div class="form-row">
             <label
-              >Référence<input required [name]="'ref' + $index" [(ngModel)]="p.reference" /></label
+              >Référence<input
+                daField="text"
+                [name]="'ref' + $index"
+                [(ngModel)]="p.reference" /></label
             ><label
-              >Pièce<input required [name]="'piece' + $index" [(ngModel)]="p.designation"
+              >Pièce<input daField="text" [name]="'piece' + $index" [(ngModel)]="p.designation"
             /></label>
             <label
               >Quantité<input
+                daField="integer"
                 type="number"
-                min="1"
-                required
+                [minValue]="1"
                 [name]="'q' + $index"
                 [(ngModel)]="p.quantite" /></label
             ><label
               >Prix unitaire<input
+                daField="money"
                 type="number"
-                min="0"
-                step=".01"
-                required
+                [minValue]="0"
                 [name]="'prix' + $index"
                 [(ngModel)]="p.prixUnitaire"
             /></label>
@@ -124,14 +140,24 @@
         <button class="mini" type="button" (click)="draft = blank()">Annuler</button>
       }
     </form>
-    <form ngNativeValidate class="surface stack" (ngSubmit)="immobilise()">
+    <form daForm class="surface stack" (validSubmit)="immobilise()">
       <h2>Immobiliser un véhicule</h2>
       <label
-        >N° véhicule<input required min="1" type="number" name="vh" [(ngModel)]="hold.vehiculeId"
+        >N° véhicule<input
+          daField="integer"
+          [minValue]="1"
+          type="number"
+          name="vh"
+          [(ngModel)]="hold.vehiculeId"
       /></label>
-      <label>Motif<input required name="reason" [(ngModel)]="hold.motif" /></label>
+      <label>Motif<input daField="text" name="reason" [(ngModel)]="hold.motif" /></label>
       <label
-        >Fin prévue<input type="datetime-local" name="end" [(ngModel)]="hold.dateFinPrevue"
+        >Fin prévue<input
+          daField="datetime"
+          [optional]="true"
+          type="datetime-local"
+          name="end"
+          [(ngModel)]="hold.dateFinPrevue"
       /></label>
       <button class="outline" [disabled]="busy()">Immobiliser</button>
     </form>

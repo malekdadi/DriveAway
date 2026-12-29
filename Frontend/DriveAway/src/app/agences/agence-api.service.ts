@@ -1,3 +1,4 @@
+import {userMessage} from '../user-message';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
@@ -113,21 +114,21 @@ export class AgenceApiService {
   extractProblem(error: unknown): ProblemDetail {
     if (error instanceof HttpErrorResponse) {
       if (error.error && typeof error.error === 'object' && ('detail' in error.error || 'title' in error.error)) {
-        return error.error as ProblemDetail;
+        return {status:error.status,title:'Demande impossible',detail:userMessage(error.error.detail,'Vérifiez les informations saisies et réessayez.')};
       }
       if (error.status === 0 || error.status === 500 || error.status === 502 || error.status === 503 || error.status === 504) {
         return {
           status: 0,
           title: 'Service injoignable',
-          detail: 'Vérifiez que eureka-server (:8761), api-gateway (:8090) et agence-service (:8085) sont démarrés.',
+          detail: 'Les agences sont momentanément indisponibles. Réessayez dans un instant.',
         };
       }
-      return { status: error.status, title: error.statusText || 'Erreur HTTP', detail: error.message };
+      return { status: error.status, title: 'Demande impossible', detail: 'Vérifiez les informations saisies puis réessayez.' };
     }
     return { title: 'Erreur', detail: 'Une erreur inattendue est survenue.' };
   }
 
   unavailable(): Observable<never> {
-    return throwError(() => new Error('API indisponible'));
+    return throwError(() => new Error('Agences indisponibles'));
   }
 }

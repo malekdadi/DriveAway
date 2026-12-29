@@ -13,7 +13,7 @@ La branche locale `front-malek` contient uniquement le dossier `src/app/facturat
 
 | Dossier dans src/app | Vue client | Vue d’administration |
 | --- | --- | --- |
-| facturation · Malek | FacturationModule reçoit l’e-mail de la session. Création, PDF, cautions, espèces, Konnect et vérification | FacturationAdmin réutilise le composant avec les indicateurs, la recherche et les modifications |
+| facturation · Malek | FacturationModule reçoit l’e-mail de la session. Création, PDF, cautions, espèces, Stripe et vérification | FacturationAdmin réutilise le composant avec les indicateurs, la recherche et les modifications |
 | utilisateurs · Wissal | Fiche client liée à Keycloak, captcha, permis, KYC et assistant | Recherche, vérification des permis, contrôle des expirations et gestion des comptes |
 | reservations · Nouha | Estimation publique, réservation authentifiée, contrat PDF et signature par code | Confirmation, création du contrat, retards, chiffre d’affaires et transferts proposés par l’API |
 | agences · Mahmoud | Filtres, points de retrait, horaires et flotte disponible. La carte trace les coordonnées GPS et les trajets du service, avec son mode OSRM ou de secours | AgencesAdmin active les formulaires existants de gestion du réseau |
@@ -45,4 +45,4 @@ Effectuer ces vérifications sur des comptes et données de test.
 
 Le filtrage de l’interface complète les contrôles serveur. Dans cette révision, les règles Java ne réservent pas explicitement la modification de facture et la confirmation de réservation à ADMIN. Le service de facturation recherche les factures par texte et les cautions ne comportent pas d’identifiant client. Faire contrôler la propriété des données et les rôles côté serveur avant d’exposer des données réelles. L’interface client filtre les factures par e-mail exact et conserve seulement les cautions créées dans la vue en cours. L’administrateur retrouve les cautions antérieures.
 
-Les essais automatiques utilisent des réponses simulées. La validation complète avec Keycloak, Gateway, Eureka, RabbitMQ, MongoDB et le bac à sable Konnect reste à effectuer sur une pile active.
+Les essais automatiques utilisent des réponses simulées. La validation complète avec Keycloak, Gateway, Eureka, RabbitMQ, MongoDB et le bac à sable Stripe reste à effectuer sur une pile active.
