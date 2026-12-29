@@ -45,7 +45,7 @@
 
 @if (!admin()) {
   @if (backendConnected()) {
-    <app-agency-map [agencies]="agences()" />
+    <app-agency-map [agencies]="agences()" (userLocated)="onMapUserLocated($event)" />
   }
 
   <div class="catalogue-layout ag-layout">

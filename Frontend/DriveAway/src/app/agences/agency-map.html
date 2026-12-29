@@ -14,7 +14,12 @@
     <button type="button" class="mini" [class.good]="selected() === null" (click)="selectAll()">
       Toutes les agences
     </button>
-    <button type="button" class="mini" (click)="locateMe()">Ma position GPS</button>
+    <button type="button" class="mini" [disabled]="locating()" (click)="locateMe()">
+      {{ locating() ? 'Localisation…' : 'Ma position GPS' }}
+    </button>
+    <button type="button" class="mini" [class.good]="pickMode()" (click)="togglePickMode()">
+      {{ pickMode() ? 'Cliquez sur la carte…' : 'Placer sur la carte' }}
+    </button>
     <button type="button" class="mini" (click)="togglePause()">
       {{ paused() ? 'Reprendre GPS' : 'Pause GPS' }}
     </button>
@@ -42,7 +47,7 @@
     </div>
   }
 
-  <div class="map-wrap">
+  <div class="map-wrap" [class.picking]="pickMode()">
     <div #mapContainer class="leaflet-host" [hidden]="!mapReady()" aria-label="Carte GPS OpenStreetMap"></div>
 
     @if (!mapReady() && (points().length || cars().length)) {

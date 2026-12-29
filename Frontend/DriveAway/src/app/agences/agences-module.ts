@@ -380,12 +380,41 @@ export class AgencesModule implements OnInit {
     });
   }
 
+  protected onMapUserLocated(pos: { latitude: number; longitude: number }): void {
+    this.proxLat = Number(pos.latitude.toFixed(4));
+    this.proxLng = Number(pos.longitude.toFixed(4));
+  }
+
   protected useBrowserLocation(): void {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    const fallbackByIp = async () => {
+      for (const url of ['https://get.geojs.io/v1/ip/geo.json', 'https://ipwho.is/']) {
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 5000);
+          const res = await fetch(url, { signal: ctrl.signal });
+          clearTimeout(t);
+          if (!res.ok) continue;
+          const d = (await res.json()) as Record<string, unknown>;
+          const lat = Number(d['latitude']);
+          const lon = Number(d['longitude']);
+          if (d['success'] !== false && Number.isFinite(lat) && Number.isFinite(lon)) {
+            this.proxLat = Number(lat.toFixed(4));
+            this.proxLng = Number(lon.toFixed(4));
+            this.searchProximite();
+            return;
+          }
+        } catch {
+          // try next
+        }
+      }
       this.problem.set({
-        title: 'Géolocalisation indisponible',
-        detail: 'Utilisez les coordonnées manuelles ci-dessous.',
+        title: 'Position indisponible',
+        detail: 'Saisissez une latitude/longitude ou cliquez « Placer sur la carte ».',
       });
+    };
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      void fallbackByIp();
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -394,11 +423,8 @@ export class AgencesModule implements OnInit {
         this.proxLng = Number(pos.coords.longitude.toFixed(4));
         this.searchProximite();
       },
-      () =>
-        this.problem.set({
-          title: 'Position refusée',
-          detail: 'Saisissez une latitude/longitude ou utilisez Tunis-Carthage par défaut.',
-        }),
+      () => void fallbackByIp(),
+      { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 },
     );
   }
 

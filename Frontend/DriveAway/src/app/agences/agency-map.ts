@@ -8,6 +8,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
@@ -196,6 +197,9 @@ export class AvailableFleet extends Workspace {
       .dot.me {
         background: #2563eb;
       }
+      .map-wrap.picking .leaflet-host {
+        cursor: crosshair;
+      }
       svg {
         width: 100%;
         max-height: 370px;
@@ -218,12 +222,15 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
   @ViewChild('mapContainer') mapContainer?: ElementRef<HTMLDivElement>;
 
   agencies = input.required<AgenceResponse[]>();
+  userLocated = output<Position>();
   live = signal(false);
   degraded = signal(false);
   paused = signal(false);
+  locating = signal(false);
+  pickMode = signal(false);
   mapReady = signal(false);
   geoStatus = signal('');
-  userPosition = signal<Position | null>(null);
+  userPosition = signal<(Position & { source?: string }) | null>(null);
   cars = signal<Tracked[]>([]);
   selected = signal<number | null>(null);
 
@@ -336,6 +343,15 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
     this.agencyLayer = L.layerGroup().addTo(this.map);
     this.vehicleLayer = L.layerGroup().addTo(this.map);
     this.userLayer = L.layerGroup().addTo(this.map);
+
+    this.map.on('click', (ev: { latlng?: { lat: number; lng: number } }) => {
+      if (!this.pickMode() || !ev?.latlng) {
+        return;
+      }
+      this.pickMode.set(false);
+      this.applyUserPosition(ev.latlng.lat, ev.latlng.lng, 'Position choisie sur la carte');
+    });
+
     this.mapReady.set(true);
 
     setTimeout(() => {
@@ -379,32 +395,134 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
     this.paused.update((v) => !v);
   }
 
+  togglePickMode(): void {
+    const next = !this.pickMode();
+    this.pickMode.set(next);
+    if (next) {
+      this.selected.set(null);
+      this.geoStatus.set('Cliquez n’importe où sur la carte pour placer votre position GPS.');
+    } else if (!this.userPosition()) {
+      this.geoStatus.set('');
+    }
+  }
+
   locateMe(): void {
+    this.selected.set(null);
+    this.pickMode.set(false);
+    this.locating.set(true);
+    this.geoStatus.set('Localisation GPS en cours…');
+
+    const fallbackToIp = (reason: string) => {
+      this.locateByIp(reason);
+    };
+
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      this.geoStatus.set('Géolocalisation non supportée par ce navigateur.');
+      fallbackToIp('GPS navigateur indisponible');
       return;
     }
-    this.geoStatus.set('Localisation GPS en cours…');
+
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const lat = pos.coords.latitude;
-        const lon = pos.coords.longitude;
-        this.userPosition.set({ latitude: lat, longitude: lon });
-        const nearest = this.findNearestAgency(lat, lon);
-        this.geoStatus.set(
-          nearest
-            ? `Votre position GPS (${lat.toFixed(4)}, ${lon.toFixed(4)}) · Agence la plus proche : ${nearest.nom} (${nearest.km.toFixed(1)} km)`
-            : `Votre position GPS : ${lat.toFixed(4)}, ${lon.toFixed(4)}`,
-        );
-        if (this.map) {
-          this.map.setView([lat, lon], 12, { animate: true });
-        }
+        this.locating.set(false);
+        this.applyUserPosition(pos.coords.latitude, pos.coords.longitude, 'Position GPS');
       },
-      () => {
-        this.geoStatus.set('Accès GPS refusé — autorisez la localisation dans votre navigateur.');
+      (err) => {
+        const reason =
+          err?.code === 1
+            ? 'GPS bloqué par le navigateur'
+            : err?.code === 3
+              ? 'Délai GPS dépassé'
+              : 'Capteur GPS indisponible sur cet appareil';
+        fallbackToIp(reason);
       },
-      { enableHighAccuracy: true, timeout: 7000 },
+      { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 },
     );
+  }
+
+  private async locateByIp(reason: string): Promise<void> {
+    const endpoints: Array<{
+      url: string;
+      parse: (d: Record<string, unknown>) => { lat: number; lon: number; city?: string } | null;
+    }> = [
+      {
+        url: 'https://get.geojs.io/v1/ip/geo.json',
+        parse: (d) => {
+          const lat = Number(d['latitude']);
+          const lon = Number(d['longitude']);
+          return Number.isFinite(lat) && Number.isFinite(lon)
+            ? { lat, lon, city: typeof d['city'] === 'string' ? d['city'] : undefined }
+            : null;
+        },
+      },
+      {
+        url: 'https://ipwho.is/',
+        parse: (d) => {
+          const lat = Number(d['latitude']);
+          const lon = Number(d['longitude']);
+          return d['success'] !== false && Number.isFinite(lat) && Number.isFinite(lon)
+            ? { lat, lon, city: typeof d['city'] === 'string' ? d['city'] : undefined }
+            : null;
+        },
+      },
+    ];
+
+    for (const ep of endpoints) {
+      try {
+        const ctrl = new AbortController();
+        const timerId = setTimeout(() => ctrl.abort(), 5000);
+        const res = await fetch(ep.url, { signal: ctrl.signal });
+        clearTimeout(timerId);
+        if (!res.ok) continue;
+        const parsed = ep.parse((await res.json()) as Record<string, unknown>);
+        if (parsed) {
+          this.locating.set(false);
+          const label = parsed.city
+            ? `Position estimée par réseau (${parsed.city})`
+            : 'Position estimée par réseau';
+          this.applyUserPosition(parsed.lat, parsed.lon, label);
+          return;
+        }
+      } catch {
+        // Try next fallback endpoint
+      }
+    }
+
+    this.locating.set(false);
+    // Ultimate graceful fallback so the feature remains usable even completely offline
+    this.applyUserPosition(
+      36.8065,
+      10.1815,
+      `${reason} — position par défaut (Tunis Centre). Cliquez « Placer sur la carte » pour ajuster`,
+    );
+  }
+
+  private applyUserPosition(lat: number, lon: number, source: string): void {
+    const fixedLat = Number(lat.toFixed(5));
+    const fixedLon = Number(lon.toFixed(5));
+    this.selected.set(null);
+    this.userPosition.set({ latitude: fixedLat, longitude: fixedLon, source });
+    this.userLocated.emit({ latitude: fixedLat, longitude: fixedLon });
+
+    const nearest = this.findNearestAgency(fixedLat, fixedLon);
+    this.geoStatus.set(
+      nearest
+        ? `${source} (${fixedLat.toFixed(4)}, ${fixedLon.toFixed(4)}) · Agence la plus proche : ${nearest.nom} (${nearest.km.toFixed(1)} km)`
+        : `${source} : ${fixedLat.toFixed(4)}, ${fixedLon.toFixed(4)}`,
+    );
+
+    if (this.map && this.L) {
+      if (nearest) {
+        this.map.fitBounds(
+          this.L.latLngBounds([
+            [fixedLat, fixedLon],
+            [nearest.latitude, nearest.longitude],
+          ]),
+          { padding: [60, 60], maxZoom: 13 },
+        );
+      } else {
+        this.map.setView([fixedLat, fixedLon], 12, { animate: true });
+      }
+    }
   }
 
   private renderAgencies(): void {
@@ -518,15 +636,43 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
     if (!pos) {
       return;
     }
-    this.L.circleMarker([pos.latitude, pos.longitude], {
-      radius: 9,
-      color: '#ffffff',
-      weight: 3,
-      fillColor: '#2563eb',
-      fillOpacity: 1,
-    })
-      .bindPopup('<strong>Votre position GPS</strong>')
+    const nearest = this.findNearestAgency(pos.latitude, pos.longitude);
+    if (nearest) {
+      this.L.polyline(
+        [
+          [pos.latitude, pos.longitude],
+          [nearest.latitude, nearest.longitude],
+        ],
+        {
+          color: '#2563eb',
+          weight: 3,
+          opacity: 0.8,
+          dashArray: '8 8',
+        },
+      ).addTo(this.userLayer);
+    }
+
+    const userIcon = this.L.divIcon({
+      className: 'da-user-pin',
+      html:
+        `<div style="width:24px;height:24px;display:flex;align-items:center;justify-content:center">` +
+        `<span style="width:16px;height:16px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 7px rgba(37,99,235,0.28),0 2px 10px rgba(37,99,235,0.7);display:block"></span>` +
+        `</div>`,
+      iconSize: [24, 24],
+      iconAnchor: [12, 12],
+    });
+
+    const popupHtml =
+      `<strong>Votre position</strong>` +
+      (pos.source ? `<br/><small>${this.escape(pos.source)}</small>` : '') +
+      (nearest
+        ? `<br/>Agence la plus proche : <b>${this.escape(nearest.nom)}</b> (${nearest.km.toFixed(1)} km)`
+        : '');
+
+    const marker = this.L.marker([pos.latitude, pos.longitude], { icon: userIcon })
+      .bindPopup(popupHtml)
       .addTo(this.userLayer);
+    marker.openPopup();
   }
 
   private fitAllBounds(): void {
@@ -537,17 +683,27 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
       ...this.points().map((a): [number, number] => [a.latitude, a.longitude]),
       ...this.cars().map((v): [number, number] => [v.latitude, v.longitude]),
     ];
+    const user = this.userPosition();
+    if (user) {
+      pts.push([user.latitude, user.longitude]);
+    }
     if (pts.length > 0) {
       this.map.fitBounds(this.L.latLngBounds(pts), { padding: [30, 30] });
     }
   }
 
-  private findNearestAgency(lat: number, lon: number): { nom: string; km: number } | null {
-    let best: { nom: string; km: number } | null = null;
-    for (const a of this.points()) {
+  private findNearestAgency(
+    lat: number,
+    lon: number,
+  ): { nom: string; km: number; latitude: number; longitude: number } | null {
+    const candidates = this.points();
+    const active = candidates.filter((a) => a.statut === 'ACTIVE');
+    const pool = active.length > 0 ? active : candidates;
+    let best: { nom: string; km: number; latitude: number; longitude: number } | null = null;
+    for (const a of pool) {
       const km = this.haversineKm(lat, lon, a.latitude, a.longitude);
       if (!best || km < best.km) {
-        best = { nom: a.nom, km };
+        best = { nom: a.nom, km, latitude: a.latitude, longitude: a.longitude };
       }
     }
     return best;
