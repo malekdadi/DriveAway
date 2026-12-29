@@ -13,13 +13,13 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** Lecture du récit d'accident par l'IA locale, simulée. */
-class OllamaLecteurRecitAccidentTest {
+/** Lecture du récit d'accident par l'IA, simulée. */
+class GeminiLecteurRecitAccidentTest {
 
-    final OllamaClient ia = mock(OllamaClient.class);
+    final GeminiClient ia = mock(GeminiClient.class);
 
     private RecitLu lire(boolean active) {
-        return new OllamaLecteurRecitAccident(new IaProperties(active, "x", 5000, false), ia).lire("hier à Sousse");
+        return new GeminiLecteurRecitAccident(new IaProperties(active, "x", 5000, false), ia).lire("hier à Sousse");
     }
 
     @Test
@@ -35,7 +35,7 @@ class OllamaLecteurRecitAccidentTest {
         when(ia.demander(any(), any(), any(), any(), anyInt())).thenReturn("pas du json");
         assertThatThrownBy(() -> lire(true)).isInstanceOf(AnalyseImpossibleException.class);
         when(ia.demander(any(), any(), any(), any(), anyInt()))
-                .thenThrow(new OllamaClient.IaLocaleIndisponibleException("arrêtée", null));
+                .thenThrow(new GeminiClient.IaIndisponibleException("arrêtée", null));
         assertThatThrownBy(() -> lire(true)).isInstanceOf(AnalyseImpossibleException.class);
     }
 }

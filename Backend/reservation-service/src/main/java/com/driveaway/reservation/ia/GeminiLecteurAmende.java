@@ -10,9 +10,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Lecture d'un PV par l'IA gratuite installée sur le serveur (Ollama) : la photo ne quitte pas la machine. */
+/** Lecture d'un PV par l'IA gratuite en ligne (Gemini). */
 @Component
-public class OllamaLecteurAmende implements LecteurAmende {
+public class GeminiLecteurAmende implements LecteurAmende {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -29,9 +29,9 @@ public class OllamaLecteurAmende implements LecteurAmende {
     private static final Map<String, Object> SCHEMA = schema();
 
     private final IaProperties props;
-    private final OllamaClient ia;
+    private final GeminiClient ia;
 
-    public OllamaLecteurAmende(IaProperties props, OllamaClient ia) {
+    public GeminiLecteurAmende(IaProperties props, GeminiClient ia) {
         this.props = props;
         this.ia = ia;
     }
@@ -44,9 +44,9 @@ public class OllamaLecteurAmende implements LecteurAmende {
         try {
             JsonNode lu = JSON.readTree(ia.demander(CONSIGNE, "Lis ce document.", List.of(image), SCHEMA, 400));
             return new AmendeLue("PV".equals(lu.path("typeDocument").asText()), champ(lu, "numeroPv"),
-                    champ(lu, "immatriculation"), OllamaLecteurPermis.dateIso(champ(lu, "dateInfraction")),
+                    champ(lu, "immatriculation"), GeminiLecteurPermis.dateIso(champ(lu, "dateInfraction")),
                     champ(lu, "montant"), champ(lu, "motif"));
-        } catch (OllamaClient.IaLocaleIndisponibleException | JsonProcessingException e) {
+        } catch (GeminiClient.IaIndisponibleException | JsonProcessingException e) {
             throw new AnalyseImpossibleException(e.getMessage(), e);
         }
     }

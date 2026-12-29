@@ -22,7 +22,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 @Tag(name = "Amendes (IA gratuite)",
-        description = "L'IA locale (Ollama) lit la photo du PV, le service trouve le client qui avait la voiture.")
+        description = "L'IA gratuite (Gemini) lit la photo du PV, le service trouve le client qui avait la voiture.")
 @RestController
 @RequestMapping("/api/reservations")
 public class AmendeController {

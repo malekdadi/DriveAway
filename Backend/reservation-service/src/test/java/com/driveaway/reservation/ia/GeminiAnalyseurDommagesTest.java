@@ -23,11 +23,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /** Repérage des zones modifiées (vrai calcul) ; les réponses de l'IA sont simulées. */
-class OllamaAnalyseurDommagesTest {
+class GeminiAnalyseurDommagesTest {
 
-    final OllamaClient ia = mock(OllamaClient.class);
-    final OllamaAnalyseurDommages analyseur =
-            new OllamaAnalyseurDommages(new IaProperties(true, "x", 5000, false), ia);
+    final GeminiClient ia = mock(GeminiClient.class);
+    final GeminiAnalyseurDommages analyseur =
+            new GeminiAnalyseurDommages(new IaProperties(true, "x", 5000, false), ia);
 
     /** Fausse voiture : un fond dégradé et deux blocs, plus d'éventuels ajouts. */
     private static PhotoAAnalyser photo(Consumer<Graphics2D> ajouts) throws Exception {
@@ -53,9 +53,9 @@ class OllamaAnalyseurDommagesTest {
 
     @Test
     void rayureEtBosse_remplies_avecPieceEtGravite() throws Exception {
-        when(ia.demander(any(), eq(OllamaAnalyseurDommages.QUESTION_PIECE), any(), any(), anyInt()))
+        when(ia.demander(any(), eq(GeminiAnalyseurDommages.QUESTION_PIECE), any(), any(), anyInt()))
                 .thenReturn("Door", "hood");
-        when(ia.demander(any(), eq(OllamaAnalyseurDommages.QUESTION_DOMMAGE), any(), any(), anyInt()))
+        when(ia.demander(any(), eq(GeminiAnalyseurDommages.QUESTION_DOMMAGE), any(), any(), anyInt()))
                 .thenReturn("DENT", "SCRATCH.");
         AnalyseDommages a = analyseur.comparer(List.of(photo(g -> { })), List.of(photo(g -> {
             rayure(g);
@@ -101,9 +101,9 @@ class OllamaAnalyseurDommagesTest {
 
     @Test
     void traitSurUneVitre_fissureGrave() {
-        TypeDommage type = OllamaAnalyseurDommages.type("SCRATCH", "Window");
+        TypeDommage type = GeminiAnalyseurDommages.type("SCRATCH", "Window");
         assertThat(type).isEqualTo(TypeDommage.VITRE);
-        assertThat(OllamaAnalyseurDommages.gravite(type)).isEqualTo(GraviteDommage.GRAVE);
+        assertThat(GeminiAnalyseurDommages.gravite(type)).isEqualTo(GraviteDommage.GRAVE);
     }
 
     @Test
@@ -121,9 +121,9 @@ class OllamaAnalyseurDommagesTest {
     @Test
     void iaArretee_ouPhotoIllisible_analyseImpossible() throws Exception {
         when(ia.demander(any(), any(), any(), any(), anyInt()))
-                .thenThrow(new OllamaClient.IaLocaleIndisponibleException("arrêtée", null));
+                .thenThrow(new GeminiClient.IaIndisponibleException("arrêtée", null));
         assertThatThrownBy(() -> analyseur.comparer(List.of(photo(g -> { })),
-                List.of(photo(OllamaAnalyseurDommagesTest::rayure)))).isInstanceOf(AnalyseImpossibleException.class);
+                List.of(photo(GeminiAnalyseurDommagesTest::rayure)))).isInstanceOf(AnalyseImpossibleException.class);
         PhotoAAnalyser casse = new PhotoAAnalyser("x.jpg", "image/jpeg", new byte[]{1, 2});
         assertThatThrownBy(() -> analyseur.comparer(List.of(casse), List.of(casse)))
                 .isInstanceOf(AnalyseImpossibleException.class);

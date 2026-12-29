@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @Tag(name = "Déclaration d'accident (IA gratuite)",
-        description = "Le client raconte, l'IA locale (Ollama) remplit la fiche, il la vérifie et l'envoie.")
+        description = "Le client raconte, l'IA gratuite (Gemini) remplit la fiche, il la vérifie et l'envoie.")
 @RestController
 @RequestMapping("/api/reservations")
 public class AccidentController {

@@ -18,18 +18,17 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * État des lieux avec l'IA gratuite installée sur le serveur.
+ * État des lieux avec l'IA gratuite en ligne (Gemini).
  * <ol>
  *   <li>{@link ZonesModifiees} repère par calcul les endroits qui ont changé entre le départ et le retour.</li>
- *   <li>L'IA regarde chaque zone de près : quel dommage, sur quelle pièce ? (questions courtes en anglais :
- *       ce petit modèle y répond nettement mieux)</li>
+ *   <li>L'IA regarde chaque zone de près : quel dommage, sur quelle pièce ? (questions courtes, réponse en un mot)</li>
  *   <li>La gravité découle du type de dommage, avec une règle fixe.</li>
  * </ol>
  * Demande des photos prises à peu près du même point de vue ({@link Recalage} corrige un léger décalage). Le résultat est une proposition : l'agent la confirme.
  */
 @Component
-@ConditionalOnProperty(name = "driveaway.ia.comparaison-photos", havingValue = "locale", matchIfMissing = true)
-public class OllamaAnalyseurDommages implements AnalyseurDommages {
+@ConditionalOnProperty(name = "driveaway.ia.comparaison-photos", havingValue = "gemini", matchIfMissing = true)
+public class GeminiAnalyseurDommages implements AnalyseurDommages {
 
     /** Au-delà, ce n'est plus un dommage : angle différent ou autre voiture. */
     private static final double PART_MAXIMUM = 0.12;
@@ -40,9 +39,9 @@ public class OllamaAnalyseurDommages implements AnalyseurDommages {
             + "fender, bumper, roof, window, headlight, wheel.";
 
     private final IaProperties props;
-    private final OllamaClient ia;
+    private final GeminiClient ia;
 
-    public OllamaAnalyseurDommages(IaProperties props, OllamaClient ia) {
+    public GeminiAnalyseurDommages(IaProperties props, GeminiClient ia) {
         this.props = props;
         this.ia = ia;
     }
@@ -57,7 +56,7 @@ public class OllamaAnalyseurDommages implements AnalyseurDommages {
         if (!props.active()) {
             throw new AnalyseImpossibleException("Analyse par IA désactivée (driveaway.ia.active=false)");
         }
-        List<BufferedImage> avant = depart.stream().map(OllamaAnalyseurDommages::image).toList();
+        List<BufferedImage> avant = depart.stream().map(GeminiAnalyseurDommages::image).toList();
         List<DommageVu> dommages = new ArrayList<>();
         List<Integer> sansVue = new ArrayList<>();
         try {
@@ -79,7 +78,7 @@ public class OllamaAnalyseurDommages implements AnalyseurDommages {
                     dommages.add(decrire(z, resultat.avant(), apres, i + 1));
                 }
             }
-        } catch (OllamaClient.IaLocaleIndisponibleException e) {
+        } catch (GeminiClient.IaIndisponibleException e) {
             throw new AnalyseImpossibleException(e.getMessage(), e);
         }
         String remarque = sansVue.isEmpty() ? "" : "Photo(s) de retour " + sansVue
@@ -169,6 +168,6 @@ public class OllamaAnalyseurDommages implements AnalyseurDommages {
         } catch (IOException e) {
             throw new AnalyseImpossibleException("Photo illisible : " + p.nom(), e);
         }
-        throw new AnalyseImpossibleException("Format non pris en charge par l'IA locale : " + p.nom());
+        throw new AnalyseImpossibleException("Format non pris en charge par l'IA : " + p.nom());
     }
 }

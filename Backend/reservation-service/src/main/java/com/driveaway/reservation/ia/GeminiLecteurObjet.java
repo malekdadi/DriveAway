@@ -11,9 +11,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Classement par l'IA gratuite installée sur le serveur (Ollama) : la description ne quitte pas la machine. */
+/** Classement par l'IA gratuite en ligne (Gemini). */
 @Component
-public class OllamaLecteurObjet implements LecteurObjet {
+public class GeminiLecteurObjet implements LecteurObjet {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -32,9 +32,9 @@ public class OllamaLecteurObjet implements LecteurObjet {
     private static final Map<String, Object> SCHEMA = schema();
 
     private final IaProperties props;
-    private final OllamaClient ia;
+    private final GeminiClient ia;
 
-    public OllamaLecteurObjet(IaProperties props, OllamaClient ia) {
+    public GeminiLecteurObjet(IaProperties props, GeminiClient ia) {
         this.props = props;
         this.ia = ia;
     }
@@ -47,12 +47,12 @@ public class OllamaLecteurObjet implements LecteurObjet {
         try {
             String reponse = ia.demander(CONSIGNE, "Description :\n" + description, List.of(), SCHEMA, 300);
             return CategorieObjet.valueOf(JSON.readTree(reponse).path("categorie").asText());
-        } catch (OllamaClient.IaLocaleIndisponibleException | JsonProcessingException | IllegalArgumentException e) {
+        } catch (GeminiClient.IaIndisponibleException | JsonProcessingException | IllegalArgumentException e) {
             throw new AnalyseImpossibleException(e.getMessage(), e);
         }
     }
 
-    /** L'objet est recopié avant d'être classé : ce petit modèle se trompe moins. */
+    /** L'objet est recopié avant d'être classé : le modèle se trompe moins. */
     private static Map<String, Object> schema() {
         Map<String, Object> champs = new LinkedHashMap<>();
         champs.put("objet", Map.of("type", "string"));

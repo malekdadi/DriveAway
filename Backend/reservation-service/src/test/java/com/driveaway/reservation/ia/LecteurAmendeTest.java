@@ -54,8 +54,8 @@ public class LecteurAmendeTest {
 
     @Test
     void pvLu_dateConvertie() {
-        OllamaClient ia = mock(OllamaClient.class);
-        LecteurAmende lecteur = new OllamaLecteurAmende(new IaProperties(true, "x", 5000, false), ia);
+        GeminiClient ia = mock(GeminiClient.class);
+        LecteurAmende lecteur = new GeminiLecteurAmende(new IaProperties(true, "x", 5000, false), ia);
         when(ia.demander(any(), any(), any(), any(), anyInt())).thenReturn("""
                 {"typeDocument":"PV","numeroPv":" PV-1 ","immatriculation":"TU-1","dateInfraction":"12/01/2027",
                  "montant":"60,000 DT","motif":"Vitesse"}""");

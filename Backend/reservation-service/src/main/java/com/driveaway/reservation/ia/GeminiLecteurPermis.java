@@ -17,15 +17,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Lecture du permis par une IA gratuite installée sur le serveur (Ollama) : pas de clé, pas de compte,
- * et la photo ne quitte pas la machine.
+ * Lecture du permis par l'IA gratuite en ligne (Gemini).
  * <p>
- * Le modèle est petit : il recopie seulement ce qui est imprimé, dans un schéma JSON imposé. La conversion
+ * Le modèle recopie seulement ce qui est imprimé, dans un schéma JSON imposé. La conversion
  * des dates est faite ici, en Java, et les décisions dans VerificationPermisService.
  */
 @Component
-@ConditionalOnProperty(name = "driveaway.ia.lecteur-permis", havingValue = "locale", matchIfMissing = true)
-public class OllamaLecteurPermis implements LecteurPermis {
+@ConditionalOnProperty(name = "driveaway.ia.lecteur-permis", havingValue = "gemini", matchIfMissing = true)
+public class GeminiLecteurPermis implements LecteurPermis {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -41,9 +40,9 @@ public class OllamaLecteurPermis implements LecteurPermis {
     private static final Pattern ANNEE_MOIS_JOUR = Pattern.compile("(\\d{4})[/.\\-](\\d{1,2})[/.\\-](\\d{1,2})");
 
     private final IaProperties props;
-    private final OllamaClient ia;
+    private final GeminiClient ia;
 
-    public OllamaLecteurPermis(IaProperties props, OllamaClient ia) {
+    public GeminiLecteurPermis(IaProperties props, GeminiClient ia) {
         this.props = props;
         this.ia = ia;
     }
@@ -55,7 +54,7 @@ public class OllamaLecteurPermis implements LecteurPermis {
         }
         try {
             return convertir(JSON.readTree(ia.demander(CONSIGNE, "Lis ce document.", List.of(image), schema(), 500)));
-        } catch (OllamaClient.IaLocaleIndisponibleException | JsonProcessingException e) {
+        } catch (GeminiClient.IaIndisponibleException | JsonProcessingException e) {
             throw new LecturePermisImpossibleException(e.getMessage(), e);
         }
     }

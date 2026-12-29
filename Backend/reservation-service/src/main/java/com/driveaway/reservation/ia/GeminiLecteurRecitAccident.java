@@ -12,11 +12,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Lecture du récit par l'IA gratuite installée sur le serveur (Ollama) : le texte ne quitte pas la machine.
- * Ce petit modèle recopie bien, mais invente les réponses oui / non : on ne lui demande donc que des extraits.
+ * Lecture du récit par l'IA gratuite en ligne (Gemini).
+ * On ne lui demande que des extraits du récit : les questions oui / non restent au client.
  */
 @Component
-public class OllamaLecteurRecitAccident implements LecteurRecitAccident {
+public class GeminiLecteurRecitAccident implements LecteurRecitAccident {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -32,7 +32,7 @@ public class OllamaLecteurRecitAccident implements LecteurRecitAccident {
     private static final Map<String, Object> TEXTE = Map.of("type", "string");
     private static final Map<String, Object> SCHEMA = schema();
 
-    /** Ordre des champs fixe : il change les réponses de ce petit modèle. */
+    /** Ordre des champs fixe : il influence les réponses du modèle. */
     private static Map<String, Object> schema() {
         Map<String, Object> champs = new LinkedHashMap<>();
         champs.put("quand", TEXTE);
@@ -42,9 +42,9 @@ public class OllamaLecteurRecitAccident implements LecteurRecitAccident {
     }
 
     private final IaProperties props;
-    private final OllamaClient ia;
+    private final GeminiClient ia;
 
-    public OllamaLecteurRecitAccident(IaProperties props, OllamaClient ia) {
+    public GeminiLecteurRecitAccident(IaProperties props, GeminiClient ia) {
         this.props = props;
         this.ia = ia;
     }
@@ -59,7 +59,7 @@ public class OllamaLecteurRecitAccident implements LecteurRecitAccident {
             List<String> degats = new ArrayList<>();
             lu.path("degats").forEach(d -> degats.add(d.asText("")));
             return new RecitLu(lu.path("quand").asText(""), lu.path("lieu").asText(""), degats);
-        } catch (OllamaClient.IaLocaleIndisponibleException | JsonProcessingException e) {
+        } catch (GeminiClient.IaIndisponibleException | JsonProcessingException e) {
             throw new AnalyseImpossibleException(e.getMessage(), e);
         }
     }

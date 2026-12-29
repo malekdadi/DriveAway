@@ -137,7 +137,7 @@ class AccidentIntegrationTest {
     @Test
     void iaArretee_leClientRemplitLaFiche() throws Exception {
         Contrat c = location(7703, true);
-        when(lecteur.lire(anyString())).thenThrow(new AnalyseImpossibleException("Ollama arrêté"));
+        when(lecteur.lire(anyString())).thenThrow(new AnalyseImpossibleException("IA injoignable"));
         analyser(c, "Accident hier, aucun blessé").andExpect(status().isOk())
                 .andExpect(jsonPath("$.iaDisponible").value(false))
                 .andExpect(jsonPath("$.dateAccident").value(hier.toString()))

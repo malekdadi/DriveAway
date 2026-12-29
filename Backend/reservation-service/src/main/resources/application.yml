@@ -4,6 +4,9 @@ server:
 spring:
   application:
     name: reservation-service
+  # Clés privées (ignorées par Git) : .env à la racine du projet, le même fichier que Docker Compose
+  config:
+    import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
   # MySQL : valeurs locales (XAMPP) par défaut, surchargées par les variables d'environnement Docker
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3307/reservation_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
@@ -99,15 +102,18 @@ driveaway:
     delai-entre-codes-secondes: 60   # anti force brute : un nouveau code au plus toutes les 60 s
 
 # --- Intelligence artificielle ---
-# Permis : IA locale gratuite (Ollama) par défaut, la photo reste sur ce PC. IA arrêtée : réponse 503, à réessayer.
-# État des lieux : même IA locale, l'agent confirme le résultat. Assistant : Claude (ANTHROPIC_API_KEY, payant).
+# Permis, état des lieux, amendes, accidents, objets : Google Gemini, gratuit et en ligne (rien à installer).
+# Clé gratuite : https://aistudio.google.com/apikey, à écrire dans le fichier .env à la racine du projet
+# (GEMINI_API_KEY=...), jamais dans ce fichier. Sans clé : permis en 503, le reste se remplit à la main.
+# Offre gratuite : Google peut utiliser ce qui est envoyé, donc seulement des photos de démonstration.
+# Assistant : Claude (ANTHROPIC_API_KEY, payant).
   ia:
-    lecteur-permis: ${IA_LECTEUR_PERMIS:locale}   # locale (gratuit) ou claude
-    comparaison-photos: ${IA_COMPARAISON_PHOTOS:locale}   # locale (gratuit) ou claude
-    locale:
-      url: ${IA_LOCALE_URL:http://127.0.0.1:11434}
-      modele: ${IA_LOCALE_MODELE:qwen3-vl:2b-instruct-q4_K_M}
-      delai-secondes: 120
+    lecteur-permis: ${IA_LECTEUR_PERMIS:gemini}   # gemini (gratuit) ou claude
+    comparaison-photos: ${IA_COMPARAISON_PHOTOS:gemini}   # gemini (gratuit) ou claude
+    gemini:
+      cle: ${GEMINI_API_KEY:}
+      modele: ${GEMINI_MODELE:gemini-3.5-flash-lite}
+      delai-secondes: 30
     active: ${IA_ACTIVE:true}
     modele: ${IA_MODELE:claude-opus-5-5}
     taille-max-image-ko: 5000
