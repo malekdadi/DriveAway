@@ -66,6 +66,7 @@ public class VehiculeService {
         vehiculeProducer.envoyerNotification(
                 "Nouveau véhicule disponible : " + saved.getMarque() + " " + saved.getModele()
                         + " (" + saved.getImmatriculation() + ")");
+        vehiculeProducer.publierNotificationNouveauVehicule(saved);
         return VehiculeMapper.toResponse(saved);
     }
 

@@ -113,17 +113,36 @@ def create_app(
 
     @app.get("/api/notifications")
     def list_notifications():
+        include_broadcast = str(request.args.get("includeBroadcast", "false")).lower() == "true"
         items = notif_store.list_notifications(
             notif_type=request.args.get("type"),
             source_service=request.args.get("sourceService"),
             statut=request.args.get("statut"),
             destinataire=request.args.get("destinataire"),
+            include_broadcast=include_broadcast,
         )
         return jsonify(items)
 
     @app.get("/api/notifications/stats")
     def notification_stats():
         return jsonify(notif_store.stats())
+
+    @app.patch("/api/notifications/tout-lire")
+    def mark_all_notifications_read():
+        payload = request.get_json(silent=True) or {}
+        destinataire = request.args.get("destinataire") or (
+            payload.get("destinataire") if isinstance(payload, dict) else None
+        )
+        include_broadcast = (
+            str(request.args.get("includeBroadcast", "true")).lower() == "true"
+            if destinataire
+            else False
+        )
+        updated_count = notif_store.mark_all_as_read(
+            destinataire=destinataire,
+            include_broadcast=include_broadcast,
+        )
+        return jsonify({"updated": updated_count})
 
     @app.get("/api/notifications/<notif_id>")
     def get_notification(notif_id: str):
@@ -142,7 +161,11 @@ def create_app(
 
     @app.patch("/api/notifications/<notif_id>/lue")
     def mark_notification_read(notif_id: str):
-        updated = notif_store.mark_as_read(notif_id)
+        payload = request.get_json(silent=True) or {}
+        lecteur = request.args.get("lecteur") or (
+            payload.get("lecteur") if isinstance(payload, dict) else None
+        )
+        updated = notif_store.mark_as_read(notif_id, lecteur=lecteur)
         if not updated:
             return jsonify({"error": "Notification introuvable", "id": notif_id}), 404
         return jsonify(updated)
