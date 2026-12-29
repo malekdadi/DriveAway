@@ -93,6 +93,24 @@ class ReservationFluxIntegrationTest {
         mvc.perform(get("/actuator/health")).andExpect(status().isOk());
     }
 
+    /** Swagger : jeton bearer sur toute l'API, vrais codes de retour et format des erreurs. */
+    @Test
+    void swaggerDocumenteLeJetonEtLesCodes() throws Exception {
+        String creation = "$.paths['/api/reservations'].post.responses";
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.security[0].bearerAuth").exists())
+                .andExpect(jsonPath("$.components.schemas.Erreur.properties.message").exists())
+                .andExpect(jsonPath(creation + "['200']").doesNotExist())
+                .andExpect(jsonPath(creation + "['201'].content['*/*'].schema.$ref")
+                        .value("#/components/schemas/ReservationResponse"))
+                .andExpect(jsonPath(creation + "['400']").exists())
+                .andExpect(jsonPath(creation + "['401']").exists())
+                .andExpect(jsonPath(creation + "['403']").exists())
+                .andExpect(jsonPath(creation + "['409'].content['application/json'].schema.$ref")
+                        .value("#/components/schemas/Erreur"));
+    }
+
     private long idDe(org.springframework.test.web.servlet.ResultActions res, String champ) throws Exception {
         JsonNode body = json.readTree(res.andReturn().getResponse().getContentAsString());
         return body.get(champ).asLong();

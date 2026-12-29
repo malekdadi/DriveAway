@@ -8,6 +8,7 @@ import com.driveaway.reservation.dto.objet.ObjetTrouveRequest;
 import com.driveaway.reservation.dto.objet.ObjetTrouveResponse;
 import com.driveaway.reservation.service.ObjetService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -36,6 +37,9 @@ public class ObjetController {
 
     @Operation(summary = "Client : déclarer un objet oublié",
             description = "statut PROPOSE : un objet ressemblant est déjà à l'agence. 409 : voiture pas encore prise.")
+    @ApiResponse(responseCode = "201", description = "Objet déclaré")
+    @ApiResponse(responseCode = "404", description = "Pas de contrat pour cette réservation")
+    @ApiResponse(responseCode = "409", description = "Voiture pas encore prise, ou objet déjà déclaré")
     @PostMapping("/{id}/objets-perdus")
     @ResponseStatus(HttpStatus.CREATED)
     public ObjetPerduResponse declarer(@PathVariable Long id, @Valid @RequestBody ObjetPerduRequest req) {
@@ -56,6 +60,9 @@ public class ObjetController {
 
     @Operation(summary = "Agence : noter un objet trouvé dans une voiture",
             description = "correspondances : clients qui cherchent un objet ressemblant, ils sont prévenus.")
+    @ApiResponse(responseCode = "201", description = "Objet enregistré, avec les clients possibles")
+    @ApiResponse(responseCode = "404", description = "Voiture introuvable")
+    @ApiResponse(responseCode = "503", description = "Le service véhicules ne répond pas")
     @PostMapping("/objets-trouves")
     @ResponseStatus(HttpStatus.CREATED)
     public ObjetTrouveResponse noter(@Valid @RequestBody ObjetTrouveRequest req) {
@@ -69,18 +76,27 @@ public class ObjetController {
     }
 
     @Operation(summary = "Agence : l'objet est remis au client")
+    @ApiResponse(responseCode = "200", description = "Objet rendu au client")
+    @ApiResponse(responseCode = "404", description = "Objet ou déclaration introuvable")
+    @ApiResponse(responseCode = "409", description = "Objet déjà rendu, ou qui ne correspond pas")
     @PatchMapping("/objets-trouves/{trouveId}/remise")
     public ObjetTrouveResponse remettre(@PathVariable Long trouveId, @RequestParam Long objetPerduId) {
         return service.remettre(trouveId, objetPerduId);
     }
 
     @Operation(summary = "Agence : ce n'est pas l'objet de ce client")
+    @ApiResponse(responseCode = "200", description = "Correspondance écartée")
+    @ApiResponse(responseCode = "404", description = "Objet ou déclaration introuvable")
+    @ApiResponse(responseCode = "409", description = "Objet déjà rendu, ou qui ne correspond pas")
     @PatchMapping("/objets-trouves/{trouveId}/refus")
     public ObjetTrouveResponse ecarter(@PathVariable Long trouveId, @RequestParam Long objetPerduId) {
         return service.ecarter(trouveId, objetPerduId);
     }
 
     @Operation(summary = "Agence : supprimer un objet noté par erreur (409 s'il est rendu)")
+    @ApiResponse(responseCode = "204", description = "Objet supprimé")
+    @ApiResponse(responseCode = "404", description = "Objet introuvable")
+    @ApiResponse(responseCode = "409", description = "Objet déjà rendu")
     @DeleteMapping("/objets-trouves/{trouveId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void supprimer(@PathVariable Long trouveId) {

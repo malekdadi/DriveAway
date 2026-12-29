@@ -5,6 +5,7 @@ import com.driveaway.reservation.exception.BadRequestException;
 import com.driveaway.reservation.service.VerificationPermisService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -33,6 +34,11 @@ public class PermisController {
                     + "les raisons (photo illisible comprise). L'IA et les règles décident seules, sans l'agence. "
                     + "503 : IA indisponible, rien n'est enregistré, à réessayer. "
                     + "400 : image absente, trop lourde ou d'un format non pris en charge. La photo n'est pas conservée.")
+    @ApiResponse(responseCode = "201", description = "Permis vérifié : VALIDE ou REFUSE, avec les raisons")
+    @ApiResponse(responseCode = "404", description = "Réservation introuvable")
+    @ApiResponse(responseCode = "409", description = "La réservation est annulée, refusée ou terminée")
+    @ApiResponse(responseCode = "413", description = "Fichier trop lourd")
+    @ApiResponse(responseCode = "503", description = "IA ou compte client indisponible, rien n'est enregistré")
     @PostMapping(path = "/{id}/permis", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public VerificationPermisResponse verifier(
@@ -49,6 +55,8 @@ public class PermisController {
     }
 
     @Operation(summary = "Historique des vérifications de permis d'une réservation (la plus récente d'abord)")
+    @ApiResponse(responseCode = "200", description = "Vérifications du permis")
+    @ApiResponse(responseCode = "404", description = "Réservation introuvable")
     @GetMapping("/{id}/permis")
     public List<VerificationPermisResponse> lister(@PathVariable Long id) {
         return service.lister(id);

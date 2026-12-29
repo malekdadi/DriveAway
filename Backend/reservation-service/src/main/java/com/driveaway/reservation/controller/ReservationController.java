@@ -7,6 +7,7 @@ import com.driveaway.reservation.dto.ReservationResponse;
 import com.driveaway.reservation.model.StatutReservation;
 import com.driveaway.reservation.service.ReservationService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springdoc.core.annotations.ParameterObject;
@@ -34,12 +35,17 @@ public class ReservationController {
     }
 
     @Operation(summary = "Créer une réservation (statut EN_ATTENTE)")
+    @ApiResponse(responseCode = "201", description = "Réservation créée")
+    @ApiResponse(responseCode = "404", description = "Voiture, client ou agence introuvable")
+    @ApiResponse(responseCode = "409", description = "Voiture déjà réservée sur cette période")
     @PostMapping
     public ResponseEntity<ReservationResponse> creer(@Valid @RequestBody ReservationRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.creer(req));
     }
 
     @Operation(summary = "Consulter une réservation")
+    @ApiResponse(responseCode = "200", description = "Réservation trouvée")
+    @ApiResponse(responseCode = "404", description = "Réservation introuvable")
     @GetMapping("/{id}")
     public ReservationResponse consulter(@PathVariable Long id) {
         return service.consulter(id);
@@ -85,30 +91,45 @@ public class ReservationController {
     }
 
     @Operation(summary = "Modifier une réservation")
+    @ApiResponse(responseCode = "200", description = "Réservation modifiée")
+    @ApiResponse(responseCode = "404", description = "Réservation introuvable")
+    @ApiResponse(responseCode = "409", description = "Contrat déjà signé, réservation terminée ou voiture déjà réservée")
     @PutMapping("/{id}")
     public ReservationResponse modifier(@PathVariable Long id, @Valid @RequestBody ReservationRequest req) {
         return service.modifier(id, req);
     }
 
     @Operation(summary = "Prolonger une réservation")
+    @ApiResponse(responseCode = "200", description = "Réservation prolongée")
+    @ApiResponse(responseCode = "404", description = "Réservation introuvable")
+    @ApiResponse(responseCode = "409", description = "Voiture déjà réservée ensuite, ou réservation terminée ou annulée")
     @PatchMapping("/{id}/prolongation")
     public ReservationResponse prolonger(@PathVariable Long id, @Valid @RequestBody ProlongationRequest req) {
         return service.prolonger(id, req);
     }
 
     @Operation(summary = "Confirmer une réservation EN_ATTENTE")
+    @ApiResponse(responseCode = "200", description = "Réservation confirmée")
+    @ApiResponse(responseCode = "404", description = "Réservation introuvable")
+    @ApiResponse(responseCode = "409", description = "La réservation n'est pas EN_ATTENTE")
     @PatchMapping("/{id}/confirmation")
     public ReservationResponse confirmer(@PathVariable Long id) {
         return service.confirmer(id);
     }
 
     @Operation(summary = "Annuler une réservation")
+    @ApiResponse(responseCode = "200", description = "Réservation annulée, avec les frais éventuels")
+    @ApiResponse(responseCode = "404", description = "Réservation introuvable")
+    @ApiResponse(responseCode = "409", description = "Voiture déjà partie, ou réservation déjà annulée, refusée ou terminée")
     @PatchMapping("/{id}/annulation")
     public ReservationResponse annuler(@PathVariable Long id) {
         return service.annuler(id);
     }
 
     @Operation(summary = "Supprimer une réservation")
+    @ApiResponse(responseCode = "204", description = "Réservation supprimée")
+    @ApiResponse(responseCode = "404", description = "Réservation introuvable")
+    @ApiResponse(responseCode = "409", description = "Un contrat est lié, ou la réservation est confirmée")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> supprimer(@PathVariable Long id) {
         service.supprimer(id);

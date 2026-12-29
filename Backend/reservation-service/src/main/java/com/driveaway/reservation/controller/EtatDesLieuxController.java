@@ -10,6 +10,7 @@ import com.driveaway.reservation.service.EtatDesLieuxService;
 import com.driveaway.reservation.service.EtatDesLieuxService.PhotoRecue;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -39,6 +40,10 @@ public class EtatDesLieuxController {
             description = "DEPART : avant d'enregistrer le départ. RETOUR : une fois le véhicule parti. "
                     + "Le nom du fichier sert de libellé (ex. avant-gauche.jpg) : photographier les mêmes vues au "
                     + "départ et au retour. 6 photos maximum par moment, 1,5 Mo maximum chacune.")
+    @ApiResponse(responseCode = "201", description = "Photos ajoutées")
+    @ApiResponse(responseCode = "404", description = "Contrat introuvable")
+    @ApiResponse(responseCode = "409", description = "Mauvais moment : départ déjà enregistré, ou voiture pas encore partie")
+    @ApiResponse(responseCode = "413", description = "Fichier trop lourd")
     @PostMapping(path = "/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public List<PhotoEtatLieuxResponse> ajouterPhotos(
@@ -57,12 +62,16 @@ public class EtatDesLieuxController {
     }
 
     @Operation(summary = "Photos du contrat (sans le contenu : utiliser l'url de chaque photo)")
+    @ApiResponse(responseCode = "200", description = "Photos du contrat")
+    @ApiResponse(responseCode = "404", description = "Contrat introuvable")
     @GetMapping("/photos")
     public List<PhotoEtatLieuxResponse> photos(@PathVariable Long id) {
         return service.listerPhotos(id);
     }
 
     @Operation(summary = "Télécharger une photo")
+    @ApiResponse(responseCode = "200", description = "L'image")
+    @ApiResponse(responseCode = "404", description = "Photo introuvable")
     @GetMapping("/photos/{photoId}")
     public ResponseEntity<byte[]> photo(@PathVariable Long id, @PathVariable Long photoId) {
         PhotoEtatLieux p = service.photo(id, photoId);
@@ -70,6 +79,9 @@ public class EtatDesLieuxController {
     }
 
     @Operation(summary = "Retirer une photo ratée (avant le départ pour DEPART, avant l'analyse pour RETOUR)")
+    @ApiResponse(responseCode = "204", description = "Photo supprimée")
+    @ApiResponse(responseCode = "404", description = "Contrat ou photo introuvable")
+    @ApiResponse(responseCode = "409", description = "La photo sert déjà de preuve")
     @DeleteMapping("/photos/{photoId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void supprimerPhoto(@PathVariable Long id, @PathVariable Long photoId) {
@@ -82,12 +94,17 @@ public class EtatDesLieuxController {
                     + "remplace le rapport. IA indisponible ou photos impossibles à comparer : "
                     + "A_VERIFIER_MANUELLEMENT, sans retenue automatique. "
                     + "409 : véhicule pas encore parti, photos manquantes, contrat résilié.")
+    @ApiResponse(responseCode = "200", description = "Dommages proposés, à vérifier")
+    @ApiResponse(responseCode = "404", description = "Contrat introuvable")
+    @ApiResponse(responseCode = "409", description = "Voiture pas encore partie, photos manquantes ou contrat résilié")
     @PostMapping("/analyse")
     public RapportEtatLieuxResponse analyser(@PathVariable Long id) {
         return service.analyser(id);
     }
 
     @Operation(summary = "Dernier état des lieux du contrat (404 s'il n'a pas encore été analysé)")
+    @ApiResponse(responseCode = "200", description = "État des lieux")
+    @ApiResponse(responseCode = "404", description = "Contrat introuvable ou pas encore d'état des lieux")
     @GetMapping
     public RapportEtatLieuxResponse rapport(@PathVariable Long id) {
         return service.rapport(id);
@@ -95,6 +112,9 @@ public class EtatDesLieuxController {
 
     @Operation(summary = "Ajouter un dommage constaté par l'agent",
             description = "Prix fixé par la gravité. Possible aussi sans analyse de l'IA, une fois le véhicule parti.")
+    @ApiResponse(responseCode = "200", description = "Dommage ajouté")
+    @ApiResponse(responseCode = "404", description = "Contrat introuvable")
+    @ApiResponse(responseCode = "409", description = "Voiture pas encore partie ou contrat résilié")
     @PostMapping("/dommages")
     public RapportEtatLieuxResponse ajouterDommage(@PathVariable Long id, @Valid @RequestBody DommageRequest req) {
         return service.ajouterDommage(id, req);
@@ -102,6 +122,9 @@ public class EtatDesLieuxController {
 
     @Operation(summary = "Corriger un dommage rempli par l'IA, avant la validation",
             description = "Le prix est recalculé selon la gravité. 409 : état des lieux déjà validé.")
+    @ApiResponse(responseCode = "200", description = "Dommage corrigé, prix recalculé")
+    @ApiResponse(responseCode = "404", description = "Contrat, état des lieux ou dommage introuvable")
+    @ApiResponse(responseCode = "409", description = "État des lieux déjà validé")
     @PatchMapping("/dommages/{numero}")
     public RapportEtatLieuxResponse corriger(@PathVariable Long id, @PathVariable int numero,
                                              @Valid @RequestBody DommageRequest req) {
@@ -110,6 +133,9 @@ public class EtatDesLieuxController {
 
     @Operation(summary = "Terminer un état des lieux à vérifier à la main",
             description = "Les dommages non écartés sont retenus sur la caution ; sans dommage, elle est rendue.")
+    @ApiResponse(responseCode = "200", description = "État des lieux validé, caution calculée")
+    @ApiResponse(responseCode = "404", description = "Contrat introuvable")
+    @ApiResponse(responseCode = "409", description = "Voiture pas encore partie ou contrat résilié")
     @PatchMapping("/validation")
     public RapportEtatLieuxResponse valider(@PathVariable Long id) {
         return service.valider(id);
@@ -117,6 +143,8 @@ public class EtatDesLieuxController {
 
     @Operation(summary = "Écarter un dommage signalé à tort par l'IA (il n'est plus facturé)",
             description = "numero : celui donné dans le rapport (1 = premier dommage). Montants et caution recalculés.")
+    @ApiResponse(responseCode = "200", description = "Dommage non facturé")
+    @ApiResponse(responseCode = "404", description = "Contrat, état des lieux ou dommage introuvable")
     @PatchMapping("/dommages/{numero}/ecarter")
     public RapportEtatLieuxResponse ecarter(@PathVariable Long id, @PathVariable int numero) {
         return service.ecarterDommage(id, numero);

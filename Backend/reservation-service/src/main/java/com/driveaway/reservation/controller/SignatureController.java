@@ -7,6 +7,7 @@ import com.driveaway.reservation.dto.signature.VerificationContratResponse;
 import com.driveaway.reservation.exception.ResourceNotFoundException;
 import com.driveaway.reservation.service.SignatureService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -37,6 +38,9 @@ public class SignatureController {
 
     /** POST /api/reservations/contrats/{id}/signature/code */
     @Operation(summary = "1. Envoyer au client un code de signature à 6 chiffres")
+    @ApiResponse(responseCode = "200", description = "Code envoyé au client")
+    @ApiResponse(responseCode = "404", description = "Contrat introuvable")
+    @ApiResponse(responseCode = "409", description = "Contrat déjà signé, permis non validé ou code envoyé il y a trop peu de temps")
     @PostMapping("/{id}/signature/code")
     public DemandeSignatureResponse demanderCode(@PathVariable Long id) {
         return service.demanderCode(id);
@@ -44,6 +48,9 @@ public class SignatureController {
 
     /** POST /api/reservations/contrats/{id}/signature  {"code":"482913"} */
     @Operation(summary = "2. Signer le contrat avec le code reçu (le contrat est alors scellé)")
+    @ApiResponse(responseCode = "200", description = "Contrat signé et scellé")
+    @ApiResponse(responseCode = "404", description = "Contrat introuvable")
+    @ApiResponse(responseCode = "409", description = "Contrat déjà signé, code expiré ou trop de tentatives")
     @PostMapping("/{id}/signature")
     public ContratResponse signer(@PathVariable Long id, @Valid @RequestBody SignatureRequest req) {
         return service.signer(id, req.code());
@@ -51,6 +58,8 @@ public class SignatureController {
 
     /** GET /api/reservations/contrats/verifier/{code} (JSON) */
     @Operation(summary = "3. Vérifier l'authenticité d'un contrat (code du QR code)")
+    @ApiResponse(responseCode = "200", description = "Résultat de la vérification")
+    @ApiResponse(responseCode = "404", description = "Aucun contrat pour ce code")
     @GetMapping(value = "/verifier/{code}", produces = MediaType.APPLICATION_JSON_VALUE)
     public VerificationContratResponse verifier(@PathVariable String code) {
         return service.verifier(code);

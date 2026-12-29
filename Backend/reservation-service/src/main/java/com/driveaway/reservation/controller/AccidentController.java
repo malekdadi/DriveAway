@@ -7,6 +7,7 @@ import com.driveaway.reservation.dto.accident.RecitRequest;
 import com.driveaway.reservation.model.StatutAccident;
 import com.driveaway.reservation.service.AccidentService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -30,6 +31,9 @@ public class AccidentController {
             description = "Rien n'est enregistré. questions : ce qui manque dans le récit. alerte : date hors de la "
                     + "location. IA arrêtée : iaDisponible=false, fiche à compléter à la main. "
                     + "409 : la voiture n'est pas chez le client.")
+    @ApiResponse(responseCode = "200", description = "Fiche proposée, à vérifier")
+    @ApiResponse(responseCode = "404", description = "Pas de contrat pour cette réservation")
+    @ApiResponse(responseCode = "409", description = "La voiture n'est pas chez le client")
     @PostMapping("/{id}/accidents/analyse")
     public FicheAccidentResponse analyser(@PathVariable Long id, @Valid @RequestBody RecitRequest req) {
         return service.analyser(id, req.recit());
@@ -38,6 +42,9 @@ public class AccidentController {
     @Operation(summary = "Étape 2 : envoyer la fiche vérifiée et ouvrir le dossier",
             description = "Voiture qui ne roule plus : elle passe EN_MAINTENANCE. 400 : date hors de la location. "
                     + "409 : accident déjà déclaré ce jour-là, ou voiture pas chez le client.")
+    @ApiResponse(responseCode = "201", description = "Dossier ouvert")
+    @ApiResponse(responseCode = "404", description = "Pas de contrat pour cette réservation")
+    @ApiResponse(responseCode = "409", description = "Accident déjà déclaré ce jour-là, ou voiture pas chez le client")
     @PostMapping("/{id}/accidents")
     @ResponseStatus(HttpStatus.CREATED)
     public DossierAccidentResponse declarer(@PathVariable Long id, @Valid @RequestBody DeclarationAccidentRequest req) {
@@ -58,6 +65,9 @@ public class AccidentController {
 
     @Operation(summary = "Agence : clôturer après le retour et le contrôle de la voiture",
             description = "La voiture redevient DISPONIBLE. 409 : voiture pas encore rendue, ou dossier déjà clos.")
+    @ApiResponse(responseCode = "200", description = "Dossier clos")
+    @ApiResponse(responseCode = "404", description = "Dossier introuvable")
+    @ApiResponse(responseCode = "409", description = "Voiture pas encore rendue, ou dossier déjà clos")
     @PatchMapping("/accidents/{dossierId}/cloture")
     public DossierAccidentResponse cloturer(@PathVariable Long dossierId) {
         return service.cloturer(dossierId);

@@ -6,6 +6,7 @@ import com.driveaway.reservation.dto.assistant.AssistantRequest;
 import com.driveaway.reservation.dto.assistant.AssistantResponse;
 import com.driveaway.reservation.dto.assistant.ConfirmationRequest;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -30,6 +31,8 @@ public class AssistantController {
                     + "les messages suivants). Exemple : « Je veux un SUV du 10 au 15 août à Tunis, pas plus de "
                     + "400 DT ». outilsUtilises montre ce que l'assistant a consulté. "
                     + "503 : IA indisponible (utiliser la réservation classique).")
+    @ApiResponse(responseCode = "200", description = "Réponse de l'assistant")
+    @ApiResponse(responseCode = "503", description = "Assistant indisponible")
     @PostMapping("/messages")
     public AssistantResponse message(@Valid @RequestBody AssistantRequest req) {
         return service.discuter(req);
@@ -38,6 +41,8 @@ public class AssistantController {
     @Operation(summary = "Confirmer la réservation proposée par l'assistant",
             description = "Crée la réservation avec toutes les règles habituelles (disponibilité revérifiée, prix "
                     + "recalculé). 409 : pas de proposition, ou véhicule pris entre-temps.")
+    @ApiResponse(responseCode = "201", description = "Réservation créée")
+    @ApiResponse(responseCode = "409", description = "Pas de proposition, ou voiture prise entre-temps")
     @PostMapping("/conversations/{conversationId}/confirmation")
     @ResponseStatus(HttpStatus.CREATED)
     public ReservationResponse confirmer(@PathVariable String conversationId,
