@@ -1,6 +1,7 @@
 package com.driveaway.reservation.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 
@@ -14,7 +15,8 @@ public record DepartRequest(
         @Schema(example = "2027-01-10", description = "Facultatif : aujourd'hui par défaut")
         LocalDate dateDebutEffective,
         @Schema(example = "15000", requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull(message = "kilometrage_depart obligatoire")
-        @Min(value = 0, message = "kilometrage_depart doit être >= 0") Integer kilometrageDepart
+        @NotNull(message = "kilométrage au départ obligatoire")
+        @Min(value = 0, message = "le kilométrage ne peut pas être négatif")
+        @Max(value = 1_000_000, message = "kilométrage trop élevé (1 000 000 km maximum)") Integer kilometrageDepart
 ) {
 }

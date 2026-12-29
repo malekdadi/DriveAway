@@ -1,0 +1,182 @@
+/* Calendrier des prix et voiture déjà prise. */
+.trip,
+.calendar {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.calendar {
+  padding: 20px 18px 22px;
+}
+.calendar-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+}
+.calendar-head h3 {
+  font-size: 1.1rem;
+}
+.calendar-head p {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.months {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.months button:not(.nav) {
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+.months button:not(.nav):hover {
+  background: var(--blue-tint);
+  color: var(--ink);
+}
+.months button[aria-pressed='true']:not(.nav),
+.months button[aria-pressed='true']:not(.nav):hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.nav {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.75rem;
+}
+.nav:hover {
+  border-color: var(--ink);
+}
+.nav:disabled {
+  border-color: var(--line);
+  opacity: 0.4;
+}
+/* Petits carreaux sur toute la largeur : trois lignes de douze jours. */
+.days {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 7px;
+}
+.days.loading {
+  opacity: 0.55;
+}
+.day {
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  padding: 8px 1px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  line-height: 1.3;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.day span,
+.day small {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.day span::first-letter {
+  text-transform: uppercase;
+}
+.day b {
+  font-size: 1.1rem;
+}
+button.day:hover {
+  border-color: var(--ink);
+}
+.day:focus-visible {
+  outline-offset: -3px;
+}
+.day.off {
+  opacity: 0.4;
+}
+.day.best small {
+  color: var(--success);
+  font-weight: 800;
+}
+.day.taken {
+  border-color: transparent;
+  background: var(--paper);
+}
+.day.taken b {
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: line-through;
+}
+.day:is(.preview, .range) {
+  border-color: transparent;
+  background: var(--red-tint);
+}
+.day.range b {
+  color: var(--red-dark);
+  text-decoration: none;
+}
+.day:is(.start, .end) {
+  border-color: var(--action-red);
+  background: var(--action-red);
+}
+.day:is(.start, .end) :is(span, b, small) {
+  color: #fff;
+}
+.day:is(.range, .start) b {
+  font-weight: 800;
+}
+.taken-note {
+  gap: 10px;
+  padding: 20px 24px;
+  border-color: transparent;
+  background: var(--amber-tint);
+  border-radius: 12px;
+}
+.taken-note h3 {
+  font-size: 1rem;
+}
+.taken-note p {
+  font-size: 0.84rem;
+}
+.taken-note .outline {
+  justify-self: start;
+  min-height: 44px;
+}
+
+@media (max-width: 620px) {
+  .calendar {
+    padding: 16px 12px;
+  }
+  .months {
+    gap: 0;
+  }
+  .months button:not(.nav) {
+    padding-inline: 6px;
+    font-size: 0.74rem;
+  }
+  .days {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .day :is(span, small) {
+    font-size: 0.62rem;
+  }
+}

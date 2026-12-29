@@ -1,0 +1,97 @@
+<section class="chat" aria-label="Assistant de réservation">
+  <header>
+    <app-reservation-picture name="robot" />
+    <div>
+      <h3>Dites-moi ce que vous cherchez</h3>
+      <small
+        >Assistant IA (Claude). Il cherche la voiture, les dates et le prix. Rien n’est réservé sans
+        votre accord.</small
+      >
+    </div>
+    @if (messages().length) {
+      <button class="mini" type="button" [disabled]="busy()" (click)="restart()">
+        <app-reservation-icon name="refresh" />Recommencer
+      </button>
+    }
+  </header>
+
+  @if (messages().length) {
+    <div #thread class="thread" role="log" aria-live="polite">
+      @for (m of messages(); track $index) {
+        <div class="message" [class.mine]="m.mine">
+          <p>{{ m.text }}</p>
+          @if (m.sources?.length) {
+            <details>
+              <summary>Ce que j’ai vérifié ({{ m.sources!.length }})</summary>
+              @for (s of m.sources; track $index) {
+                <small>{{ s }}</small>
+              }
+            </details>
+          }
+        </div>
+      }
+      @if (busy() && !proposal()) {
+        <div class="message"><p class="typing">Je cherche pour vous…</p></div>
+      }
+    </div>
+  } @else {
+    <div class="chips" role="group" aria-label="Exemples">
+      @for (idea of ideas; track idea) {
+        <button type="button" (click)="send(idea)">{{ idea }}</button>
+      }
+    </div>
+  }
+
+  @if (error()) {
+    <div class="problem" role="alert">
+      <p>{{ error() }}</p>
+      @if (messages().at(-1)?.mine) {
+        <button class="mini" type="button" (click)="retry()">
+          <app-reservation-icon name="refresh" />Réessayer
+        </button>
+      }
+      <button class="mini main" type="button" (click)="classic.emit()">
+        <app-reservation-icon name="car" />Réserver par étapes
+      </button>
+    </div>
+  }
+
+  @if (proposal(); as p) {
+    <div class="proposal">
+      @if (car(p.vehiculeId)?.image; as src) {
+        <img [src]="src" alt="" />
+      }
+      <div>
+        <strong>{{ car(p.vehiculeId)?.nom ?? 'Véhicule n° ' + p.vehiculeId }}</strong>
+        <small>{{ frPeriod(p.dateDebut, p.dateFin) }} · {{ p.dureeJours }} jour(s)</small>
+        <small
+          >{{ agencyName()(p.agenceRetraitId)
+          }}{{
+            p.agenceRetourId !== p.agenceRetraitId ? ' → ' + agencyName()(p.agenceRetourId) : ''
+          }}</small
+        >
+        @if (needsInsurance(car(p.vehiculeId))) {
+          <small>+ assurance tous risques, obligatoire pour un SUV</small>
+        }
+      </div>
+      <strong class="total">{{ money(p.montantTotal) }}</strong>
+      <button class="button" type="button" [disabled]="busy()" (click)="confirm()">
+        <app-reservation-icon name="check" />Confirmer
+      </button>
+    </div>
+  }
+
+  <form (ngSubmit)="send()">
+    <input
+      name="text"
+      maxlength="2000"
+      autocomplete="off"
+      placeholder="Ex. : un SUV du 10 au 15 janvier à Tunis, 1 500 DT maximum"
+      aria-label="Votre message"
+      [(ngModel)]="text"
+    />
+    <button class="button" [disabled]="busy() || !text.trim()">
+      <app-reservation-icon name="send" />Envoyer
+    </button>
+  </form>
+</section>

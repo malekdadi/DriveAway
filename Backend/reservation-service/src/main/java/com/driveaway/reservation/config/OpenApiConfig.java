@@ -27,8 +27,10 @@ public class OpenApiConfig {
                                 1. `POST /api/reservations` : créer une réservation (statut EN_ATTENTE)
                                 2. `PATCH /api/reservations/{id}/confirmation` : la confirmer
                                 3. `POST /api/reservations/contrats` : créer le contrat
-                                4. `PATCH /api/reservations/contrats/{id}/depart` puis `/retour`
-                                5. `GET /api/reservations/contrats/{id}/pdf` : télécharger le PDF
+                                4. `POST /api/reservations/contrats/{id}/signature/code` puis
+                                   `POST /api/reservations/contrats/{id}/signature` : signature électronique (code OTP)
+                                5. `PATCH /api/reservations/contrats/{id}/depart` puis `/retour`
+                                6. `GET /api/reservations/contrats/{id}/pdf` : télécharger le PDF
                                 """)
                         .contact(new Contact().name("Nouha Bel Hadj Maouia")))
                 .servers(List.of(

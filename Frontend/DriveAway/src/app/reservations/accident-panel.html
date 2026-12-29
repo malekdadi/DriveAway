@@ -1,0 +1,163 @@
+@if (contract() || files().length || error() || success()) {
+  <section class="panel" aria-label="Accidents">
+    <header>
+      <app-reservation-picture name="car" />
+      <div>
+        <h4>{{ contract() ? 'Accident' : 'Accidents à traiter' }}</h4>
+        <small>{{
+          admin()
+            ? 'Après le retour, contrôlez la voiture puis clôturez le dossier.'
+            : 'Racontez ce qui s’est passé : une IA gratuite remplit la fiche, vous la vérifiez.'
+        }}</small>
+      </div>
+      @if (canDeclare() && !step()) {
+        <button class="mini main" type="button" [disabled]="busy()" (click)="start()">
+          <app-reservation-icon name="plus" />Déclarer un accident
+        </button>
+      }
+    </header>
+    <app-feedback [state]="this" />
+
+    @if (step() === 'story') {
+      <form class="declare" daForm (validSubmit)="analyse()">
+        <label
+          >Que s’est-il passé ?<textarea
+            daField="text"
+            name="story"
+            [limit]="2000"
+            rows="4"
+            placeholder="Exemple : accident hier à Sousse, pare-choc cassé, pas de blessé, la voiture roule encore."
+            [(ngModel)]="story"
+          ></textarea>
+        </label>
+        <small
+          >En cas de blessé, appelez d’abord les secours : 190 (SAMU) ou 198 (protection
+          civile).</small
+        >
+        <div class="actions">
+          <button class="button" [disabled]="busy() || !story.trim()">
+            <app-reservation-icon name="edit" />{{
+              busy() ? 'Lecture en cours…' : 'Remplir la fiche'
+            }}
+          </button>
+          <button class="outline" type="button" [disabled]="busy()" (click)="step.set('')">
+            <app-reservation-icon name="close" />Annuler
+          </button>
+        </div>
+      </form>
+    } @else if (step() === 'form') {
+      <form class="declare" daForm (validSubmit)="send()">
+        @if (draft(); as d) {
+          @if (!d.iaDisponible) {
+            <p class="note">L’IA ne répond pas : remplissez la fiche vous-même.</p>
+          }
+          @if (d.alerte) {
+            <p class="note" role="alert">{{ d.alerte }}</p>
+          }
+          @if (d.questions.length) {
+            <div class="note" role="status">
+              <strong>Il manque dans votre récit :</strong>
+              <ul>
+                @for (q of d.questions; track q) {
+                  <li>{{ q }}</li>
+                }
+              </ul>
+            </div>
+          } @else {
+            <p>Vérifiez la fiche, corrigez-la si besoin, puis envoyez-la.</p>
+          }
+        }
+        <div class="fields">
+          <label
+            >Jour de l’accident<input
+              daField="date"
+              type="date"
+              name="date"
+              [maxDate]="today"
+              [(ngModel)]="form.dateAccident"
+          /></label>
+          <label
+            >Lieu<input
+              daField="text"
+              name="place"
+              match=".*[A-Za-zÀ-ÿ؀-ۿ]{2,}.*"
+              matchMessage="Écrivez avec des mots"
+              [limit]="200"
+              [(ngModel)]="form.lieu"
+          /></label>
+          <label
+            >Blessés<select daField="choice" name="hurt" [(ngModel)]="form.blesses">
+              <option [ngValue]="null" disabled>À choisir</option>
+              <option [ngValue]="false">Non</option>
+              <option [ngValue]="true">Oui</option>
+            </select></label
+          >
+          <label
+            >La voiture roule encore<select
+              daField="choice"
+              name="drives"
+              [(ngModel)]="form.roulable"
+            >
+              <option [ngValue]="null" disabled>À choisir</option>
+              <option [ngValue]="true">Oui</option>
+              <option [ngValue]="false">Non</option>
+            </select></label
+          >
+        </div>
+        <label
+          >Dégâts, un par ligne<textarea
+            daField="text"
+            name="damage"
+            rows="3"
+            [(ngModel)]="form.degats"
+          ></textarea>
+        </label>
+        <div class="actions">
+          <button
+            class="button"
+            [disabled]="busy() || form.blesses === null || form.roulable === null"
+          >
+            <app-reservation-icon name="send" />Envoyer la déclaration
+          </button>
+          <button class="outline" type="button" [disabled]="busy()" (click)="step.set('story')">
+            <app-reservation-icon name="back" />Revoir mon récit
+          </button>
+        </div>
+      </form>
+    }
+
+    @for (a of files(); track a.idDossier) {
+      <div class="row">
+        <div>
+          <strong>{{ a.numero }} · {{ frDate(a.dateAccident) }}, {{ a.lieu }}</strong>
+          <small>{{ a.degats.join(', ') }}</small>
+          <small
+            >{{ a.blesses ? 'Avec blessé' : 'Sans blessé' }} ·
+            {{ a.roulable ? 'la voiture roule encore' : 'voiture immobilisée' }}</small
+          >
+          @if (admin()) {
+            <small
+              >{{ carName()?.(a.vehiculeId) ?? 'Véhicule n° ' + a.vehiculeId }} ·
+              {{ a.numeroContrat }}</small
+            >
+            <small>« {{ a.recit }} »</small>
+          }
+        </div>
+        @if (a.blesses && a.statut === 'OUVERT') {
+          <span class="badge danger">Urgent</span>
+        }
+        <span
+          class="badge"
+          [class.good]="a.statut === 'CLOS'"
+          [class.pending]="a.statut === 'OUVERT'"
+          >{{ a.statut === 'CLOS' ? 'Clos' : 'En cours' }}</span
+        >
+        @if (admin() && a.statut === 'OUVERT') {
+          <button class="mini" type="button" [disabled]="busy()" (click)="close(a)">
+            <app-reservation-icon name="check" />Clôturer
+          </button>
+        }
+      </div>
+    }
+  </section>
+}

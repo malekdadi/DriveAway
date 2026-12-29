@@ -15,6 +15,12 @@ spring:
 driveaway:
   signature:
     afficher-code-demo: true
+  # Pas de tâche planifiée pendant les tests : elles sont appelées directement quand un test en a besoin
+  planification:
+    active: false
+  # Aucun appel réel à l'IA pendant les tests (les tests simulent LecteurPermis)
+  ia:
+    active: false
 
 eureka:
   client:

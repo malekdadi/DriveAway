@@ -68,6 +68,22 @@ public class ReservationProducer {
         publier(RabbitMQConfig.ATTENTE_OFFRE, evenement);
     }
 
+    public void publierProposition(PropositionEvenement evenement) {
+        publier(RabbitMQConfig.ATTENTE_PROPOSITION, evenement);
+    }
+
+    public void publierObjet(ObjetEvenement evenement) {
+        publier(RabbitMQConfig.OBJET_RETROUVE, evenement);
+    }
+
+    public void publierAmende(AmendeEvenement evenement) {
+        publier(RabbitMQConfig.AMENDE_RECUE, evenement);
+    }
+
+    public void publierAccident(AccidentEvenement evenement) {
+        publier(RabbitMQConfig.ACCIDENT_DECLARE, evenement);
+    }
+
     public void publierContratRetard(ContratEnRetardResponse c) {
         publier(RabbitMQConfig.CONTRAT_RETARD,
                 ContratRetardEvenement.de(RabbitMQConfig.CONTRAT_RETARD, c));

@@ -1,0 +1,179 @@
+@if (reservationId() == null || fines().length || error()) {
+  <section class="panel" aria-label="Amendes">
+    <header>
+      <app-reservation-picture name="flag" />
+      <div>
+        <h4>{{ reservationId() == null ? 'Amendes reçues' : 'Amende' }}</h4>
+        <small>{{
+          reservationId() == null
+            ? 'Envoyez la photo du PV : une IA gratuite le lit, puis le client qui avait la voiture est retrouvé.'
+            : 'Infraction commise pendant la location, à régler à l’agence.'
+        }}</small>
+      </div>
+      @if (reservationId() == null && !editing()) {
+        <label class="mini file" [class.off]="busy() || preparing()">
+          <app-reservation-icon name="plus" />{{ busy() ? 'Un instant…' : 'Photo du PV' }}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-label="Photo du PV"
+            [disabled]="busy() || preparing()"
+            (change)="read($event)"
+          />
+        </label>
+        <button class="mini" type="button" [disabled]="busy() || preparing()" (click)="start()">
+          <app-reservation-icon name="edit" />Saisir à la main
+        </button>
+      }
+    </header>
+    <app-feedback [state]="this" />
+
+    @if (editing()) {
+      <form class="declare" daForm (validSubmit)="save()">
+        @if (note()) {
+          <p class="note" role="alert">{{ note() }}</p>
+        } @else {
+          <p>Comparez la fiche avec le PV et corrigez-la si besoin.</p>
+        }
+        <div class="fields">
+          <label
+            >Numéro du PV<input
+              daField="text"
+              name="number"
+              [limit]="50"
+              match=".*[0-9].*"
+              matchMessage="Au moins un chiffre"
+              [(ngModel)]="form.numeroPv"
+          /></label>
+          <label
+            >Plaque<input
+              daField="plate"
+              name="plate"
+              [limit]="30"
+              [(ngModel)]="form.immatriculation"
+              (ngModelChange)="reset()"
+          /></label>
+          <label
+            >Jour de l’infraction<input
+              daField="date"
+              type="date"
+              name="date"
+              [minValue]="oldest"
+              [maxDate]="today"
+              [(ngModel)]="form.dateInfraction"
+              (ngModelChange)="reset()"
+          /></label>
+          <label
+            >Montant (DT)<input
+              daField="money"
+              type="number"
+              name="amount"
+              [minValue]="0.01"
+              [maxValue]="10000"
+              [(ngModel)]="form.montant"
+          /></label>
+          <label
+            >Motif<input
+              daField="text"
+              [optional]="true"
+              name="reason"
+              [limit]="200"
+              [(ngModel)]="form.motif"
+          /></label>
+        </div>
+        @if (found(); as r) {
+          <div class="note" role="status">
+            @if (!r.locations.length) {
+              <strong>Aucun client n’avait la {{ r.voiture }} ce jour-là.</strong>
+              L’amende est à la charge de l’agence.
+            } @else if (r.locations.length === 1) {
+              <strong>{{ client(r.locations[0].clientId) }}</strong> avait la
+              {{ r.voiture }} (contrat {{ r.locations[0].numeroContrat }}). À payer :
+              {{ money(form.montant) }} + {{ money(r.fraisDossier) }} de frais de dossier =
+              <strong>{{ money((form.montant ?? 0) + r.fraisDossier) }}</strong>
+            } @else {
+              <label
+                >Plusieurs clients ont eu la {{ r.voiture }} ce jour-là. Regardez l’heure du PV :
+                <select daField="choice" name="contract" [(ngModel)]="form.contratId">
+                  <option [ngValue]="null" disabled>Choisir le responsable</option>
+                  @for (l of r.locations; track l.contratId) {
+                    <option [ngValue]="l.contratId">
+                      {{ client(l.clientId) }}, du {{ frDate(l.depart) }}
+                      {{ l.retour ? 'au ' + frDate(l.retour) : '(voiture pas encore rendue)' }}
+                    </option>
+                  }
+                </select>
+              </label>
+            }
+          </div>
+        }
+        <div class="actions">
+          <button
+            class="button"
+            [disabled]="busy() || (!!found()?.locations?.length && form.contratId === null)"
+          >
+            @if (found()) {
+              <app-reservation-icon name="check" />Enregistrer l’amende
+            } @else {
+              <app-reservation-icon name="search" />Trouver le client
+            }
+          </button>
+          <button class="outline" type="button" [disabled]="busy()" (click)="editing.set(false)">
+            <app-reservation-icon name="close" />Annuler
+          </button>
+        </div>
+      </form>
+    }
+
+    @for (f of fines(); track f.idAmende) {
+      <div class="row">
+        <div>
+          <strong>{{ f.motif || 'Infraction' }} · {{ frDate(f.dateInfraction) }}</strong>
+          <small>N° {{ f.numeroPv }} · {{ f.immatriculation }}</small>
+          @if (reservationId() == null) {
+            <small
+              >{{ carName()?.(f.vehiculeId) ?? 'Véhicule n° ' + f.vehiculeId }} ·
+              {{
+                f.clientId == null ? 'aucun client' : client(f.clientId) + ' · ' + f.numeroContrat
+              }}</small
+            >
+          }
+          @if (f.fraisDossier) {
+            <small
+              >Amende {{ money(f.montant) }} + frais de dossier {{ money(f.fraisDossier) }}</small
+            >
+          }
+        </div>
+        <strong>{{ money(f.total) }}</strong>
+        <span
+          class="badge"
+          [class.good]="f.statut === 'PAYEE'"
+          [class.pending]="f.statut === 'A_PAYER'"
+          >{{
+            f.statut === 'PAYEE'
+              ? 'Payée'
+              : f.statut === 'A_PAYER'
+                ? 'À payer'
+                : 'À la charge de l’agence'
+          }}</span
+        >
+        @if (reservationId() == null && f.statut !== 'PAYEE') {
+          @if (f.statut === 'A_PAYER') {
+            <button class="mini" type="button" [disabled]="busy()" (click)="pay(f)">
+              <app-reservation-icon name="money" />Payée
+            </button>
+          }
+          <button class="mini" type="button" [disabled]="busy()" (click)="remove(f)">
+            <app-reservation-icon name="delete" />{{
+              deleting() === f.idAmende ? 'Confirmer la suppression' : 'Supprimer'
+            }}
+          </button>
+        }
+      </div>
+    } @empty {
+      @if (!editing() && !busy() && !error()) {
+        <small>Aucune amende enregistrée.</small>
+      }
+    }
+  </section>
+}

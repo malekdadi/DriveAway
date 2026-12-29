@@ -12,6 +12,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SignatureCalculTest {
 
+    private static final String CLE = "cle-de-test";
+
     @Test
     void sha256_valeurDeReference() {
         // Empreinte connue de "abc" (norme FIPS 180-2)
@@ -21,14 +23,14 @@ class SignatureCalculTest {
 
     @Test
     void empreinte_identiquePourLesMemesConditions() {
-        assertThat(SignatureService.calculerEmpreinte(contrat()))
-                .isEqualTo(SignatureService.calculerEmpreinte(contrat()))
+        assertThat(SignatureService.calculerEmpreinte(contrat(), CLE))
+                .isEqualTo(SignatureService.calculerEmpreinte(contrat(), CLE))
                 .hasSize(64);
     }
 
     @Test
     void empreinte_changeSiUneConditionEstModifiee() {
-        String origine = SignatureService.calculerEmpreinte(contrat());
+        String origine = SignatureService.calculerEmpreinte(contrat(), CLE);
 
         Contrat caution = contrat();
         caution.setCaution(new BigDecimal("1"));
@@ -39,10 +41,10 @@ class SignatureCalculTest {
         Contrat avenant = contrat();
         avenant.setVersionContrat(2);
 
-        assertThat(SignatureService.calculerEmpreinte(caution)).isNotEqualTo(origine);
-        assertThat(SignatureService.calculerEmpreinte(montant)).isNotEqualTo(origine);
-        assertThat(SignatureService.calculerEmpreinte(vehicule)).isNotEqualTo(origine);
-        assertThat(SignatureService.calculerEmpreinte(avenant)).isNotEqualTo(origine);
+        assertThat(SignatureService.calculerEmpreinte(caution, CLE)).isNotEqualTo(origine);
+        assertThat(SignatureService.calculerEmpreinte(montant, CLE)).isNotEqualTo(origine);
+        assertThat(SignatureService.calculerEmpreinte(vehicule, CLE)).isNotEqualTo(origine);
+        assertThat(SignatureService.calculerEmpreinte(avenant, CLE)).isNotEqualTo(origine);
     }
 
     @Test
@@ -52,7 +54,24 @@ class SignatureCalculTest {
         a.setCaution(new BigDecimal("500"));
         Contrat b = contrat();
         b.setCaution(new BigDecimal("500.00"));
-        assertThat(SignatureService.calculerEmpreinte(a)).isEqualTo(SignatureService.calculerEmpreinte(b));
+        assertThat(SignatureService.calculerEmpreinte(a, CLE)).isEqualTo(SignatureService.calculerEmpreinte(b, CLE));
+    }
+
+    @Test
+    void empreinte_dependDeLaCleSecrete() {
+        // Sans la clé, impossible de recalculer le sceau après avoir modifié la base
+        assertThat(SignatureService.calculerEmpreinte(contrat(), "autre-cle"))
+                .isNotEqualTo(SignatureService.calculerEmpreinte(contrat(), CLE));
+        // Et le sceau HMAC n'est pas le simple SHA-256 des conditions
+        assertThat(SignatureService.calculerEmpreinte(contrat(), CLE))
+                .isNotEqualTo(SignatureService.calculerEmpreinteAncienne(contrat()));
+    }
+
+    @Test
+    void empreinteAncienne_resteLeSha256DesConditions() {
+        // Les contrats signés avant la clé restent vérifiables
+        assertThat(SignatureService.calculerEmpreinteAncienne(contrat()))
+                .isEqualTo(SignatureService.sha256(SignatureService.conditions(contrat())));
     }
 
     @Test

@@ -13,6 +13,7 @@ import java.util.List;
  * @param meilleureOffre offre disponible la moins chère (à prix égal : la moins demandée, puis la plus tôt) ;
  *                       null si aucune date n'est disponible
  * @param suggestionsDuree propositions d'allonger la location pour atteindre une remise longue durée
+ * @param remisesDuree     remises longue durée en vigueur, à afficher à côté des durées
  */
 public record CalendrierPrixResponse(
         Long vehiculeId,
@@ -25,8 +26,13 @@ public record CalendrierPrixResponse(
         int nombreDatesDisponibles,
         Offre meilleureOffre,
         List<Offre> offres,
-        List<SuggestionDuree> suggestionsDuree
+        List<SuggestionDuree> suggestionsDuree,
+        List<RemiseDuree> remisesDuree
 ) {
+
+    /** À partir de {@code joursMinimum} jours, la location coûte {@code pourcent} % de moins. */
+    public record RemiseDuree(int joursMinimum, int pourcent) {
+    }
 
     /**
      * Une date de départ possible. Les montants sont absents (null) si la date n'est pas disponible.

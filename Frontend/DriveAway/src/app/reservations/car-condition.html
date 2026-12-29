@@ -1,0 +1,211 @@
+<section class="panel" aria-label="État des lieux">
+  <header>
+    <app-reservation-picture name="camera" />
+    <div>
+      <h4>
+        État des lieux{{ admin() ? ' · ' + carName() + ' · ' + contract().numeroContrat : '' }}
+      </h4>
+      <small>{{
+        admin()
+          ? 'Prenez les mêmes vues au départ et au retour. L’IA les compare toute seule, vous gardez la décision.'
+          : 'Comparaison de la voiture entre le départ et le retour.'
+      }}</small>
+    </div>
+    @if (report(); as r) {
+      <span
+        class="badge"
+        [class.good]="r.statut === 'AUCUN_DOMMAGE'"
+        [class.danger]="r.statut === 'DOMMAGES_DETECTES'"
+        [class.pending]="r.statut === 'A_VERIFIER_MANUELLEMENT'"
+        >{{
+          r.statut === 'AUCUN_DOMMAGE'
+            ? 'Aucun dommage'
+            : r.statut === 'DOMMAGES_DETECTES'
+              ? 'Dommages constatés'
+              : 'À vérifier'
+        }}</span
+      >
+    }
+  </header>
+  <app-feedback [state]="this" />
+
+  @if (admin()) {
+    <div class="moments">
+      @for (m of moments; track m[0]) {
+        <div class="moment">
+          <div class="row">
+            <div>
+              <strong>{{ m[1] }}</strong>
+              <small>{{
+                m[0] === 'RETOUR' && !left
+                  ? 'Quand le client aura ramené la voiture'
+                  : of(m[0]).length + ' photo(s) sur ' + max
+              }}</small>
+            </div>
+            @if (open(m[0]) && of(m[0]).length < max) {
+              <label class="mini file" [class.off]="busy() || preparing()">
+                <app-reservation-icon name="plus" />Ajouter
+                <input
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  [disabled]="busy() || preparing()"
+                  [attr.aria-label]="'Ajouter des photos ' + m[1].toLowerCase()"
+                  (change)="add($event, m[0])"
+                />
+              </label>
+            }
+          </div>
+          @if (of(m[0]).length) {
+            <div class="photos">
+              @for (p of of(m[0]); track p.idPhoto) {
+                <div>
+                  <img [src]="p.src" [alt]="p.nomFichier" />
+                  @if (open(m[0]) && !(m[0] === 'RETOUR' && report())) {
+                    <button
+                      type="button"
+                      [disabled]="busy()"
+                      [attr.aria-label]="'Retirer ' + p.nomFichier"
+                      (click)="removePhoto(p)"
+                    >
+                      <app-reservation-icon name="close" />
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+    @if (left) {
+      <div class="row">
+        <div>
+          <strong>Comparer les photos</strong>
+          <small>{{
+            comparing()
+              ? 'L’IA cherche les nouveaux dommages, cela peut prendre une minute…'
+              : report()
+                ? 'Une nouvelle comparaison remplace les dommages affichés.'
+                : 'Elle se lance toute seule quand vous ajoutez la photo du retour.'
+          }}</small>
+        </div>
+        <button
+          class="mini main"
+          type="button"
+          [disabled]="busy() || !of('DEPART').length || !of('RETOUR').length"
+          (click)="analyse()"
+        >
+          <app-reservation-icon name="search" />{{ report() ? 'Comparer de nouveau' : 'Comparer' }}
+        </button>
+      </div>
+    }
+    @if (contract().statut === 'EN_COURS') {
+      <div class="row next">
+        @if (!left) {
+          <div>
+            <strong>Étape suivante : le client prend la voiture</strong>
+            <small>{{
+              of('DEPART').length
+                ? 'Photo de départ enregistrée.'
+                : 'Ajoutez d’abord une photo au départ : ce ne sera plus possible après.'
+            }}</small>
+          </div>
+          <button class="mini main" type="button" [disabled]="busy()" (click)="departure.emit()">
+            <app-reservation-icon name="next" />Enregistrer le départ
+          </button>
+        } @else {
+          <div>
+            <strong>Étape suivante : le client ramène la voiture</strong>
+            <small>Entrez le kilométrage du compteur, puis ajoutez les photos du retour.</small>
+          </div>
+          <button class="mini main" type="button" [disabled]="busy()" (click)="comeBack.emit()">
+            <app-reservation-icon name="back" />Enregistrer le retour
+          </button>
+        }
+      </div>
+    }
+  }
+
+  @if (report(); as r) {
+    @if (r.remarque && (admin() || r.statut !== 'A_VERIFIER_MANUELLEMENT')) {
+      <small>{{ r.remarque }}</small>
+    }
+    @for (d of r.dommages; track d.numero) {
+      <div class="row">
+        <div [class.gone]="d.ecarte">
+          <strong>{{ kinds[d.type] }} · gravité {{ levels[d.gravite].toLowerCase() }}</strong>
+          <small
+            >{{ d.emplacement
+            }}{{ d.photoRetour ? ' · photo ' + d.photoRetour + ' du retour' : '' }}</small
+          >
+        </div>
+        <span [class.gone]="d.ecarte">{{ money(d.montant) }}</span>
+        @if (admin() && !d.ecarte) {
+          <button class="mini danger" type="button" [disabled]="busy()" (click)="dismiss(d.numero)">
+            <app-reservation-icon name="close" />Ne pas facturer
+          </button>
+        }
+      </div>
+    }
+    @if (r.statut !== 'A_VERIFIER_MANUELLEMENT') {
+      <p class="sums">
+        <span
+          >Retenu sur la caution : <strong>{{ money(r.retenueCaution) }}</strong></span
+        >
+        <span
+          >Caution rendue : <strong>{{ money(r.cautionRestituee) }}</strong></span
+        >
+        @if (r.resteAPayer) {
+          <span
+            >Reste à payer : <strong>{{ money(r.resteAPayer) }}</strong></span
+          >
+        }
+      </p>
+    }
+  }
+
+  @if (admin() && left) {
+    <form
+      class="add"
+      daForm
+      #f="ngForm"
+      (validSubmit)="addDamage(); f.control.markAsUntouched(); f.control.markAsPristine()"
+    >
+      <label
+        >Dommage<select name="type" [(ngModel)]="draft.type">
+          @for (k of kindCodes; track k) {
+            <option [value]="k">{{ kinds[k] }}</option>
+          }
+        </select></label
+      >
+      <label
+        >Gravité<select name="gravite" [(ngModel)]="draft.gravite">
+          @for (l of levelCodes; track l) {
+            <option [value]="l">{{ levels[l] }}</option>
+          }
+        </select></label
+      >
+      <label
+        >Où ?<input
+          daField="text"
+          name="emplacement"
+          [limit]="150"
+          match=".*[A-Za-zÀ-ÿ؀-ۿ]{2,}.*"
+          matchMessage="Écrivez avec des mots"
+          placeholder="Portière avant gauche"
+          [(ngModel)]="draft.emplacement"
+      /></label>
+      <button class="mini" [disabled]="busy()">
+        <app-reservation-icon name="plus" />Ajouter le dommage
+      </button>
+    </form>
+    @if (!report() || report()!.statut === 'A_VERIFIER_MANUELLEMENT') {
+      <button class="button" type="button" [disabled]="busy()" (click)="validate()">
+        <app-reservation-icon name="check" />{{
+          charged ? 'Valider et retenir sur la caution' : 'Valider sans dommage'
+        }}
+      </button>
+    }
+  }
+</section>

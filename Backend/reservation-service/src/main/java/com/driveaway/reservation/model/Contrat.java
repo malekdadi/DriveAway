@@ -29,6 +29,10 @@ public class Contrat {
     @Column(name = "numero_contrat", nullable = false, unique = true, length = 30)
     private String numeroContrat;
 
+    /** Date et heure d'établissement du contrat (null pour les contrats créés avant l'ajout de cette colonne). */
+    @Column(name = "date_creation")
+    private LocalDateTime dateCreation;
+
     @Column(name = "date_signature")
     private LocalDate dateSignature;
 
@@ -59,6 +63,16 @@ public class Contrat {
     @Column(name = "caution", nullable = false, precision = 10, scale = 2)
     private BigDecimal caution;
 
+    // ---------- État des lieux par photos (IA) ----------
+
+    /** Prix des nouveaux dommages constatés au retour (null = pas d'état des lieux par photos). */
+    @Column(name = "frais_dommages", precision = 10, scale = 2)
+    private BigDecimal fraisDommages;
+
+    /** Partie de la caution gardée pour payer les dommages : min(frais_dommages, caution). */
+    @Column(name = "caution_retenue", precision = 10, scale = 2)
+    private BigDecimal cautionRetenue;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "statut", nullable = false, length = 20)
     private StatutContrat statut;
@@ -83,6 +97,13 @@ public class Contrat {
     @Column(name = "empreinte_signature", length = 64)
     private String empreinteSignature;
 
+    /**
+     * Algorithme du sceau : "HMAC-SHA256" (clé secrète du serveur). null = contrat scellé avant l'introduction
+     * de la clé, avec un simple SHA-256 : il reste vérifiable et passe en HMAC à son prochain avenant.
+     */
+    @Column(name = "algorithme_sceau", length = 20)
+    private String algorithmeSceau;
+
     /** Code aléatoire imprimé dans le QR code, qui permet de vérifier le contrat sans connaître son id. */
     @Column(name = "code_verification", length = 32, unique = true)
     private String codeVerification;
@@ -90,6 +111,13 @@ public class Contrat {
     /** 1 à la signature, +1 à chaque avenant (ex. prolongation) qui modifie les conditions scellées. */
     @Column(name = "version_contrat")
     private Integer versionContrat;
+
+    /** Les conditions ont changé avant la signature : un code déjà envoyé ne doit plus pouvoir les signer. */
+    public void annulerCodeSignature() {
+        signatureOtpHash = null;
+        signatureOtpExpiration = null;
+        signatureOtpTentatives = null;
+    }
 
     public boolean estSigne() {
         return signatureDateHeure != null;

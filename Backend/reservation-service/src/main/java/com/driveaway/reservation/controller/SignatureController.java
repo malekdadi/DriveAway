@@ -22,7 +22,7 @@ import static org.springframework.web.util.HtmlUtils.htmlEscape;
  * Signature électronique et vérification des contrats.
  * Sous /api/reservations/** pour passer par la route de la Gateway.
  */
-@Tag(name = "Signature électronique", description = "Signature par code OTP, sceau SHA-256 et vérification par QR code")
+@Tag(name = "Signature électronique", description = "Signature par code OTP, sceau HMAC-SHA256 et vérification par QR code")
 @RestController
 @RequestMapping("/api/reservations/contrats")
 public class SignatureController {
@@ -85,7 +85,7 @@ public class SignatureController {
                   <tr><th>Montant total</th><td>%s TND</td></tr>
                   <tr><th>Caution</th><td>%s TND</td></tr>
                 </table>
-                <p class="sceau">Sceau SHA-256 : %s</p>
+                <p class="sceau">Sceau (HMAC-SHA256) : %s</p>
                 """.formatted(
                 htmlEscape(v.numeroContrat()),
                 v.version() == 1 ? "1 (original)" : v.version() + " (avenant)",

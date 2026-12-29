@@ -15,10 +15,12 @@ import com.driveaway.reservation.messaging.ReservationProducer;
 import com.driveaway.reservation.model.Contrat;
 import com.driveaway.reservation.model.MotifAnnulation;
 import com.driveaway.reservation.model.Reservation;
+import com.driveaway.reservation.model.StatutContrat;
 import com.driveaway.reservation.model.StatutReservation;
 import com.driveaway.reservation.repository.ContratRepository;
 import com.driveaway.reservation.repository.DemandeAttenteRepository;
 import com.driveaway.reservation.repository.ReservationRepository;
+import com.driveaway.reservation.repository.VerrouVehiculeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -27,6 +29,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -37,10 +40,15 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
+/**
+ * READ_COMMITTED : après le verrou du véhicule, les contrôles de disponibilité doivent voir les réservations
+ * validées par une requête concurrente (en REPEATABLE READ, MySQL relirait une photo prise avant le verrou).
+ */
 @Service
-@Transactional
+@Transactional(isolation = Isolation.READ_COMMITTED)
 public class ReservationService {
 
     private static final Logger log = LoggerFactory.getLogger(ReservationService.class);
@@ -63,6 +71,8 @@ public class ReservationService {
     private final DemandeAttenteRepository demandeAttenteRepository;
     private final ApplicationEventPublisher evenementsInternes;
     private final OptionService optionService;
+    private final VerrouVehiculeRepository verrouVehiculeRepository;
+    private final TarifService tarifService;
 
     public ReservationService(ReservationRepository reservationRepository,
                               ContratRepository contratRepository,
@@ -74,7 +84,9 @@ public class ReservationService {
                               SignatureService signatureService,
                               DemandeAttenteRepository demandeAttenteRepository,
                               ApplicationEventPublisher evenementsInternes,
-                              OptionService optionService) {
+                              OptionService optionService,
+                              VerrouVehiculeRepository verrouVehiculeRepository,
+                              TarifService tarifService) {
         this.reservationRepository = reservationRepository;
         this.contratRepository = contratRepository;
         this.vehiculeClient = vehiculeClient;
@@ -86,13 +98,30 @@ public class ReservationService {
         this.demandeAttenteRepository = demandeAttenteRepository;
         this.evenementsInternes = evenementsInternes;
         this.optionService = optionService;
+        this.verrouVehiculeRepository = verrouVehiculeRepository;
+        this.tarifService = tarifService;
     }
 
     // ---------- CREATE ----------
+    /** Demande d'un client : le prix par jour est le tarif officiel, quel que soit le prix envoyé. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)   // relit les réservations validées pendant l'attente du verrou
     public ReservationResponse creer(ReservationRequest req) {
+        return enregistrer(req, false);
+    }
+
+    /** Offre de la liste d'attente ou proposition de l'agence : le prix déjà annoncé au client est respecté. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ReservationResponse creerAuPrixConvenu(ReservationRequest req) {
+        return enregistrer(req, true);
+    }
+
+    private ReservationResponse enregistrer(ReservationRequest req, boolean prixConvenu) {
         verifierDates(req.dateDebut(), req.dateFin());
+        verifierDebutPasPasse(req.dateDebut());
+        verifierReferencesExternes(req);          // appels distants avant le verrou : il est gardé moins longtemps
+        BigDecimal prixJournalier = prixConvenu ? req.prixJournalier()
+                : tarifService.prixJournalier(req.vehiculeId(), req.prixJournalier());
         verifierDisponibilite(req.vehiculeId(), req.dateDebut(), req.dateFin(), null);
-        verifierReferencesExternes(req);
 
         Reservation r = new Reservation();
         r.setClientId(req.clientId());
@@ -101,7 +130,7 @@ public class ReservationService {
         r.setAgenceRetourId(req.agenceRetourId() != null ? req.agenceRetourId() : req.agenceRetraitId());
         r.setDateDebut(req.dateDebut());
         r.setDateFin(req.dateFin());
-        r.setPrixJournalier(req.prixJournalier());
+        r.setPrixJournalier(prixJournalier);
         appliquerTarif(r, null);
         r.setStatut(StatutReservation.EN_ATTENTE);
         return ReservationResponse.from(reservationRepository.save(r));
@@ -162,27 +191,52 @@ public class ReservationService {
 
     // ---------- UPDATE ----------
     /** Modification intelligente : revérifie la disponibilité et recalcule le montant. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ReservationResponse modifier(Long id, ReservationRequest req) {
         Reservation r = trouver(id);
         if (r.getStatut() != StatutReservation.EN_ATTENTE && r.getStatut() != StatutReservation.CONFIRMEE) {
             throw new ConflictException("Une réservation " + r.getStatut() + " ne peut plus être modifiée");
         }
-        if (contratRepository.findByReservationIdReservation(id).map(Contrat::estSigne).orElse(false)) {
+        Optional<Contrat> contrat = contratRepository.findByReservationIdReservation(id);
+        if (contrat.map(Contrat::estSigne).orElse(false)) {
             throw new ConflictException("Le contrat de cette réservation est signé : ses conditions ne peuvent plus "
                     + "être modifiées (seule une prolongation, par avenant, est possible)");
         }
         verifierDates(req.dateDebut(), req.dateFin());
-        verifierDisponibilite(req.vehiculeId(), req.dateDebut(), req.dateFin(), id);
+        if (!req.dateDebut().equals(r.getDateDebut())) {
+            verifierDebutPasPasse(req.dateDebut());
+        }
         verifierReferencesExternes(req);
+        // Même voiture : le prix convenu est conservé ; autre voiture : son tarif officiel
+        BigDecimal prixJournalier = req.vehiculeId().equals(r.getVehiculeId()) ? r.getPrixJournalier()
+                : tarifService.prixJournalier(req.vehiculeId(), req.prixJournalier());
+        verifierDisponibilite(req.vehiculeId(), req.dateDebut(), req.dateFin(), id);
 
+        if (!req.vehiculeId().equals(r.getVehiculeId())) {
+            // Le client choisit lui-même une autre voiture : ce n'est plus un remplacement par l'agence
+            r.setVehiculeIdInitial(null);
+            r.setDateSurclassement(null);
+        }
+        Long ancienVehiculeId = r.getVehiculeId();
         r.setClientId(req.clientId());
         r.setVehiculeId(req.vehiculeId());
         r.setAgenceRetraitId(req.agenceRetraitId());
         r.setAgenceRetourId(req.agenceRetourId() != null ? req.agenceRetourId() : req.agenceRetraitId());
         r.setDateDebut(req.dateDebut());
         r.setDateFin(req.dateFin());
-        r.setPrixJournalier(req.prixJournalier());
+        r.setPrixJournalier(prixJournalier);
         appliquerTarif(r, id);
+        // Contrat établi mais pas encore signé : il suit la réservation
+        contratRepository.findByReservationIdReservation(id).ifPresent(c -> {
+            c.setDateFinPrevue(r.getDateFin());
+            c.setMontantTotal(r.getMontantEstime());
+            c.annulerCodeSignature();
+        });
+        if (r.getStatut() == StatutReservation.CONFIRMEE) {
+            optionService.verifierAvantConfirmation(r);   // nouveau véhicule SUV : l'assurance reste obligatoire
+        }
+        // Les anciennes dates / l'ancien véhicule sont peut-être attendus par la liste d'attente
+        signalerVehiculeLibere(ancienVehiculeId);
         return ReservationResponse.from(reservationRepository.save(r));
     }
 
@@ -190,6 +244,7 @@ public class ReservationService {
      * Prolongation : repousse date_fin si le véhicule est libre sur les jours ajoutés.
      * Recalcule montant_estime et, si un contrat existe, met à jour date_fin_prevue et montant_total.
      */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ReservationResponse prolonger(Long id, ProlongationRequest req) {
         Reservation r = trouver(id);
         if (r.getStatut() != StatutReservation.EN_ATTENTE && r.getStatut() != StatutReservation.CONFIRMEE) {
@@ -197,9 +252,10 @@ public class ReservationService {
         }
         LocalDate nouvelleFin = req.nouvelleDateFin();
         if (!nouvelleFin.isAfter(r.getDateFin())) {
-            throw new BadRequestException("nouvelle_date_fin doit être postérieure à la date de fin actuelle ("
+            throw new BadRequestException("La nouvelle date de fin doit être après la date de fin actuelle ("
                     + r.getDateFin() + ")");
         }
+        verifierDuree(r.getDateDebut(), nouvelleFin);
         // Seuls les jours ajoutés doivent être libres (la réservation courante est exclue de la recherche)
         verifierDisponibilite(r.getVehiculeId(), r.getDateFin().plusDays(1), nouvelleFin, id);
 
@@ -213,6 +269,7 @@ public class ReservationService {
         contratRepository.findByReservationIdReservation(id).ifPresent(c -> {
             c.setDateFinPrevue(nouvelleFin);
             c.setMontantTotal(r.getMontantEstime());
+            c.annulerCodeSignature();
             signatureService.sceller(c);
         });
         return ReservationResponse.from(reservationRepository.save(r));
@@ -234,6 +291,13 @@ public class ReservationService {
         if (r.getStatut() == StatutReservation.ANNULEE || r.getStatut() == StatutReservation.TERMINEE) {
             throw new ConflictException("La réservation est déjà " + r.getStatut());
         }
+        // Le contrat est clôturé avec la réservation, sinon il apparaîtrait plus tard comme un retard
+        contratRepository.findByReservationIdReservation(id).ifPresent(c -> {
+            if (c.getKilometrageDepart() != null) {
+                throw new ConflictException("Le véhicule est déjà parti : la réservation ne peut plus être annulée");
+            }
+            c.setStatut(StatutContrat.RESILIE);
+        });
         r.setFraisAnnulation(calculerFraisAnnulation(r.getDateDebut(), r.getMontantEstime(), LocalDateTime.now()));
         r.setMotifAnnulation(MotifAnnulation.CLIENT);
         r.setStatut(StatutReservation.ANNULEE);
@@ -325,11 +389,26 @@ public class ReservationService {
 
     private void verifierDates(LocalDate debut, LocalDate fin) {
         if (fin.isBefore(debut)) {
-            throw new BadRequestException("date_fin doit être supérieure ou égale à date_debut");
+            throw new BadRequestException("La date de fin doit être après la date de début");
+        }
+        verifierDuree(debut, fin);
+    }
+
+    /** Protège des fautes de frappe dans l'année. */
+    static void verifierDuree(LocalDate debut, LocalDate fin) {
+        if (fin.isAfter(debut.plusYears(1))) {
+            throw new BadRequestException("Une location dure un an au maximum : vérifiez l'année");
+        }
+    }
+
+    private void verifierDebutPasPasse(LocalDate debut) {
+        if (debut.isBefore(LocalDate.now())) {
+            throw new BadRequestException("La date de début est déjà passée");
         }
     }
 
     private void verifierDisponibilite(Long vehiculeId, LocalDate debut, LocalDate fin, Long excludeId) {
+        verrouVehiculeRepository.verrouiller(vehiculeId);
         if (reservationRepository.existsChevauchement(vehiculeId, debut, fin, STATUTS_BLOQUANTS, excludeId)) {
             throw new ConflictException("Le véhicule " + vehiculeId + " est déjà réservé sur cette période");
         }

@@ -1,10 +1,17 @@
 package com.driveaway.reservation.exception;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -12,9 +19,12 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<Map<String, Object>> notFound(ResourceNotFoundException ex) {
@@ -24,6 +34,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<Map<String, Object>> conflict(ConflictException ex) {
         return build(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    /** Deux enregistrements simultanés (ex. double clic) : la base refuse le second. */
+    @ExceptionHandler({DataIntegrityViolationException.class, ConcurrencyFailureException.class})
+    public ResponseEntity<Map<String, Object>> simultane(DataAccessException ex) {
+        log.warn("Enregistrement refusé par la base : {}", ex.getMessage());
+        return build(HttpStatus.CONFLICT, "Une autre opération vient d'être enregistrée : actualisez puis réessayez");
     }
 
     @ExceptionHandler(ServiceIndisponibleException.class)
@@ -41,7 +58,9 @@ public class GlobalExceptionHandler {
         Map<String, String> errors = new LinkedHashMap<>();
         ex.getBindingResult().getFieldErrors()
                 .forEach(e -> errors.put(e.getField(), e.getDefaultMessage()));
-        Map<String, Object> body = base(HttpStatus.BAD_REQUEST, "Données invalides");
+        // Le détail est aussi dans le message : c'est lui que les écrans affichent
+        String detail = errors.values().stream().distinct().collect(Collectors.joining(" ; "));
+        Map<String, Object> body = base(HttpStatus.BAD_REQUEST, "Données invalides : " + detail);
         body.put("errors", errors);
         return ResponseEntity.badRequest().body(body);
     }
@@ -63,6 +82,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<Map<String, Object>> missingParam(MissingServletRequestParameterException ex) {
         return build(HttpStatus.BAD_REQUEST, "Paramètre obligatoire manquant : " + ex.getParameterName());
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<Map<String, Object>> missingPart(MissingServletRequestPartException ex) {
+        return build(HttpStatus.BAD_REQUEST, "Fichier obligatoire manquant : " + ex.getRequestPartName());
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> fichierTropLourd(MaxUploadSizeExceededException ex) {
+        return build(HttpStatus.PAYLOAD_TOO_LARGE, "Fichier trop lourd (5 Mo maximum)");
     }
 
     private ResponseEntity<Map<String, Object>> build(HttpStatus status, String message) {
