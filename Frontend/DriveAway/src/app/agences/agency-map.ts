@@ -14,6 +14,7 @@ import { HttpClient } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, exhaustMap, of, timer } from 'rxjs';
 import { AgenceResponse } from './agence.models';
+import { labelForPointType, photoForAgence, photoForPoint } from './agence-media';
 import { Workspace } from '../workspace';
 import { Feedback } from '../feedback';
 
@@ -422,11 +423,14 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
         fillColor: color,
         fillOpacity: 0.95,
       });
+      const agImg = photoForAgence(a);
       marker.bindPopup(
-        `<strong>${this.escape(a.nom)}</strong><br/>` +
+        `<div style="width:210px">` +
+          `<img src="${agImg}" alt="${this.escape(a.nom)}" style="width:100%;height:105px;object-fit:cover;border-radius:6px;margin-bottom:6px;display:block"/>` +
+          `<strong>${this.escape(a.nom)}</strong><br/>` +
           `${this.escape(a.ville)} · ${this.escape(a.adresse)}<br/>` +
           `Statut : <b>${this.escape(a.statut)}</b> · ${a.nombrePointsRetrait} point(s)<br/>` +
-          `Tél : ${this.escape(a.telephone)}`,
+          `Tél : ${this.escape(a.telephone)}</div>`,
       );
       marker.addTo(this.agencyLayer);
       boundsPoints.push([a.latitude, a.longitude]);
@@ -440,10 +444,13 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
             fillColor: pt.actif ? '#38bdf8' : '#94a3b8',
             fillOpacity: 0.9,
           });
+          const ptImg = photoForPoint(pt);
           ptMarker.bindPopup(
-            `<strong>Point : ${this.escape(pt.nom)}</strong><br/>` +
-              `${this.escape(pt.typePoint)} · ${pt.capaciteMax} places<br/>` +
-              `${this.escape(pt.adresse)}`,
+            `<div style="width:210px">` +
+              `<img src="${ptImg}" alt="${this.escape(pt.nom)}" style="width:100%;height:100px;object-fit:cover;border-radius:6px;margin-bottom:6px;display:block"/>` +
+              `<strong>${this.escape(pt.nom)}</strong><br/>` +
+              `${this.escape(labelForPointType(pt.typePoint))} · ${pt.capaciteMax} places<br/>` +
+              `${this.escape(pt.adresse)}</div>`,
           );
           ptMarker.addTo(this.agencyLayer);
         }

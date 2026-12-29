@@ -1,10 +1,15 @@
-import { input } from '@angular/core';
-import { AgencyMap, AvailableFleet } from './agency-map';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { DriveForms } from '../validation';
+import { Component, OnInit, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { DriveForms } from '../validation';
 import { AgenceApiService } from './agence-api.service';
+import {
+  iconForPointType,
+  labelForPointType,
+  photoForAgence,
+  photoForPoint,
+} from './agence-media';
+import { AgencyMap, AvailableFleet } from './agency-map';
 import {
   AgenceFilterParams,
   AgenceRequest,
@@ -18,6 +23,18 @@ import {
   StatutAgence,
   TypePointRetrait,
 } from './agence.models';
+
+export interface GallerySlide {
+  kind: 'agence' | 'point';
+  id: string;
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  photo: string;
+  meta: string;
+  hint?: string;
+  point?: PointRetraitResponse;
+}
 
 const FALLBACK_AGENCES: AgenceResponse[] = [
   {
@@ -145,6 +162,11 @@ export class AgencesModule implements OnInit {
   protected readonly problem = signal<ProblemDetail | null>(null);
   protected readonly successMessage = signal('');
 
+  // Galerie photo (modale Astra)
+  protected readonly galleryAgence = signal<AgenceResponse | null>(null);
+  protected readonly gallerySlides = signal<GallerySlide[]>([]);
+  protected readonly activeSlideIndex = signal(0);
+
   // Filtres client (query strings)
   protected filterVille = '';
   protected filterNom = '';
@@ -154,6 +176,7 @@ export class AgencesModule implements OnInit {
   protected filterAutreVille = false;
   protected sortBy = 'nom';
   protected sortDirection: 'asc' | 'desc' = 'asc';
+  protected sortKey = 'nom:asc';
 
   // Proximite GPS (Haversine)
   protected proxLat = 36.851;
@@ -162,8 +185,10 @@ export class AgencesModule implements OnInit {
   protected readonly distancesByAgenceId = signal<Record<number, number>>({});
   protected readonly proximiteActive = signal(false);
 
-  // Verifications metiers simples par agence
-  protected checkDateHeure = new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
+  // Verifications metiers par agence
+  protected checkDateHeure = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
   protected readonly ouvertureResults = signal<Record<number, OuvertureResponse>>({});
   protected readonly retourResults = signal<Record<number, RetourAutoriseResponse>>({});
 
@@ -185,9 +210,18 @@ export class AgencesModule implements OnInit {
   protected editingPointId: number | null = null;
   protected pointForm: PointRetraitRequest = this.emptyPointForm();
 
-  protected readonly statuts: StatutAgence[] = ['ACTIVE', 'FERMEE_TEMPORAIREMENT', 'FERMEE_DEFINITIVEMENT'];
-  protected readonly typesPoint: TypePointRetrait[] = ['AEROPORT', 'CENTRE_VILLE', 'GARE', 'PORT', 'HOTEL'];
-
+  protected readonly statuts: StatutAgence[] = [
+    'ACTIVE',
+    'FERMEE_TEMPORAIREMENT',
+    'FERMEE_DEFINITIVEMENT',
+  ];
+  protected readonly typesPoint: TypePointRetrait[] = [
+    'AEROPORT',
+    'CENTRE_VILLE',
+    'PORT',
+    'GARE',
+    'HOTEL',
+  ];
 
   ngOnInit(): void {
     if (this.api.isHttpAvailable) {
@@ -199,6 +233,69 @@ export class AgencesModule implements OnInit {
     this.clearMessages();
     this.loadAgences();
     this.loadStatistiques();
+  }
+
+  protected selectTypePill(type: TypePointRetrait | ''): void {
+    this.filterTypePoint = type;
+    if (this.api.isHttpAvailable) {
+      this.loadAgences();
+    } else {
+      this.agences.set(this.filterFallback());
+    }
+  }
+
+  protected onSortChange(key: string): void {
+    this.sortKey = key;
+    const [by, dir] = key.split(':');
+    this.sortBy = by || 'nom';
+    this.sortDirection = dir === 'desc' ? 'desc' : 'asc';
+    this.loadAgences();
+  }
+
+  protected openGallery(
+    agence: AgenceResponse,
+    focusPoint: PointRetraitResponse | null,
+    dialog: HTMLDialogElement,
+  ): void {
+    const slides: GallerySlide[] = [
+      {
+        kind: 'agence',
+        id: `ag-${agence.id}`,
+        eyebrow: `${agence.ville.toUpperCase()} · AGENCE DRIVEAWAY`,
+        title: agence.nom,
+        subtitle: agence.adresse,
+        photo: photoForAgence(agence),
+        meta: `${this.formatHours(agence)} · ${agence.joursOuverture} · ${agence.telephone}`,
+      },
+      ...agence.pointsRetrait.map((pt): GallerySlide => ({
+        kind: 'point',
+        id: `pt-${pt.id}`,
+        eyebrow: `${labelForPointType(pt.typePoint).toUpperCase()} · ${agence.nom.toUpperCase()}`,
+        title: pt.nom,
+        subtitle: pt.adresse,
+        photo: photoForPoint(pt),
+        meta: `${labelForPointType(pt.typePoint)} · Capacité ${pt.capaciteMax} places`,
+        hint: pt.instructionsAcces ?? undefined,
+        point: pt,
+      })),
+    ];
+
+    const startIndex = focusPoint
+      ? Math.max(
+          0,
+          slides.findIndex((s) => s.id === `pt-${focusPoint.id}`),
+        )
+      : 0;
+
+    this.galleryAgence.set(agence);
+    this.gallerySlides.set(slides);
+    this.activeSlideIndex.set(startIndex);
+    dialog.showModal?.();
+  }
+
+  protected activeSlide(): GallerySlide | null {
+    const slides = this.gallerySlides();
+    return slides[this.activeSlideIndex()] ?? slides[0] ?? null;
   }
 
   protected loadAgences(): void {
@@ -219,7 +316,7 @@ export class AgencesModule implements OnInit {
     };
 
     this.api.findAll(params).subscribe({
-      next: list => {
+      next: (list) => {
         this.agences.set(list);
         this.backendConnected.set(true);
         this.loading.set(false);
@@ -227,7 +324,7 @@ export class AgencesModule implements OnInit {
           this.pointAgenceId = list[0].id;
         }
       },
-      error: err => {
+      error: (err) => {
         this.loading.set(false);
         this.backendConnected.set(false);
         this.agences.set(this.admin() ? [] : this.filterFallback());
@@ -242,7 +339,7 @@ export class AgencesModule implements OnInit {
   protected loadStatistiques(): void {
     if (!this.api.isHttpAvailable) return;
     this.api.getStatistiques().subscribe({
-      next: s => this.stats.set(s),
+      next: (s) => this.stats.set(s),
       error: () => this.stats.set(null),
     });
   }
@@ -256,6 +353,7 @@ export class AgencesModule implements OnInit {
     this.filterAutreVille = false;
     this.sortBy = 'nom';
     this.sortDirection = 'asc';
+    this.sortKey = 'nom:asc';
     this.loadAgences();
   }
 
@@ -264,18 +362,18 @@ export class AgencesModule implements OnInit {
     this.clearMessages();
     this.loading.set(true);
     this.api.findProximite(this.proxLat, this.proxLng, this.proxRayonKm, true).subscribe({
-      next: items => {
+      next: (items) => {
         const map: Record<number, number> = {};
         for (const item of items) {
           map[item.agence.id] = item.distanceKm;
         }
         this.distancesByAgenceId.set(map);
-        this.agences.set(items.map(i => i.agence));
+        this.agences.set(items.map((i) => i.agence));
         this.proximiteActive.set(true);
         this.backendConnected.set(true);
         this.loading.set(false);
       },
-      error: err => {
+      error: (err) => {
         this.loading.set(false);
         this.problem.set(this.api.extractProblem(err));
       },
@@ -284,16 +382,23 @@ export class AgencesModule implements OnInit {
 
   protected useBrowserLocation(): void {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      this.problem.set({ title: 'Géolocalisation indisponible', detail: 'Utilisez les coordonnées manuelles ci-dessous.' });
+      this.problem.set({
+        title: 'Géolocalisation indisponible',
+        detail: 'Utilisez les coordonnées manuelles ci-dessous.',
+      });
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      pos => {
+      (pos) => {
         this.proxLat = Number(pos.coords.latitude.toFixed(4));
         this.proxLng = Number(pos.coords.longitude.toFixed(4));
         this.searchProximite();
       },
-      () => this.problem.set({ title: 'Position refusée', detail: 'Saisissez une latitude/longitude ou utilisez Tunis-Carthage par défaut.' }),
+      () =>
+        this.problem.set({
+          title: 'Position refusée',
+          detail: 'Saisissez une latitude/longitude ou utilisez Tunis-Carthage par défaut.',
+        }),
     );
   }
 
@@ -302,8 +407,8 @@ export class AgencesModule implements OnInit {
     this.clearMessages();
     const iso = this.checkDateHeure ? `${this.checkDateHeure}:00` : undefined;
     this.api.verifierOuverture(agenceId, iso).subscribe({
-      next: res => this.ouvertureResults.update(prev => ({ ...prev, [agenceId]: res })),
-      error: err => this.problem.set(this.api.extractProblem(err)),
+      next: (res) => this.ouvertureResults.update((prev) => ({ ...prev, [agenceId]: res })),
+      error: (err) => this.problem.set(this.api.extractProblem(err)),
     });
   }
 
@@ -311,8 +416,8 @@ export class AgencesModule implements OnInit {
     if (!this.api.isHttpAvailable) return;
     this.clearMessages();
     this.api.verifierRetourAutorise(agenceId, autreVille).subscribe({
-      next: res => this.retourResults.update(prev => ({ ...prev, [agenceId]: res })),
-      error: err => this.problem.set(this.api.extractProblem(err)),
+      next: (res) => this.retourResults.update((prev) => ({ ...prev, [agenceId]: res })),
+      error: (err) => this.problem.set(this.api.extractProblem(err)),
     });
   }
 
@@ -352,12 +457,13 @@ export class AgencesModule implements OnInit {
       longitude: this.toNullableNumber(this.agenceForm.longitude),
     };
 
-    const obs = this.editingAgenceId !== null
-      ? this.api.updateAgence(this.editingAgenceId, payload)
-      : this.api.createAgence(payload);
+    const obs =
+      this.editingAgenceId !== null
+        ? this.api.updateAgence(this.editingAgenceId, payload)
+        : this.api.createAgence(payload);
 
     obs.subscribe({
-      next: saved => {
+      next: (saved) => {
         this.successMessage.set(
           this.editingAgenceId !== null
             ? `Agence « ${saved.nom} » mise à jour.`
@@ -367,7 +473,7 @@ export class AgencesModule implements OnInit {
         this.loadAgences();
         this.loadStatistiques();
       },
-      error: err => this.problem.set(this.api.extractProblem(err)),
+      error: (err) => this.problem.set(this.api.extractProblem(err)),
     });
   }
 
@@ -375,12 +481,12 @@ export class AgencesModule implements OnInit {
     if (!this.api.isHttpAvailable) return;
     this.clearMessages();
     this.api.updateStatut(agence.id, statut).subscribe({
-      next: updated => {
+      next: (updated) => {
         this.successMessage.set(`Statut de « ${updated.nom} » passé à ${updated.statut}.`);
         this.loadAgences();
         this.loadStatistiques();
       },
-      error: err => this.problem.set(this.api.extractProblem(err)),
+      error: (err) => this.problem.set(this.api.extractProblem(err)),
     });
   }
 
@@ -397,23 +503,25 @@ export class AgencesModule implements OnInit {
   protected submitHorairesPatch(): void {
     if (!this.api.isHttpAvailable || this.horairesTargetId === null) return;
     this.clearMessages();
-    this.api.updateHoraires(this.horairesTargetId, {
-      heureOuverture: this.normalizeTime(this.horairesForm.heureOuverture),
-      heureFermeture: this.normalizeTime(this.horairesForm.heureFermeture),
-      ouvert24h: this.horairesForm.ouvert24h,
-      joursOuverture: this.horairesForm.joursOuverture,
-    }).subscribe({
-      next: updated => {
-        this.successMessage.set(`Horaires de « ${updated.nom} » mis à jour.`);
-        this.horairesTargetId = null;
-        this.loadAgences();
-      },
-      error: err => this.problem.set(this.api.extractProblem(err)),
-    });
+    this.api
+      .updateHoraires(this.horairesTargetId, {
+        heureOuverture: this.normalizeTime(this.horairesForm.heureOuverture),
+        heureFermeture: this.normalizeTime(this.horairesForm.heureFermeture),
+        ouvert24h: this.horairesForm.ouvert24h,
+        joursOuverture: this.horairesForm.joursOuverture,
+      })
+      .subscribe({
+        next: (updated) => {
+          this.successMessage.set(`Horaires de « ${updated.nom} » mis à jour.`);
+          this.horairesTargetId = null;
+          this.loadAgences();
+        },
+        error: (err) => this.problem.set(this.api.extractProblem(err)),
+      });
   }
 
   protected removeAgence(agence: AgenceResponse): void {
-    if(!confirm('Supprimer '+agence.nom+' ?'))return;
+    if (!confirm('Supprimer ' + agence.nom + ' ?')) return;
     if (!this.api.isHttpAvailable) return;
     this.clearMessages();
     this.api.deleteAgence(agence.id).subscribe({
@@ -422,7 +530,7 @@ export class AgencesModule implements OnInit {
         this.loadAgences();
         this.loadStatistiques();
       },
-      error: err => this.problem.set(this.api.extractProblem(err)),
+      error: (err) => this.problem.set(this.api.extractProblem(err)),
     });
   }
 
@@ -461,12 +569,13 @@ export class AgencesModule implements OnInit {
       longitude: this.toNullableNumber(this.pointForm.longitude),
     };
 
-    const obs = this.editingPointId !== null
-      ? this.api.updatePoint(this.pointAgenceId, this.editingPointId, payload)
-      : this.api.createPoint(this.pointAgenceId, payload);
+    const obs =
+      this.editingPointId !== null
+        ? this.api.updatePoint(this.pointAgenceId, this.editingPointId, payload)
+        : this.api.createPoint(this.pointAgenceId, payload);
 
     obs.subscribe({
-      next: saved => {
+      next: (saved) => {
         this.successMessage.set(
           this.editingPointId !== null
             ? `Point « ${saved.nom} » mis à jour.`
@@ -476,25 +585,30 @@ export class AgencesModule implements OnInit {
         this.loadAgences();
         this.loadStatistiques();
       },
-      error: err => this.problem.set(this.api.extractProblem(err)),
+      error: (err) => this.problem.set(this.api.extractProblem(err)),
     });
   }
 
-  protected togglePointFlag(point: PointRetraitResponse, field: 'retraitAutorise' | 'retourAutorise' | 'autreVilleAutorise' | 'actif'): void {
+  protected togglePointFlag(
+    point: PointRetraitResponse,
+    field: 'retraitAutorise' | 'retourAutorise' | 'autreVilleAutorise' | 'actif',
+  ): void {
     if (!this.api.isHttpAvailable) return;
     this.clearMessages();
-    this.api.updatePointParametres(point.agenceId, point.id, { [field]: !point[field] }).subscribe({
-      next: updated => {
-        this.successMessage.set(`Paramètre « ${field} » mis à jour sur « ${updated.nom} ».`);
-        this.loadAgences();
-        this.loadStatistiques();
-      },
-      error: err => this.problem.set(this.api.extractProblem(err)),
-    });
+    this.api
+      .updatePointParametres(point.agenceId, point.id, { [field]: !point[field] })
+      .subscribe({
+        next: (updated) => {
+          this.successMessage.set(`Paramètre « ${field} » mis à jour sur « ${updated.nom} ».`);
+          this.loadAgences();
+          this.loadStatistiques();
+        },
+        error: (err) => this.problem.set(this.api.extractProblem(err)),
+      });
   }
 
   protected removePoint(point: PointRetraitResponse): void {
-    if(!confirm('Supprimer '+point.nom+' ?'))return;
+    if (!confirm('Supprimer ' + point.nom + ' ?')) return;
     if (!this.api.isHttpAvailable) return;
     this.clearMessages();
     this.api.deletePoint(point.agenceId, point.id).subscribe({
@@ -503,19 +617,26 @@ export class AgencesModule implements OnInit {
         this.loadAgences();
         this.loadStatistiques();
       },
-      error: err => this.problem.set(this.api.extractProblem(err)),
+      error: (err) => this.problem.set(this.api.extractProblem(err)),
     });
   }
 
-  // ==================== Helpers d'affichage ====================
+  // ==================== Helpers d'affichage & médias ====================
 
-  protected iconForAgence(agence: AgenceResponse): string {
-    const firstType = agence.pointsRetrait[0]?.typePoint;
-    if (firstType === 'AEROPORT') return 'flight';
-    if (firstType === 'PORT') return 'directions_boat';
-    if (firstType === 'GARE') return 'train';
-    if (firstType === 'HOTEL') return 'hotel';
-    return 'location_city';
+  protected agencyPhoto(agence: AgenceResponse): string {
+    return photoForAgence(agence);
+  }
+
+  protected pointPhoto(point: PointRetraitResponse): string {
+    return photoForPoint(point);
+  }
+
+  protected pointTypeLabel(type: TypePointRetrait): string {
+    return labelForPointType(type);
+  }
+
+  protected pointTypeIcon(type: TypePointRetrait): string {
+    return iconForPointType(type);
   }
 
   protected formatHours(agence: AgenceResponse): string {
@@ -535,10 +656,17 @@ export class AgencesModule implements OnInit {
   }
 
   private filterFallback(): AgenceResponse[] {
-    return FALLBACK_AGENCES.filter(a => {
-      if (this.filterVille && !a.ville.toLowerCase().includes(this.filterVille.toLowerCase())) return false;
-      if (this.filterNom && !a.nom.toLowerCase().includes(this.filterNom.toLowerCase())) return false;
+    return FALLBACK_AGENCES.filter((a) => {
+      if (this.filterVille && !a.ville.toLowerCase().includes(this.filterVille.toLowerCase()))
+        return false;
+      if (this.filterNom && !a.nom.toLowerCase().includes(this.filterNom.toLowerCase()))
+        return false;
       if (this.filterStatut && a.statut !== this.filterStatut) return false;
+      if (
+        this.filterTypePoint &&
+        !a.pointsRetrait.some((p) => p.typePoint === this.filterTypePoint)
+      )
+        return false;
       return true;
     });
   }
