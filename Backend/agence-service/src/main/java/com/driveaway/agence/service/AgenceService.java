@@ -172,6 +172,12 @@ public class AgenceService {
         agenceEventProducer.envoyerNotification(
                 "AGENCE_CREEE:" + saved.getId() + ":" + saved.getNom() + ":" + saved.getVille()
         );
+        agenceEventProducer.publierNotificationUtilisateur(
+                "Nouvelle agence DriveAway",
+                "L'agence '" + saved.getNom() + "' (" + saved.getVille() + ") a été ajoutée au réseau.",
+                "AGENCE",
+                "admin@driveaway.tn"
+        );
         return toResponse(saved, LocalDateTime.now(TUNIS_ZONE));
     }
 
@@ -203,6 +209,12 @@ public class AgenceService {
         agenceRepository.delete(agence);
         agenceEventProducer.envoyerNotification(
                 "AGENCE_SUPPRIMEE:" + agence.getId() + ":" + agence.getNom()
+        );
+        agenceEventProducer.publierNotificationUtilisateur(
+                "Agence supprimée",
+                "L'agence '" + agence.getNom() + "' (" + agence.getVille() + ") a été retirée du réseau.",
+                "AGENCE",
+                "admin@driveaway.tn"
         );
     }
 
@@ -247,6 +259,21 @@ public class AgenceService {
         agenceEventProducer.envoyerNotification(
                 "AGENCE_STATUT:" + saved.getId() + ":" + saved.getStatut().name()
         );
+        if (saved.getStatut() == StatutAgence.ACTIVE) {
+            agenceEventProducer.publierNotificationUtilisateur(
+                    "Réouverture agence — " + saved.getNom(),
+                    "L'agence '" + saved.getNom() + "' (" + saved.getVille() + ") est de nouveau active pour les retraits et retours.",
+                    "AGENCE",
+                    "client@driveaway.tn"
+            );
+        } else {
+            agenceEventProducer.publierNotificationUtilisateur(
+                    "Alerte fermeture agence — " + saved.getNom(),
+                    "L'agence '" + saved.getNom() + "' (" + saved.getVille() + ") est passée au statut " + saved.getStatut().name() + ".",
+                    "ALERTE_AGENCE",
+                    "client@driveaway.tn"
+            );
+        }
         return toResponse(saved, LocalDateTime.now(TUNIS_ZONE));
     }
 
