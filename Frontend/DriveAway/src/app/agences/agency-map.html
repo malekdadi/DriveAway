@@ -75,6 +75,14 @@
             </circle>
           }
         }
+        @if (userPosition(); as u) {
+          @let up = project()(u.latitude, u.longitude);
+          <circle [attr.cx]="up[0]" [attr.cy]="up[1]" r="11" fill="rgba(37,99,235,0.25)" />
+          <circle [attr.cx]="up[0]" [attr.cy]="up[1]" r="6" fill="#2563eb" stroke="white" stroke-width="2">
+            <title>Votre position actuelle</title>
+          </circle>
+          <text [attr.x]="up[0] + 10" [attr.y]="up[1] - 6">Vous êtes ici</text>
+        }
       </svg>
     }
   </div>

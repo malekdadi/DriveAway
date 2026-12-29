@@ -230,7 +230,7 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
   pickMode = signal(false);
   mapReady = signal(false);
   geoStatus = signal('');
-  userPosition = signal<(Position & { source?: string }) | null>(null);
+  userPosition = signal<(Position & { source?: string; openPopup?: boolean }) | null>(null);
   cars = signal<Tracked[]>([]);
   selected = signal<number | null>(null);
 
@@ -272,6 +272,8 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
   private userLayer: any = null;
   private initialBoundsFitted = false;
   private destroyed = false;
+  private geoWatchdog: ReturnType<typeof setTimeout> | null = null;
+  private hasRealGpsFix = false;
 
   constructor() {
     const http = inject(HttpClient);
@@ -292,6 +294,7 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
     });
 
     effect(() => {
+      this.agencies();
       this.userPosition();
       if (this.mapReady()) {
         this.renderUserPosition();
@@ -363,11 +366,13 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
       this.renderAgencies();
       this.renderVehicles();
       this.renderUserPosition();
+      void this.autoLocateOnLoad();
     }, 60);
   }
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.clearWatchdog();
     if (this.map) {
       this.map.remove();
       this.map = null;
@@ -410,21 +415,33 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
     this.selected.set(null);
     this.pickMode.set(false);
     this.locating.set(true);
+    this.clearWatchdog();
     this.geoStatus.set('Localisation GPS en cours…');
 
-    const fallbackToIp = (reason: string) => {
-      this.locateByIp(reason);
+    let settledByFallback = false;
+    const triggerFallback = (reason: string) => {
+      if (settledByFallback || this.destroyed) return;
+      settledByFallback = true;
+      this.clearWatchdog();
+      void this.locateByIp(reason, true);
     };
 
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      fallbackToIp('GPS navigateur indisponible');
+      triggerFallback('GPS navigateur indisponible');
       return;
     }
 
+    // Explicit JS watchdog: Chromium does not start geolocation timeout until permission is answered.
+    this.geoWatchdog = setTimeout(() => {
+      triggerFallback('Autorisation GPS en attente');
+    }, 4000);
+
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        this.clearWatchdog();
+        this.hasRealGpsFix = true;
         this.locating.set(false);
-        this.applyUserPosition(pos.coords.latitude, pos.coords.longitude, 'Position GPS');
+        this.applyUserPosition(pos.coords.latitude, pos.coords.longitude, 'Position GPS', true);
       },
       (err) => {
         const reason =
@@ -433,13 +450,53 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
             : err?.code === 3
               ? 'Délai GPS dépassé'
               : 'Capteur GPS indisponible sur cet appareil';
-        fallbackToIp(reason);
+        triggerFallback(reason);
       },
-      { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 },
+      { enableHighAccuracy: false, timeout: 4000, maximumAge: 30000 },
     );
   }
 
-  private async locateByIp(reason: string): Promise<void> {
+  private async autoLocateOnLoad(): Promise<void> {
+    if (this.destroyed || this.userPosition()) return;
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      try {
+        const perm = await navigator.permissions?.query({ name: 'geolocation' as PermissionName });
+        if (perm?.state === 'granted') {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              if (this.destroyed) return;
+              this.hasRealGpsFix = true;
+              this.applyUserPosition(
+                pos.coords.latitude,
+                pos.coords.longitude,
+                'Position GPS',
+                false,
+              );
+            },
+            () => {
+              if (!this.destroyed && !this.userPosition()) {
+                void this.locateByIp('GPS indisponible', false);
+              }
+            },
+            { enableHighAccuracy: false, timeout: 4000, maximumAge: 60000 },
+          );
+          return;
+        }
+      } catch {
+        // Permissions API unavailable; fall through to IP geolocation
+      }
+    }
+    void this.locateByIp('Position réseau', false);
+  }
+
+  private clearWatchdog(): void {
+    if (this.geoWatchdog !== null) {
+      clearTimeout(this.geoWatchdog);
+      this.geoWatchdog = null;
+    }
+  }
+
+  private async locateByIp(reason: string, focusMap: boolean): Promise<void> {
     const endpoints: Array<{
       url: string;
       parse: (d: Record<string, unknown>) => { lat: number; lon: number; city?: string } | null;
@@ -475,11 +532,12 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
         if (!res.ok) continue;
         const parsed = ep.parse((await res.json()) as Record<string, unknown>);
         if (parsed) {
+          if (this.destroyed || (this.hasRealGpsFix && !focusMap)) return;
           this.locating.set(false);
           const label = parsed.city
-            ? `Position estimée par réseau (${parsed.city})`
+            ? `Position estimée (${parsed.city})`
             : 'Position estimée par réseau';
-          this.applyUserPosition(parsed.lat, parsed.lon, label);
+          this.applyUserPosition(parsed.lat, parsed.lon, label, focusMap);
           return;
         }
       } catch {
@@ -487,20 +545,23 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
       }
     }
 
+    if (this.destroyed || (this.hasRealGpsFix && !focusMap)) return;
     this.locating.set(false);
-    // Ultimate graceful fallback so the feature remains usable even completely offline
     this.applyUserPosition(
       36.8065,
       10.1815,
       `${reason} — position par défaut (Tunis Centre). Cliquez « Placer sur la carte » pour ajuster`,
+      focusMap,
     );
   }
 
-  private applyUserPosition(lat: number, lon: number, source: string): void {
+  private applyUserPosition(lat: number, lon: number, source: string, focusMap = true): void {
     const fixedLat = Number(lat.toFixed(5));
     const fixedLon = Number(lon.toFixed(5));
-    this.selected.set(null);
-    this.userPosition.set({ latitude: fixedLat, longitude: fixedLon, source });
+    if (focusMap) {
+      this.selected.set(null);
+    }
+    this.userPosition.set({ latitude: fixedLat, longitude: fixedLon, source, openPopup: focusMap });
     this.userLocated.emit({ latitude: fixedLat, longitude: fixedLon });
 
     const nearest = this.findNearestAgency(fixedLat, fixedLon);
@@ -511,17 +572,20 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
     );
 
     if (this.map && this.L) {
-      if (nearest) {
-        this.map.fitBounds(
-          this.L.latLngBounds([
-            [fixedLat, fixedLon],
-            [nearest.latitude, nearest.longitude],
-          ]),
-          { padding: [60, 60], maxZoom: 13 },
-        );
-      } else {
-        this.map.setView([fixedLat, fixedLon], 12, { animate: true });
+      if (focusMap) {
+        if (nearest) {
+          this.map.fitBounds(
+            this.L.latLngBounds([
+              [fixedLat, fixedLon],
+              [nearest.latitude, nearest.longitude],
+            ]),
+            { padding: [65, 65], maxZoom: 13, animate: false },
+          );
+        } else {
+          this.map.setView([fixedLat, fixedLon], 12, { animate: false });
+        }
       }
+      this.renderUserPosition();
     }
   }
 
@@ -646,7 +710,7 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
         {
           color: '#2563eb',
           weight: 3,
-          opacity: 0.8,
+          opacity: 0.85,
           dashArray: '8 8',
         },
       ).addTo(this.userLayer);
@@ -655,24 +719,30 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
     const userIcon = this.L.divIcon({
       className: 'da-user-pin',
       html:
-        `<div style="width:24px;height:24px;display:flex;align-items:center;justify-content:center">` +
-        `<span style="width:16px;height:16px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 7px rgba(37,99,235,0.28),0 2px 10px rgba(37,99,235,0.7);display:block"></span>` +
+        `<div style="position:relative;display:flex;flex-direction:column;align-items:center;pointer-events:auto">` +
+        `<span style="background:#1d4ed8;color:#fff;font:800 11px/1.2 Manrope,system-ui,sans-serif;padding:3px 8px;border-radius:999px;white-space:nowrap;border:1.5px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.45);margin-bottom:4px">Vous êtes ici</span>` +
+        `<span style="width:18px;height:18px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 8px rgba(37,99,235,0.32),0 2px 10px rgba(37,99,235,0.8);display:block"></span>` +
         `</div>`,
-      iconSize: [24, 24],
-      iconAnchor: [12, 12],
+      iconSize: [104, 46],
+      iconAnchor: [52, 37],
     });
 
     const popupHtml =
-      `<strong>Votre position</strong>` +
+      `<strong>Votre position actuelle</strong>` +
       (pos.source ? `<br/><small>${this.escape(pos.source)}</small>` : '') +
       (nearest
         ? `<br/>Agence la plus proche : <b>${this.escape(nearest.nom)}</b> (${nearest.km.toFixed(1)} km)`
         : '');
 
-    const marker = this.L.marker([pos.latitude, pos.longitude], { icon: userIcon })
+    const marker = this.L.marker([pos.latitude, pos.longitude], {
+      icon: userIcon,
+      zIndexOffset: 2000,
+    })
       .bindPopup(popupHtml)
       .addTo(this.userLayer);
-    marker.openPopup();
+    if (pos.openPopup) {
+      marker.openPopup();
+    }
   }
 
   private fitAllBounds(): void {
