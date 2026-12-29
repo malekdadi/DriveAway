@@ -172,6 +172,33 @@ describe('DriveAway', () => {
     http.verify();
   });
 
+  it('retains the exact vehicle when sign-in starts before the fleet loads', async () => {
+    const login = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: Auth, useValue: { user: () => null, login } },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create(
+      '/reservations?voiture=x5&vehiculeId=42&agence=Sousse&depart=2099-02-01&retour=2099-02-08',
+    );
+    http.expectOne('/api/agences').flush([{ nom: 'Sousse', statut: 'ACTIVE' }]);
+    await harness.fixture.whenStable();
+    const signIn = harness.routeNativeElement!.querySelector<HTMLButtonElement>('form button.outline')!;
+    signIn.click();
+    expect(login).toHaveBeenCalledWith(expect.objectContaining({ vehiculeId: '42' }));
+    http.expectOne('/api/vehicules/disponibles').flush([
+      { idVehicule: 19, marque: 'BMW', modele: 'X5' },
+      { idVehicule: 42, marque: 'BMW', modele: 'X5' },
+    ]);
+    signIn.click();
+    expect(login).toHaveBeenLastCalledWith(expect.objectContaining({ vehiculeId: '42' }));
+    http.verify();
+  });
+
   it('opens the catalogue filtered from the fleet statistics', async () => {
     const harness = await RouterTestingHarness.create('/');
     const links = [

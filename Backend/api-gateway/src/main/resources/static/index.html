@@ -131,7 +131,7 @@
                 <a href="/swagger-ui.html" target="_blank" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition shadow-sm">
                     📄 Unified Swagger ↗
                 </a>
-                <a href="/backoffice" target="_blank" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm">
+                <a id="angular-backoffice" href="http://localhost:4200/backoffice" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm">
                     ✨ Open Backoffice UI ↗
                 </a>
             </div>
@@ -181,6 +181,8 @@
     </footer>
 
     <script>
+        document.getElementById('angular-backoffice').href = location.protocol + '//' + location.hostname + ':4200/backoffice';
+
         function authHeaders() {
             const token = sessionStorage.getItem('driveaway_admin_jwt');
             return token ? { 'Authorization': 'Bearer ' + token } : {};

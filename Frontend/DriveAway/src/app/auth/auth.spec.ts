@@ -61,6 +61,27 @@ describe('Keycloak and the backoffice', () => {
     await RouterTestingHarness.create('/facturation?stripe=success');
     expect(TestBed.inject(Router).url).toBe('/backoffice?tab=facturation&stripe=success');
   });
+  it.each([
+    ['/test-facturation.html?stripe=cancel', '/facturation?stripe=cancel'],
+    ['/facturation-service/test-facturation.html', '/facturation'],
+    ['/maintenance-service/test-metiers/index.html', '/maintenance'],
+  ])('opens %s in the customer interface', async (link, target) => {
+    await RouterTestingHarness.create(link);
+    expect(TestBed.inject(Router).url).toBe(target);
+  });
+  it.each([
+    ['/agence-backoffice/points', 'agences'],
+    ['/agence-service/agence-backoffice', 'agences'],
+    ['/backoffice/vehicules/new', 'vehicules'],
+    ['/backoffice/categories', 'vehicules'],
+    ['/vehicule-service/backoffice', 'vehicules'],
+  ])('keeps %s behind the admin guard and selects its tab', async (link, tab) => {
+    const harness = await RouterTestingHarness.create(link);
+    expect(TestBed.inject(Router).url).toBe('/');
+    admin.set(true);
+    await harness.navigateByUrl(link);
+    expect(TestBed.inject(Router).url).toBe('/backoffice?tab=' + tab);
+  });
   it('sends a bearer token only to relative API requests', async () => {
     const http = TestBed.inject(HttpClient);
     const requests = TestBed.inject(HttpTestingController);

@@ -55,7 +55,7 @@ eureka:
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${spring.cloud.client.ip-address}:${server.port}
-    status-page-url-path: /test-facturation.html
+    status-page-url: ${FRONTEND_URL:http://localhost:4200}/facturation
     health-check-url-path: /actuator/health
 
 management:

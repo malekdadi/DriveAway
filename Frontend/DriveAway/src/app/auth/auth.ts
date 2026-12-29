@@ -67,6 +67,7 @@ export class Auth {
   private readonly account = signal<ReturnType<typeof identity>>(null);
   private session: StoredSession | null = null;
   private pendingQuery?: Record<string, string>;
+  private pendingAdminTab?: string;
 
   readonly user = this.account.asReadonly();
   readonly admin = computed(() => this.user()?.role === 'ADMIN');
@@ -99,8 +100,9 @@ export class Auth {
     this.clear();
   }
 
-  login(query?: Record<string, string>) {
+  login(query?: Record<string, string>, adminTab?: string) {
     this.pendingQuery = query;
+    this.pendingAdminTab = adminTab;
     this.authMode.set('signin');
     this.loginError.set('');
     this.modalOpen.set(true);
@@ -108,6 +110,7 @@ export class Auth {
 
   openSignup(query?: Record<string, string>) {
     this.pendingQuery = query;
+    this.pendingAdminTab = undefined;
     this.authMode.set('signup');
     this.loginError.set('');
     this.modalOpen.set(true);
@@ -123,6 +126,7 @@ export class Auth {
     if (this.busy()) return;
     this.loginError.set('');
     this.pendingQuery = undefined;
+    this.pendingAdminTab = undefined;
     this.modalOpen.set(false);
   }
 
@@ -222,10 +226,12 @@ export class Auth {
         expiresAt: Date.now() + (data.expires_in ?? 300) * 1000,
       });
       const query = this.pendingQuery;
+      const tab = this.pendingAdminTab;
+      this.pendingAdminTab = undefined;
       this.pendingQuery = undefined;
       this.modalOpen.set(false);
       if (this.admin()) {
-        void this.router.navigateByUrl('/backoffice');
+        void this.router.navigate(['/backoffice'], { queryParams: tab ? { tab } : {} });
       } else if (query) {
         void this.router.navigate([], { queryParams: query, queryParamsHandling: 'merge' });
       }
@@ -349,5 +355,9 @@ export const bearer: HttpInterceptorFn = (request, next) => {
   );
 };
 
-export const adminGuard: CanActivateFn = () =>
-  inject(Auth).admin() || inject(Router).createUrlTree(['/']);
+export const adminGuard: CanActivateFn = (route) => {
+  const auth = inject(Auth);
+  if (auth.admin()) return true;
+  if (!auth.user()) auth.login(undefined, route.queryParams['tab']);
+  return inject(Router).createUrlTree(['/']);
+};

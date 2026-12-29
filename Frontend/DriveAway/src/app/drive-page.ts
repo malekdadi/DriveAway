@@ -182,14 +182,18 @@ export class DrivePage {
       depart: this.start,
       retour: this.end,
     };
-    const original = this.route.snapshot.queryParamMap.get('vehiculeId');
+    const query = this.route.snapshot.queryParamMap;
+    const original = query.get('vehiculeId');
     const selected = this.inventory()?.find((c) => String(c.idVehicule) === original);
     const id =
       selected && modelKey(selected) === this.vehicle
         ? selected.idVehicule
         : this.match(this.vehicle)?.idVehicule;
 
-    params['vehiculeId'] = id ? String(id) : '';
+    // Keep the linked vehicle if sign-in starts before inventory arrives.
+    const sameModel = !query.get('voiture') || query.get('voiture') === this.vehicle;
+    params['vehiculeId'] =
+      !this.inventory() && original && sameModel ? original : id ? String(id) : '';
     this.auth.login(params);
   }
   protected readonly categories = [

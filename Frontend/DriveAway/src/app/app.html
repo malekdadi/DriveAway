@@ -3,7 +3,7 @@
   [class.admin-bar]="auth.admin()"
   (keydown.escape)="menuOpen && closeMenu(menuButton)"
 >
-  <a class="skip-link" href="#main">Aller au contenu</a>
+  <a class="skip-link" [routerLink]="[]" queryParamsHandling="preserve" fragment="main">Aller au contenu</a>
   <div class="shell header-inner">
     <a
       class="brand"
