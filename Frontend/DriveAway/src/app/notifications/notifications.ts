@@ -27,38 +27,9 @@ interface ToastNotice {
   notice: Notice;
 }
 
-type CategoryFilter =
-  | 'ALL'
-  | 'UNREAD'
-  | 'VEHICULE'
-  | 'RESERVATION'
-  | 'PAIEMENT'
-  | 'AGENCE'
-  | 'MAINTENANCE';
+export type NotifTab = 'ALL' | 'UNREAD' | 'VEHICULE' | 'ACTIVITY';
 
 const SOUND_KEY = 'driveaway-notif-sound';
-
-const DETAIL_LABELS: Record<string, string> = {
-  vehicule: 'Véhicule',
-  categorie: 'Catégorie',
-  immatriculation: 'Plaque',
-  annee: 'Année',
-  statut: 'Statut',
-  disponibilite: 'Dispo',
-  agence: 'Agence',
-  retourInterVilles: 'Inter-villes',
-  montant: 'Montant',
-  reference: 'Réf.',
-  periode: 'Période',
-  reservation: 'Réservation',
-  contrat: 'Contrat',
-  codeOTP: 'Code OTP',
-  agencesActives: 'Agences',
-  pointsRetrait: 'Points',
-  service: 'Service',
-  seuil: 'Seuil',
-  action: 'Action',
-};
 
 @Component({
   selector: 'app-notifications',
@@ -71,16 +42,16 @@ export class Notifications {
   protected readonly auth = inject(Auth);
 
   readonly items = signal<Notice[]>([]);
-  readonly toasts = signal<ToastNotice[]>([]);
+  readonly activeToast = signal<ToastNotice | null>(null);
   readonly error = signal('');
-  readonly loading = signal(false);
-  readonly filter = signal<CategoryFilter>('ALL');
+  readonly filter = signal<NotifTab>('ALL');
   readonly soundEnabled = signal(this.readSoundPref());
   readonly bellRinging = signal(false);
 
   private readonly seenIds = new Set<string>();
   private initializedForUser = '';
   private audioCtx: AudioContext | null = null;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly isAdmin = computed(() => {
     const authRef = this.auth as Auth & { admin?: () => boolean };
@@ -90,11 +61,12 @@ export class Notifications {
   readonly count = computed(() => this.items().filter((n) => n.statut === 'NON_LUE').length);
 
   readonly filteredItems = computed(() => {
-    const active = this.filter();
+    const tab = this.filter();
     const list = this.items();
-    if (active === 'ALL') return list;
-    if (active === 'UNREAD') return list.filter((n) => n.statut === 'NON_LUE');
-    return list.filter((n) => this.categoryOf(n) === active);
+    if (tab === 'ALL') return list;
+    if (tab === 'UNREAD') return list.filter((n) => n.statut === 'NON_LUE');
+    if (tab === 'VEHICULE') return list.filter((n) => this.kindOf(n) === 'VEHICULE');
+    return list.filter((n) => this.kindOf(n) !== 'VEHICULE');
   });
 
   constructor() {
@@ -104,7 +76,7 @@ export class Notifications {
       if (key !== this.initializedForUser) {
         this.initializedForUser = key;
         this.seenIds.clear();
-        this.toasts.set([]);
+        this.dismissToast();
         this.items.set([]);
         this.filter.set('ALL');
         if (key) {
@@ -121,12 +93,8 @@ export class Notifications {
       .subscribe();
   }
 
-  refresh() {
-    this.fetchNow(false);
-  }
-
   openDrawer(drawer: HTMLDialogElement) {
-    this.refresh();
+    this.fetchNow(false);
     if (typeof drawer.showModal === 'function' && !drawer.open) {
       drawer.showModal();
     }
@@ -138,7 +106,7 @@ export class Notifications {
     }
   }
 
-  setFilter(next: CategoryFilter) {
+  setFilter(next: NotifTab) {
     this.filter.set(next);
   }
 
@@ -153,7 +121,7 @@ export class Notifications {
     }
   }
 
-  testNotificationEffect() {
+  testNotificationEffect(drawer?: HTMLDialogElement) {
     const sample =
       this.items().find((n) => n.statut === 'NON_LUE') ??
       this.items()[0] ?? {
@@ -167,9 +135,12 @@ export class Notifications {
         actionUrl: '/vehicules',
         actionLabel: 'Découvrir ce véhicule',
       };
+    if (drawer) {
+      this.closeDrawer(drawer);
+    }
     this.triggerBellAnimation();
     this.playChime('chime');
-    this.pushToast(sample);
+    this.showToast(sample);
   }
 
   read(item: Notice) {
@@ -192,9 +163,8 @@ export class Notifications {
       ? {}
       : { destinataire: email || '', includeBroadcast: 'true' };
     this.api.patch<{ updated: number }>('/api/notifications/tout-lire', {}, { params }).subscribe({
-      next: () =>
-        this.items.update((items) => items.map((n) => ({ ...n, statut: 'LUE' }))),
-      error: () => this.error.set('Impossible de marquer toutes les notifications comme lues.'),
+      next: () => this.items.update((items) => items.map((n) => ({ ...n, statut: 'LUE' }))),
+      error: () => this.error.set('Action impossible pour le moment.'),
     });
   }
 
@@ -210,7 +180,9 @@ export class Notifications {
     if (item.statut === 'NON_LUE' && !item.id.startsWith('preview-')) {
       this.read(item);
     }
-    this.dismissToastByNoticeId(item.id);
+    if (this.activeToast()?.notice.id === item.id) {
+      this.dismissToast();
+    }
     if (drawer) {
       this.closeDrawer(drawer);
     }
@@ -220,11 +192,15 @@ export class Notifications {
     }
   }
 
-  dismissToast(key: string) {
-    this.toasts.update((list) => list.filter((t) => t.key !== key));
+  dismissToast() {
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+    this.activeToast.set(null);
   }
 
-  categoryOf(n: Notice): CategoryFilter {
+  kindOf(n: Notice): 'VEHICULE' | 'RESERVATION' | 'PAIEMENT' | 'AGENCE' | 'MAINTENANCE' | 'INFO' {
     const t = (n.type || '').toUpperCase();
     const s = (n.sourceService || '').toLowerCase();
     if (t.includes('VEHICULE') || t === 'FLOTTE' || s.includes('vehicule')) return 'VEHICULE';
@@ -233,45 +209,36 @@ export class Notifications {
     if (t.includes('PAIEMENT') || t.includes('FACTUR') || s.includes('facturation')) return 'PAIEMENT';
     if (t.includes('AGENCE') || s.includes('agence')) return 'AGENCE';
     if (t.includes('MAINTENANCE') || s.includes('maintenance')) return 'MAINTENANCE';
-    return 'ALL';
+    return 'INFO';
   }
 
-  themeClass(n: Notice): string {
-    const cat = this.categoryOf(n);
-    if (cat === 'VEHICULE') return 'cat-vehicule';
-    if (cat === 'RESERVATION') return 'cat-reservation';
-    if (cat === 'PAIEMENT') return 'cat-paiement';
-    if (cat === 'AGENCE') return 'cat-agence';
-    if (cat === 'MAINTENANCE') return 'cat-maintenance';
-    return 'cat-info';
-  }
-
+  // Strictly uses icon names guaranteed present in src/driveaway-symbols.woff2
   iconFor(n: Notice): string {
-    const cat = this.categoryOf(n);
-    if (cat === 'VEHICULE') return 'directions_car';
-    if (cat === 'RESERVATION') return 'event_available';
-    if (cat === 'PAIEMENT') return 'payments';
-    if (cat === 'AGENCE') return 'location_on';
-    if (cat === 'MAINTENANCE') return 'build';
-    return 'notifications_active';
+    const kind = this.kindOf(n);
+    if (kind === 'VEHICULE') return 'directions_car';
+    if (kind === 'RESERVATION') return 'event_available';
+    if (kind === 'PAIEMENT') return 'receipt_long';
+    if (kind === 'AGENCE') return 'location_on';
+    if (kind === 'MAINTENANCE') return 'build';
+    return 'notifications';
   }
 
   categoryLabel(n: Notice): string {
-    const cat = this.categoryOf(n);
-    if (cat === 'VEHICULE') return 'Nouveau véhicule';
-    if (cat === 'RESERVATION') return 'Réservation';
-    if (cat === 'PAIEMENT') return 'Paiement';
-    if (cat === 'AGENCE') return 'Agence';
-    if (cat === 'MAINTENANCE') return 'Maintenance';
-    return n.type || 'Info';
+    const kind = this.kindOf(n);
+    if (kind === 'VEHICULE') return 'Nouveau véhicule';
+    if (kind === 'RESERVATION') return 'Réservation';
+    if (kind === 'PAIEMENT') return 'Paiement';
+    if (kind === 'AGENCE') return 'Agence';
+    if (kind === 'MAINTENANCE') return 'Maintenance';
+    return 'DriveAway';
   }
 
-  detailEntries(n: Notice): { label: string; value: string }[] {
+  detailChips(n: Notice): string[] {
     if (!n.details) return [];
-    return Object.entries(n.details)
-      .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '')
-      .slice(0, 4)
-      .map(([k, v]) => ({ label: DETAIL_LABELS[k] ?? k, value: String(v) }));
+    return Object.values(n.details)
+      .map((v) => String(v ?? '').trim())
+      .filter(Boolean)
+      .slice(0, 3);
   }
 
   relativeTime(iso?: string): string {
@@ -284,17 +251,16 @@ export class Notifications {
     if (mins < 60) return `Il y a ${mins} min`;
     const hours = Math.floor(mins / 60);
     if (hours < 24) return `Il y a ${hours} h`;
-    const days = Math.floor(hours / 24);
-    return `Il y a ${days} j`;
+    return `Il y a ${Math.floor(hours / 24)} j`;
   }
 
   private defaultRouteFor(n: Notice): string {
-    const cat = this.categoryOf(n);
-    if (cat === 'VEHICULE') return '/vehicules';
-    if (cat === 'RESERVATION') return '/reservations';
-    if (cat === 'PAIEMENT') return '/facturation';
-    if (cat === 'AGENCE') return '/agences';
-    if (cat === 'MAINTENANCE') return '/backoffice?tab=maintenance';
+    const kind = this.kindOf(n);
+    if (kind === 'VEHICULE') return '/vehicules';
+    if (kind === 'RESERVATION') return '/reservations';
+    if (kind === 'PAIEMENT') return '/facturation';
+    if (kind === 'AGENCE') return '/agences';
+    if (kind === 'MAINTENANCE') return '/backoffice?tab=maintenance';
     return '/';
   }
 
@@ -311,18 +277,12 @@ export class Notifications {
       ? {}
       : { destinataire: email!, includeBroadcast: 'true' };
 
-    if (isInitial) {
-      this.loading.set(true);
-    }
-
     return this.api.get<Notice[]>('/api/notifications', { params }).pipe(
       catchError(() => {
-        this.loading.set(false);
         this.error.set('Notifications indisponibles.');
         return EMPTY;
       }),
       exhaustMap((list) => {
-        this.loading.set(false);
         const scoped = list.filter(
           (n) =>
             admin ||
@@ -347,7 +307,7 @@ export class Notifications {
       }
       if (latestUnread) {
         this.triggerBellAnimation();
-        this.pushToast(latestUnread);
+        this.showToast(latestUnread);
         this.playChime(latestUnread.priorite === 'HAUTE' ? 'urgent' : 'chime');
       }
       return;
@@ -360,30 +320,26 @@ export class Notifications {
     if (newlyArrived.length > 0) {
       this.triggerBellAnimation();
       this.playChime(newlyArrived.some((n) => n.priorite === 'HAUTE') ? 'urgent' : 'chime');
-      for (const n of newlyArrived.slice(0, 2)) {
-        this.pushToast(n);
-      }
+      this.showToast(newlyArrived[0]);
     }
   }
 
-  private pushToast(notice: Notice) {
+  private showToast(notice: Notice) {
     if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) {
       return;
     }
-    const key = `${notice.id}-${Date.now()}`;
-    this.toasts.update((prev) => [{ key, notice }, ...prev].slice(0, 3));
-    setTimeout(() => this.dismissToast(key), 7000);
-  }
-
-  private dismissToastByNoticeId(id: string) {
-    this.toasts.update((list) => list.filter((t) => t.notice.id !== id));
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+    }
+    this.activeToast.set({ key: `${notice.id}-${Date.now()}`, notice });
+    this.toastTimer = setTimeout(() => this.dismissToast(), 5500);
   }
 
   private triggerBellAnimation() {
     this.bellRinging.set(false);
     setTimeout(() => {
       this.bellRinging.set(true);
-      setTimeout(() => this.bellRinging.set(false), 1200);
+      setTimeout(() => this.bellRinging.set(false), 1100);
     }, 10);
   }
 
@@ -417,7 +373,7 @@ export class Notifications {
         osc.stop(now + idx * 0.11 + 0.45);
       });
     } catch {
-      // Ignore Web Audio autoplay restrictions until first user interaction.
+      // Ignore autoplay restrictions before first gesture.
     }
   }
 

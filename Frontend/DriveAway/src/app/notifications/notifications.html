@@ -5,204 +5,153 @@
   [class.has-unread]="count() > 0"
   (click)="openDrawer(drawer)"
   [attr.aria-label]="'Notifications, ' + count() + ' non lues'"
-  title="Centre de notifications"
+  title="Notifications"
 >
-  <span class="icon" aria-hidden="true">{{ count() > 0 ? 'notifications_active' : 'notifications' }}</span>
+  <span class="icon" aria-hidden="true">notifications</span>
   @if (count()) {
     <b class="badge-pulse">{{ count() > 99 ? '99+' : count() }}</b>
   }
 </button>
 
-@if (toasts().length > 0) {
-  <aside class="toast-stack" aria-live="polite" aria-label="Nouvelles notifications">
-    @for (t of toasts(); track t.key) {
-      <article class="toast-card" [class]="themeClass(t.notice)">
-        <div class="toast-icon">
-          <span class="icon" aria-hidden="true">{{ iconFor(t.notice) }}</span>
-        </div>
-        <div class="toast-body">
-          <div class="toast-head">
-            <span class="toast-cat">{{ categoryLabel(t.notice) }}</span>
-            <span class="toast-time">{{ relativeTime(t.notice.createdAt) }}</span>
-          </div>
-          <strong>{{ t.notice.titre }}</strong>
-          <p>{{ t.notice.message }}</p>
-          <div class="toast-actions">
-            <button type="button" class="toast-cta" (click)="openAction(t.notice)">
-              {{ t.notice.actionLabel || 'Voir' }} →
-            </button>
-          </div>
-        </div>
-        <button
-          type="button"
-          class="toast-close"
-          aria-label="Fermer la notification"
-          (click)="dismissToast(t.key)"
-        >
-          ×
-        </button>
-        <span class="toast-progress" aria-hidden="true"></span>
-      </article>
-    }
+@if (activeToast(); as t) {
+  <aside class="n-toast" aria-live="polite" aria-label="Nouvelle notification">
+    <span class="n-toast-ico icon" aria-hidden="true">{{ iconFor(t.notice) }}</span>
+    <div class="n-toast-body">
+      <span class="eyebrow">{{ categoryLabel(t.notice) }} · {{ relativeTime(t.notice.createdAt) }}</span>
+      <strong>{{ t.notice.titre }}</strong>
+      <p>{{ t.notice.message }}</p>
+      <button type="button" class="n-cta" (click)="openAction(t.notice)">
+        {{ t.notice.actionLabel || 'Voir' }} →
+      </button>
+    </div>
+    <button type="button" class="n-close" aria-label="Fermer" (click)="dismissToast()">
+      <span class="icon" aria-hidden="true">close</span>
+    </button>
+    <i class="n-bar" aria-hidden="true"></i>
   </aside>
 }
 
-<dialog #drawer class="drawer notif-drawer" aria-label="Centre de notifications">
-  <header class="notif-header">
-    <div class="notif-title-wrap">
-      <span class="icon notif-title-icon" aria-hidden="true">notifications_active</span>
-      <div>
+<dialog #drawer class="drawer n-drawer" aria-label="Centre de notifications">
+  <header class="n-head">
+    <div>
+      <span class="eyebrow">Alertes DriveAway</span>
+      <div class="n-title-row">
         <h2>Notifications</h2>
-        <small>
-          @if (count() > 0) {
-            {{ count() }} non {{ count() > 1 ? 'lues' : 'lue' }}
-          } @else {
-            Tout est à jour
-          }
-          @if (auth.user()?.email) {
-            · {{ auth.user()?.email }}
-          }
-        </small>
+        @if (count() > 0) {
+          <span class="n-count">{{ count() }}</span>
+        }
       </div>
     </div>
-    <div class="notif-head-actions">
+    <div class="n-head-tools">
       <button
         type="button"
-        class="mini icon-btn"
+        class="n-icon-btn"
+        [class.is-on]="soundEnabled()"
         [title]="soundEnabled() ? 'Couper le son' : 'Activer le son'"
         [attr.aria-label]="soundEnabled() ? 'Couper le son' : 'Activer le son'"
         (click)="toggleSound()"
       >
-        <span class="icon" aria-hidden="true">{{ soundEnabled() ? 'volume_up' : 'volume_off' }}</span>
+        @if (soundEnabled()) {
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        } @else {
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        }
       </button>
       <button
         type="button"
-        class="mini icon-btn"
-        title="Tester l’effet et le son"
+        class="n-icon-btn"
+        title="Tester le son et l’alerte"
         aria-label="Tester le son"
-        (click)="testNotificationEffect()"
+        (click)="testNotificationEffect(drawer)"
       >
-        <span class="icon" aria-hidden="true">campaign</span>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
       </button>
       <button
         type="button"
-        class="mini icon-btn"
-        title="Actualiser"
-        aria-label="Actualiser"
-        (click)="refresh()"
+        class="n-icon-btn"
+        title="Fermer"
+        aria-label="Fermer"
+        (click)="closeDrawer(drawer)"
       >
-        <span class="icon" aria-hidden="true">refresh</span>
-      </button>
-      <button type="button" class="mini icon-btn" aria-label="Fermer" (click)="closeDrawer(drawer)">
-        ×
+        <span class="icon" aria-hidden="true">close</span>
       </button>
     </div>
   </header>
 
-  <nav class="notif-filters" aria-label="Filtrer les notifications">
-    <button type="button" class="chip" [class.active]="filter() === 'ALL'" (click)="setFilter('ALL')">
-      Toutes ({{ items().length }})
+  <nav class="n-tabs" aria-label="Filtrer les notifications">
+    <button type="button" class="n-tab" [class.active]="filter() === 'ALL'" (click)="setFilter('ALL')">
+      Toutes
     </button>
-    <button type="button" class="chip" [class.active]="filter() === 'UNREAD'" (click)="setFilter('UNREAD')">
+    <button type="button" class="n-tab" [class.active]="filter() === 'UNREAD'" (click)="setFilter('UNREAD')">
       Non lues ({{ count() }})
     </button>
-    <button type="button" class="chip" [class.active]="filter() === 'VEHICULE'" (click)="setFilter('VEHICULE')">
+    <button type="button" class="n-tab" [class.active]="filter() === 'VEHICULE'" (click)="setFilter('VEHICULE')">
       Véhicules
     </button>
-    <button type="button" class="chip" [class.active]="filter() === 'RESERVATION'" (click)="setFilter('RESERVATION')">
-      Réservations
+    <button type="button" class="n-tab" [class.active]="filter() === 'ACTIVITY'" (click)="setFilter('ACTIVITY')">
+      Activité
     </button>
-    <button type="button" class="chip" [class.active]="filter() === 'PAIEMENT'" (click)="setFilter('PAIEMENT')">
-      Paiements
-    </button>
-    <button type="button" class="chip" [class.active]="filter() === 'AGENCE'" (click)="setFilter('AGENCE')">
-      Agences
-    </button>
-    @if (isAdmin()) {
-      <button type="button" class="chip" [class.active]="filter() === 'MAINTENANCE'" (click)="setFilter('MAINTENANCE')">
-        Maintenance
-      </button>
-    }
   </nav>
 
   @if (count() > 0) {
-    <div class="notif-toolbar">
-      <span>Notifications personnalisées &amp; nouveautés flotte</span>
-      <button type="button" class="mark-all-btn" (click)="markAllRead()">Tout marquer comme lu</button>
+    <div class="n-subbar">
+      <span>{{ auth.user()?.email || 'Espace DriveAway' }}</span>
+      <button type="button" class="n-ghost" (click)="markAllRead()">Tout marquer comme lu</button>
     </div>
   }
 
   @if (error()) {
-    <p role="alert" class="feedback">{{ error() }}</p>
+    <p role="alert" class="feedback n-err">{{ error() }}</p>
   }
 
-  <div class="notif-list">
+  <div class="n-list">
     @for (n of filteredItems(); track n.id) {
-      <article class="notif-card" [class]="themeClass(n)" [class.unread]="n.statut === 'NON_LUE'">
-        <div class="notif-card-top">
-          <div class="notif-badge-group">
-            <span class="notif-cat-icon icon" aria-hidden="true">{{ iconFor(n) }}</span>
-            <span class="notif-cat-pill">{{ categoryLabel(n) }}</span>
-            @if (n.priorite === 'HAUTE') {
-              <span class="notif-priority">Important</span>
-            }
-          </div>
-          <div class="notif-meta-right">
-            <span class="notif-time">{{ relativeTime(n.createdAt) }}</span>
+      <article class="n-card" [class.unread]="n.statut === 'NON_LUE'">
+        <div class="n-card-meta">
+          <span class="n-kind">
+            <span class="icon" aria-hidden="true">{{ iconFor(n) }}</span>
+            <span class="eyebrow">{{ categoryLabel(n) }}</span>
+          </span>
+          <span class="n-when">
+            {{ relativeTime(n.createdAt) }}
             @if (n.statut === 'NON_LUE') {
-              <span class="unread-dot" title="Non lue" aria-label="Non lue"></span>
+              <i class="n-dot" aria-label="Non lue"></i>
             }
-          </div>
+          </span>
         </div>
 
-        <h3 class="notif-card-title">{{ n.titre }}</h3>
-        <p class="notif-card-msg">{{ n.message }}</p>
+        <h3 class="n-card-title">{{ n.titre }}</h3>
+        <p class="n-card-msg">{{ n.message }}</p>
 
-        @if (detailEntries(n).length > 0) {
-          <dl class="notif-details">
-            @for (d of detailEntries(n); track d.label) {
-              <div>
-                <dt>{{ d.label }}</dt>
-                <dd>{{ d.value }}</dd>
-              </div>
-            }
-          </dl>
-        }
-
-        <footer class="notif-card-foot">
-          <div class="notif-tags">
-            @if (n.sourceService) {
-              <span class="src-tag">{{ n.sourceService }}</span>
-            }
-            @if (isAdmin()) {
-              <span class="dest-tag">{{ n.broadcast ? 'Tous les clients' : n.destinataire }}</span>
-            } @else if (n.broadcast) {
-              <span class="dest-tag">Offre flotte</span>
-            } @else {
-              <span class="dest-tag">Pour vous</span>
+        @if (detailChips(n).length > 0) {
+          <div class="n-chips">
+            @for (chip of detailChips(n); track chip) {
+              <span>{{ chip }}</span>
             }
           </div>
+        }
 
-          <div class="notif-card-btns">
-            <button type="button" class="cta-link" (click)="openAction(n, drawer)">
-              {{ n.actionLabel || 'Voir' }} →
-            </button>
+        <footer class="n-card-foot">
+          <button type="button" class="n-cta" (click)="openAction(n, drawer)">
+            {{ n.actionLabel || 'Voir' }} →
+          </button>
+          <div class="n-foot-right">
             @if (n.statut === 'NON_LUE') {
-              <button type="button" class="mini" (click)="read(n)">Marquer lue</button>
+              <button type="button" class="n-ghost" (click)="read(n)">Marquer lue</button>
             }
             @if (isAdmin()) {
-              <button type="button" class="mini danger-btn" aria-label="Supprimer" (click)="remove(n)">
-                <span class="icon" aria-hidden="true">delete</span>
+              <button type="button" class="n-del" aria-label="Supprimer" title="Supprimer" (click)="remove(n)">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
               </button>
             }
           </div>
         </footer>
       </article>
     } @empty {
-      <div class="notif-empty">
-        <span class="icon" aria-hidden="true">notifications_off</span>
-        <strong>Aucune notification ici</strong>
-        <p>Vous serez alerté(e) avec un signal sonore dès qu’un nouveau véhicule ou une mise à jour arrive.</p>
+      <div class="n-empty">
+        <span class="icon" aria-hidden="true">notifications</span>
+        <strong>Aucune notification</strong>
+        <p>Les nouveaux véhicules et mises à jour de votre compte apparaîtront ici.</p>
       </div>
     }
   </div>

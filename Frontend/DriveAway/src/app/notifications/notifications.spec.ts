@@ -71,6 +71,10 @@ describe('Notifications UI', () => {
     expect(comp.filteredItems().length).toBe(1);
     expect(comp.filteredItems()[0].titre).toContain('Mercedes-Benz');
 
+    comp.setFilter('ACTIVITY');
+    expect(comp.filteredItems().length).toBe(1);
+    expect(comp.filteredItems()[0].type).toBe('PAIEMENT');
+
     comp.markAllRead();
     const markAllReq = http.expectOne(
       (r) =>
