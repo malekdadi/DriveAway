@@ -6,6 +6,13 @@ spring:
   application:
     name: agence-service
 
+  # --- Securite OAuth2 / OIDC Resource Server (Keycloak realm driveaway) ---
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8089/realms/driveaway/protocol/openid-connect/certs}
+
   # --- Resolution IP reseau Tailscale (evite localhost / adaptateurs virtuels) ---
   cloud:
     inetutils:
@@ -26,6 +33,7 @@ spring:
           default:
             connect-timeout: 1200
             read-timeout: 4000
+            logger-level: basic
 
   # --- Base de donnees dediee (H2 par defaut, surchargeable par variables env Docker/MySQL) ---
   datasource:
@@ -69,8 +77,10 @@ spring:
     problemdetails:
       enabled: true
 
-# --- CORS (desactive par defaut car l'API Gateway :8080 gere deja CORS) ---
+# --- CORS & Securite (CORS desactive par defaut car l'API Gateway :8080 gere deja CORS) ---
 app:
+  security:
+    enabled: ${SECURITY_ENABLED:true}
   cors:
     enabled: ${APP_CORS_ENABLED:false}
   gateway:
@@ -110,21 +120,28 @@ springdoc:
   api-docs:
     path: /v3/api-docs
 
-# --- Observabilite : Spring Boot Actuator (health, info, metrics, loggers ; env desactive) ---
+# --- Observabilite : Spring Boot Actuator + Prometheus (env desactive -> 404) ---
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,loggers
+        include: health,info,metrics,loggers,prometheus
   endpoint:
     health:
       show-details: always
   health:
     rabbit:
       enabled: false
+  metrics:
+    tags:
+      application: ${spring.application.name}
   info:
     env:
       enabled: true
+
+logging:
+  level:
+    com.driveaway.agence.client: DEBUG
 
 # --- Metadonnees publiees sur /actuator/info ---
 info:

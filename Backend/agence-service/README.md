@@ -12,11 +12,13 @@
 ## Stack technique
 * Java 17 · Spring Boot `3.2.5` · Spring Cloud `2023.0.1`
 * Spring Data JPA · H2 (Database-per-Service) · Bean Validation
-* OpenAPI 3 / Swagger UI (`springdoc-openapi` `2.5.0`, compatible Swagger Unifié API Gateway)
-* Erreurs normalisées RFC 9457 (`application/problem+json`)
-* Spring Boot Actuator (`health`, `info`, `metrics`, `loggers` + `AgenceNetworkHealthIndicator`)
+* OpenAPI 3 / Swagger UI (`springdoc-openapi` `2.5.0`, compatible Swagger Unifié API Gateway + schéma sécurité **Bearer JWT**)
+* Erreurs normalisées RFC 9457 (`application/problem+json`) incluant traduction OpenFeign (`502 Bad Gateway` / `503 Service Unavailable`)
+* Spring Boot Actuator (`health`, `info`, `metrics`, `loggers`, **`prometheus`** + `AgenceNetworkHealthIndicator` ; `/actuator/env` fermé `404`)
+* Sécurité Keycloak OAuth2 Resource Server (`SecurityConfig` RBAC `ADMIN`/`CLIENT`, `KEYCLOAK_JWK_SET_URI`, pilotable via `SECURITY_ENABLED`)
 * Netflix Eureka Discovery Client (`spring.cloud.inetutils` filtre VMware/vEthernet et privilégie Tailscale `100.*`)
-* OpenFeign + Resilience4j (`VehiculeClient` vers `vehicule-service`) & RabbitMQ (`agence.queue`)
+* OpenFeign + Resilience4j (`VehiculeClient` vers `vehicule-service`, `logger-level: basic`) & RabbitMQ (`agence.queue` + `notification.user` vers `notification-service` MongoDB)
+* Valeur ajoutée : Monitoring **Prometheus + Grafana** (`docker compose --profile monitoring up -d`), **CI/CD GitHub Actions** (`.github/workflows/ci-agence-service.yml`) et suivi GPS temps réel **OSRM**
 
 ---
 
@@ -85,7 +87,9 @@ cd Backend\agence-service
 * **API via Gateway centrale** : `http://100.78.116.80:8080/api/agences`
 * **Swagger Unifié (Gateway)** : `http://100.78.116.80:8080/swagger-ui.html` (spécification : `/agence-service/v3/api-docs`)
 * **Swagger UI local** : `http://localhost:8085/swagger-ui.html` (`http://localhost:8085/v3/api-docs`)
-* **Actuator Health / Info / Loggers** : `http://localhost:8085/actuator/health` · `/actuator/info` · `/actuator/loggers`
+* **Actuator Health / Info / Prometheus** : `http://localhost:8085/actuator/health` · `/actuator/info` · `/actuator/prometheus`
+* **Monitoring Prometheus & Grafana (profil Docker optionnel)** : `docker compose --profile monitoring up -d` → Prometheus `http://localhost:9090` · Grafana `http://localhost:3000` (`admin` / `admin`)
+* **Sécurité Keycloak en local sans Keycloak** : passer `$env:SECURITY_ENABLED = "false"` avant `.\mvnw.cmd spring-boot:run`
 * **Console H2** : `http://localhost:8085/h2-console`
   * **JDBC URL** : `jdbc:h2:mem:agencedb`
   * **User Name** : `sa`

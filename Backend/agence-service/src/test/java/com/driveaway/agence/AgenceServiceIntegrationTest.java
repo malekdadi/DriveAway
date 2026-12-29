@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -16,14 +17,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:agencedb_it;DB_CLOSE_DELAY=-1",
         "eureka.client.enabled=false",
         "spring.cloud.discovery.enabled=false",
         "spring.rabbitmq.listener.simple.auto-startup=false",
         "spring.rabbitmq.listener.direct.auto-startup=false",
+        "app.security.enabled=false",
         "app.gateway.fallback-url=",
         "app.tracking.osrm-url="
 })
 @AutoConfigureMockMvc
+@AutoConfigureObservability
 @Transactional
 class AgenceServiceIntegrationTest {
 
@@ -287,6 +291,15 @@ class AgenceServiceIntegrationTest {
 
         mockMvc.perform(get("/actuator/loggers"))
                 .andExpect(status().isOk());
+
+        mockMvc.perform(get("/actuator/prometheus"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("application=\"agence-service\"")));
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.bearerFormat").value("JWT"));
 
         // Chapitre 4 Slide 31 / Quiz Q7 : /actuator/env ne doit PAS etre expose !
         mockMvc.perform(get("/actuator/env"))

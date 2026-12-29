@@ -11,9 +11,15 @@ import org.springframework.context.annotation.Configuration;
 public class RabbitMQConfig {
 
     public static final String AGENCE_QUEUE = "agence.queue";
+    public static final String NOTIFICATION_USER_QUEUE = "notification.user";
 
     @Bean
     public Queue agenceQueue() {
         return new Queue(AGENCE_QUEUE, true);
+    }
+
+    @Bean
+    public Queue notificationUserQueue() {
+        return new Queue(NOTIFICATION_USER_QUEUE, true);
     }
 }

@@ -1,5 +1,7 @@
 package com.driveaway.agence.exception;
 
+import feign.RetryableException;
+import feign.codec.DecodeException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
@@ -110,6 +112,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "Le paramètre obligatoire '" + ex.getParameterName() + "' est manquant.",
                 extractUri(request));
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
+    }
+
+    @ExceptionHandler(DecodeException.class)
+    public ProblemDetail handleFeignDecode(DecodeException ex, HttpServletRequest request) {
+        log.warn("Reponse distante illisible (OpenFeign) sur {}: {}", request.getRequestURI(), ex.getMessage());
+        return problem(HttpStatus.BAD_GATEWAY, "Bad Gateway",
+                "Réponse invalide reçue depuis un microservice distant.", request.getRequestURI());
+    }
+
+    @ExceptionHandler(RetryableException.class)
+    public ProblemDetail handleFeignUnavailable(RetryableException ex, HttpServletRequest request) {
+        log.warn("Service distant indisponible (OpenFeign) sur {}: {}", request.getRequestURI(), ex.getMessage());
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable",
+                "Un microservice distant est temporairement indisponible.", request.getRequestURI());
     }
 
     @ExceptionHandler(Exception.class)
