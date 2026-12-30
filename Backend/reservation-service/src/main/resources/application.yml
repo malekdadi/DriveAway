@@ -112,7 +112,7 @@ driveaway:
     comparaison-photos: ${IA_COMPARAISON_PHOTOS:gemini}   # gemini (gratuit) ou claude
     gemini:
       cle: ${GEMINI_API_KEY:}
-      modele: ${GEMINI_MODELE:gemini-2.5-flash}
+      modele: ${GEMINI_MODELE:gemini-3.5-flash-lite}
       delai-secondes: 30
     active: ${IA_ACTIVE:true}
     modele: ${IA_MODELE:claude-opus-5-5}

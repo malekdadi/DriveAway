@@ -347,7 +347,7 @@ describe('Véhicules & Catégories CRUD, filters & Front-Office integration', ()
 
     const box = authHarness.routeNativeElement!.querySelector('.rec-star-box')!;
     expect(box).not.toBeNull();
-    expect(box.textContent).toContain('GEMINI 2.5 FLASH');
+    expect(box.textContent).toContain('GOOGLE GEMINI IA');
     expect(box.querySelectorAll('.rec-card')).toHaveLength(3);
     expect(box.querySelector('.rec-card')!.textContent).toContain('BMW X5');
     authHttp.verify();

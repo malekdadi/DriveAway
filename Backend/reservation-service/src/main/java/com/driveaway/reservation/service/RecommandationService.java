@@ -6,6 +6,7 @@ import com.driveaway.reservation.config.GeminiProperties;
 import com.driveaway.reservation.dto.recommandation.RecommandationRequest;
 import com.driveaway.reservation.dto.recommandation.RecommandationTopResponse;
 import com.driveaway.reservation.dto.recommandation.RecommandationVehiculeResponse;
+import com.driveaway.reservation.ia.GeminiClient;
 import com.driveaway.reservation.model.Reservation;
 import com.driveaway.reservation.repository.ReservationRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -15,11 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -30,12 +27,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
  * Recommande les 3 meilleurs véhicules pour un client authentifié en analysant
- * son historique de réservations et ses choix récents via Google Gemini 2.5 Flash,
- * avec repli déterministe si la clé GEMINI_API_KEY est absente ou l'API indisponible.
+ * son historique de réservations et ses choix récents via Google Gemini (API Interactions),
+ * avec cache court (économie du quota gratuit) et repli déterministe si l'IA est indisponible.
  */
 @Service
 public class RecommandationService {
@@ -43,21 +41,27 @@ public class RecommandationService {
     private static final Logger log = LoggerFactory.getLogger(RecommandationService.class);
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final int MAX_RECOMMENDATIONS = 3;
+    private static final long CACHE_TTL_SECONDS = 90;
+
+    private record CacheEntry(Instant expiresAt, RecommandationTopResponse value) {}
 
     private final ReservationRepository reservationRepository;
     private final VehiculeClient vehiculeClient;
     private final TarifService tarifService;
     private final GeminiProperties geminiProperties;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private final GeminiClient geminiClient;
+    private final Map<String, CacheEntry> cache = new ConcurrentHashMap<>();
 
     public RecommandationService(ReservationRepository reservationRepository,
                                  VehiculeClient vehiculeClient,
                                  TarifService tarifService,
-                                 GeminiProperties geminiProperties) {
+                                 GeminiProperties geminiProperties,
+                                 GeminiClient geminiClient) {
         this.reservationRepository = reservationRepository;
         this.vehiculeClient = vehiculeClient;
         this.tarifService = tarifService;
         this.geminiProperties = geminiProperties;
+        this.geminiClient = geminiClient;
     }
 
     public RecommandationTopResponse recommanderTop3(RecommandationRequest request) {
@@ -83,10 +87,17 @@ public class RecommandationService {
         List<VehiculeDto> candidats = selectionnerCandidats(flotte);
         ProfilClient profil = construireProfil(historique, parId, req);
 
+        String cacheKey = buildCacheKey(req, historique.size(), candidats);
+        CacheEntry cached = cache.get(cacheKey);
+        if (cached != null && cached.expiresAt().isAfter(Instant.now())) {
+            return cached.value();
+        }
+
         if (geminiProperties.cle() != null && !geminiProperties.cle().isBlank()) {
             try {
                 RecommandationTopResponse ia = appelerGemini(candidats, tarifsOfficiels, historique, parId, req, profil);
                 if (ia != null && !ia.top3().isEmpty()) {
+                    cache.put(cacheKey, new CacheEntry(Instant.now().plusSeconds(CACHE_TTL_SECONDS), ia));
                     return ia;
                 }
             } catch (Exception e) {
@@ -95,6 +106,18 @@ public class RecommandationService {
         }
 
         return repliDeterministe(candidats, tarifsOfficiels, historique.size(), profil, req);
+    }
+
+    private String buildCacheKey(RecommandationRequest req, int histCount, List<VehiculeDto> candidats) {
+        return String.join("|",
+                String.valueOf(req.clientId()),
+                String.valueOf(histCount),
+                String.valueOf(candidats.size()),
+                String.join(",", req.categoriesPrefereesOrEmpty()),
+                String.join(",", req.marquesPrefereesOrEmpty()),
+                String.join(",", req.recherchesOrEmpty()),
+                req.vehiculesConsultesOrEmpty().stream().map(String::valueOf).collect(Collectors.joining(",")),
+                String.valueOf(req.budgetMax()));
     }
 
     private List<VehiculeDto> chargerFlotte() {
@@ -138,7 +161,7 @@ public class RecommandationService {
                                                     RecommandationRequest req,
                                                     ProfilClient profil) throws Exception {
         String modele = geminiProperties.modele() == null || geminiProperties.modele().isBlank()
-                ? "gemini-2.5-flash"
+                ? "gemini-3.5-flash-lite"
                 : geminiProperties.modele().trim();
 
         Map<String, Object> promptData = new LinkedHashMap<>();
@@ -174,45 +197,37 @@ public class RecommandationService {
         }).toList());
 
         String consigne = "Tu es l'assistant de recommandation DriveAway. Analyse l'historique de réservations et les choix récents "
-                + "du client pour sélectionner exactement les 3 meilleurs véhicules parmi les candidats disponibles (ou moins s'il y en a moins). "
-                + "Réponds uniquement en JSON valide : "
-                + "{\"resumeProfil\":\"phrase courte en français (<=140 car.)\","
-                + "\"recommandations\":[{\"idVehicule\":number,\"score\":int_entre_60_et_99,\"raison\":\"justification courte en français (<=110 car.)\"}]}";
+                + "du client pour classer les 3 meilleurs véhicules parmi les candidats. Réponds uniquement en JSON valide.";
 
-        Map<String, Object> bodyMap = new LinkedHashMap<>();
-        bodyMap.put("systemInstruction", Map.of("parts", List.of(Map.of("text", consigne))));
-        bodyMap.put("contents", List.of(Map.of("role", "user",
-                "parts", List.of(Map.of("text", JSON.writeValueAsString(promptData))))));
-        bodyMap.put("generationConfig", Map.of(
-                "temperature", 0.3,
-                "maxOutputTokens", 700,
-                "responseMimeType", "application/json"
-        ));
+        Map<String, Object> schema = Map.of(
+                "type", "object",
+                "properties", Map.of(
+                        "resumeProfil", Map.of("type", "string"),
+                        "recommandations", Map.of(
+                                "type", "array",
+                                "items", Map.of(
+                                        "type", "object",
+                                        "properties", Map.of(
+                                                "idVehicule", Map.of("type", "integer"),
+                                                "score", Map.of("type", "integer"),
+                                                "raison", Map.of("type", "string")
+                                        ),
+                                        "required", List.of("idVehicule", "score", "raison")
+                                )
+                        )
+                ),
+                "required", List.of("resumeProfil", "recommandations")
+        );
 
-        String baseUrl = geminiProperties.url().endsWith("/")
-                ? geminiProperties.url().substring(0, geminiProperties.url().length() - 1)
-                : geminiProperties.url();
-        HttpRequest httpReq = HttpRequest.newBuilder(
-                        URI.create(baseUrl + "/v1beta/models/" + modele + ":generateContent"))
-                .timeout(Duration.ofSeconds(Math.max(5, geminiProperties.delaiSecondes())))
-                .header("Content-Type", "application/json")
-                .header("x-goog-api-key", geminiProperties.cle().trim())
-                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(bodyMap)))
-                .build();
+        String reponseTexte = geminiClient.demander(
+                consigne,
+                JSON.writeValueAsString(promptData),
+                List.of(),
+                schema,
+                650
+        );
 
-        HttpResponse<String> response = http.send(httpReq, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() != 200) {
-            throw new IllegalStateException("Statut HTTP Gemini " + response.statusCode());
-        }
-
-        JsonNode root = JSON.readTree(response.body());
-        JsonNode textNode = root.path("candidates").path(0).path("content").path("parts").path(0).path("text");
-        if (textNode.isMissingNode() || textNode.asText().isBlank()) {
-            throw new IllegalStateException("Réponse Gemini vide");
-        }
-
-        String rawJson = nettoyerJson(textNode.asText());
-        JsonNode parsed = JSON.readTree(rawJson);
+        JsonNode parsed = JSON.readTree(nettoyerJson(reponseTexte));
         Map<Long, VehiculeDto> candidatParId = candidats.stream()
                 .collect(Collectors.toMap(VehiculeDto::idVehicule, v -> v, (a, b) -> a));
 

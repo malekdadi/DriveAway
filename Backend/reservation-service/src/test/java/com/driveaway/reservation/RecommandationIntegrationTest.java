@@ -7,6 +7,7 @@ import com.driveaway.reservation.client.VehiculeDto.Categorie;
 import com.driveaway.reservation.config.GeminiProperties;
 import com.driveaway.reservation.dto.recommandation.RecommandationRequest;
 import com.driveaway.reservation.dto.recommandation.RecommandationTopResponse;
+import com.driveaway.reservation.ia.GeminiClient;
 import com.driveaway.reservation.model.Reservation;
 import com.driveaway.reservation.model.StatutReservation;
 import com.driveaway.reservation.repository.ReservationRepository;
@@ -25,7 +26,6 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "driveaway.ia.gemini.cle=")
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
 class RecommandationIntegrationTest {
@@ -107,13 +107,13 @@ class RecommandationIntegrationTest {
     }
 
     @Test
-    void callsGemini25FlashAndReturnsRankedTop3Reasons() throws Exception {
+    void callsGeminiInteractionsAndReturnsRankedTop3Reasons() throws Exception {
         when(vehiculeClient.listerVehicules()).thenReturn(sampleFleet());
         when(tarifClient.listerTarifs()).thenReturn(List.of());
 
         AtomicReference<String> pathAndKey = new AtomicReference<>();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/v1beta/models/gemini-2.5-flash:generateContent", exchange -> {
+        server.createContext("/v1beta/interactions", exchange -> {
             pathAndKey.set(exchange.getRequestURI().getPath() + "|" + exchange.getRequestHeaders().getFirst("x-goog-api-key"));
             String geminiJson = """
                     {
@@ -126,7 +126,11 @@ class RecommandationIntegrationTest {
                     }
                     """;
             byte[] body = new ObjectMapper().writeValueAsBytes(Map.of(
-                    "candidates", List.of(Map.of("content", Map.of("parts", List.of(Map.of("text", geminiJson)))))
+                    "status", "completed",
+                    "steps", List.of(Map.of(
+                            "type", "model_output",
+                            "content", List.of(Map.of("type", "text", "text", geminiJson))
+                    ))
             ));
             exchange.sendResponseHeaders(200, body.length);
             exchange.getResponseBody().write(body);
@@ -134,18 +138,25 @@ class RecommandationIntegrationTest {
         });
         server.start();
         try {
+            GeminiProperties props = new GeminiProperties(
+                    "http://127.0.0.1:" + server.getAddress().getPort(),
+                    "gemini-test-key",
+                    "gemini-3.5-flash-lite",
+                    5
+            );
             RecommandationService service = new RecommandationService(
                     reservationRepository,
                     vehiculeClient,
                     tarifService,
-                    new GeminiProperties("http://127.0.0.1:" + server.getAddress().getPort(), "gemini-test-key", "gemini-2.5-flash", 5)
+                    props,
+                    new GeminiClient(props)
             );
             RecommandationTopResponse out = service.recommanderTop3(new RecommandationRequest(
                     null, List.of("SUV"), List.of("BMW"), List.of(), List.of(14L), 900));
 
-            assertThat(pathAndKey.get()).isEqualTo("/v1beta/models/gemini-2.5-flash:generateContent|gemini-test-key");
+            assertThat(pathAndKey.get()).isEqualTo("/v1beta/interactions|gemini-test-key");
             assertThat(out.utiliseIa()).isTrue();
-            assertThat(out.modeleIa()).isEqualTo("gemini-2.5-flash");
+            assertThat(out.modeleIa()).isEqualTo("gemini-3.5-flash-lite");
             assertThat(out.resumeProfil()).contains("SUV");
             assertThat(out.top3()).hasSize(3);
             assertThat(out.top3().get(0).idVehicule()).isEqualTo(13L);
