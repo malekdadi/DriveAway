@@ -4,7 +4,8 @@
 .ag-status{padding:7px 13px;border:1px solid var(--line);border-radius:999px;background:var(--surface,white);font-size:.78rem;font-weight:700;color:var(--muted)}
 .ag-dot{width:8px;height:8px;border-radius:50%;background:#d97706}
 .ag-status.live .ag-dot{background:#16a34a}
-.ag-alert{padding:12px 15px;border-radius:9px;margin-bottom:16px;font-size:.86rem;border:1px solid var(--line)}
+.ag-alert{position:sticky;top:12px;z-index:20;padding:12px 15px;border-radius:9px;margin-bottom:16px;font-size:.86rem;border:1px solid var(--line);box-shadow:0 8px 24px #00000028}
+.ag-editing{border-color:var(--accent)!important;box-shadow:0 0 0 2px #e6002633}
 .ag-layout{margin-top:22px}
 .ag-layout .search-panel select{height:42px;line-height:1.2;padding-block:0}
 .ag-prox,.ag-points,.ag-trajet-res{padding-top:12px;border-top:1px solid var(--line)}

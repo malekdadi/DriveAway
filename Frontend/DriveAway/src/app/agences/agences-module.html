@@ -303,6 +303,7 @@
               [minValue]="-90"
               [maxValue]="90"
               type="number"
+              step="any"
               name="proxLat"
               [(ngModel)]="proxLat"
           /></label>
@@ -312,6 +313,7 @@
               [minValue]="-180"
               [maxValue]="180"
               type="number"
+              step="any"
               name="proxLng"
               [(ngModel)]="proxLng"
           /></label>
@@ -320,6 +322,7 @@
           >Rayon (km)<input
             daField="decimal"
             type="number"
+            step="any"
             [minValue]="1"
             [maxValue]="1000"
             name="proxRayon"
@@ -598,8 +601,22 @@
   </dialog>
 } @else if (backendConnected()) {
   <div class="ag-admin-grid">
-    <form daForm class="panel ag-form" (validSubmit)="submitAgence()">
-      <h2>{{ editingAgenceId !== null ? 'Modifier une agence' : 'Nouvelle agence' }}</h2>
+    <form
+      #agenceFormEl
+      #agForm="ngForm"
+      daForm
+      class="panel ag-form"
+      [class.ag-editing]="editingAgenceId !== null"
+      (validSubmit)="submitAgence(agForm)"
+    >
+      <div class="line">
+        <h2>
+          {{ editingAgenceId !== null ? 'Modifier l’agence #' + editingAgenceId : 'Nouvelle agence' }}
+        </h2>
+        @if (editingAgenceId !== null) {
+          <span class="badge">Édition en cours</span>
+        }
+      </div>
       <div class="form-row">
         <label
           >Nom *<input daField="text" [limit]="100" name="nom" [(ngModel)]="agenceForm.nom"
@@ -655,44 +672,65 @@
             [(ngModel)]="agenceForm.joursOuverture"
         /></label>
         <label class="ag-check ag-check-box"
-          ><input type="checkbox" name="ouvert24h" [(ngModel)]="agenceForm.ouvert24h" /> Ouverte
-          24h/24</label
+          ><input
+            type="checkbox"
+            name="ouvert24h"
+            [(ngModel)]="agenceForm.ouvert24h"
+            (ngModelChange)="onOuvert24hChange($event)"
+          />
+          Ouverte 24h/24</label
         >
       </div>
       <div class="form-row">
         <label
           >Latitude<input
             daField="decimal"
-            [optional]="agenceForm.longitude == null"
+            [optional]="isBlank(agenceForm.longitude)"
             [minValue]="-90"
             [maxValue]="90"
             type="number"
+            step="any"
             name="lat"
             [(ngModel)]="agenceForm.latitude"
         /></label>
         <label
           >Longitude<input
             daField="decimal"
-            [optional]="agenceForm.latitude == null"
+            [optional]="isBlank(agenceForm.latitude)"
             [minValue]="-180"
             [maxValue]="180"
             type="number"
+            step="any"
             name="lng"
             [(ngModel)]="agenceForm.longitude"
         /></label>
       </div>
       <div class="actions">
-        <button class="button" type="submit" [disabled]="!backendConnected()">
-          {{ editingAgenceId !== null ? 'Enregistrer' : 'Créer' }}
+        <button class="button" type="submit" [disabled]="!backendConnected() || savingAgence()">
+          {{ savingAgence() ? 'Enregistrement…' : editingAgenceId !== null ? 'Enregistrer' : 'Créer' }}
         </button>
         @if (editingAgenceId !== null) {
-          <button class="outline" type="button" (click)="cancelEditAgence()">Annuler</button>
+          <button class="outline" type="button" (click)="cancelEditAgence(agForm)">Annuler</button>
         }
       </div>
     </form>
 
-    <form daForm class="panel ag-form" (validSubmit)="submitPoint()">
-      <h2>{{ editingPointId !== null ? 'Modifier un point' : 'Nouveau point de retrait' }}</h2>
+    <form
+      #pointFormEl
+      #ptForm="ngForm"
+      daForm
+      class="panel ag-form"
+      [class.ag-editing]="editingPointId !== null"
+      (validSubmit)="submitPoint(ptForm)"
+    >
+      <div class="line">
+        <h2>
+          {{ editingPointId !== null ? 'Modifier le point #' + editingPointId : 'Nouveau point de retrait' }}
+        </h2>
+        @if (editingPointId !== null) {
+          <span class="badge">Édition en cours</span>
+        }
+      </div>
       <label
         >Agence parente *
         <select
@@ -736,6 +774,7 @@
             daField="integer"
             [optional]="true"
             type="number"
+            step="1"
             [minValue]="1"
             [maxValue]="1000"
             name="ptCap"
@@ -756,11 +795,21 @@
           Retrait</label
         >
         <label class="ag-check"
-          ><input type="checkbox" name="ptRetour" [(ngModel)]="pointForm.retourAutorise" />
+          ><input
+            type="checkbox"
+            name="ptRetour"
+            [(ngModel)]="pointForm.retourAutorise"
+            (ngModelChange)="onPointRetourChange($event)"
+          />
           Retour</label
         >
         <label class="ag-check"
-          ><input type="checkbox" name="ptInter" [(ngModel)]="pointForm.autreVilleAutorise" />
+          ><input
+            type="checkbox"
+            name="ptInter"
+            [(ngModel)]="pointForm.autreVilleAutorise"
+            (ngModelChange)="onPointInterChange($event)"
+          />
           Inter-villes</label
         >
         <label class="ag-check"
@@ -771,12 +820,12 @@
         <button
           class="button"
           type="submit"
-          [disabled]="!backendConnected() || pointAgenceId === null"
+          [disabled]="!backendConnected() || pointAgenceId === null || savingPoint()"
         >
-          {{ editingPointId !== null ? 'Mettre à jour' : 'Ajouter le point' }}
+          {{ savingPoint() ? 'Enregistrement…' : editingPointId !== null ? 'Mettre à jour' : 'Ajouter le point' }}
         </button>
         @if (editingPointId !== null) {
-          <button class="outline" type="button" (click)="cancelEditPoint()">Annuler</button>
+          <button class="outline" type="button" (click)="cancelEditPoint(ptForm)">Annuler</button>
         }
       </div>
     </form>
@@ -784,7 +833,7 @@
 
   <section class="ag-manage-list" aria-label="Liste d'administration">
     @for (agence of agences(); track agence.id) {
-      <article class="panel ag-manage-card">
+      <article class="panel ag-manage-card" [class.ag-editing]="editingAgenceId === agence.id">
         <div class="ag-manage-head line">
           <div class="ag-admin-title">
             <img class="ag-admin-thumb" [src]="agencyPhoto(agence)" [alt]="agence.nom" loading="lazy" />
@@ -809,7 +858,13 @@
               }
             </select>
             <button type="button" class="mini" (click)="openHorairesEditor(agence)">Horaires</button>
-            <button type="button" class="mini" (click)="startEditAgence(agence)">Modifier</button>
+            <button
+              type="button"
+              class="mini"
+              (click)="startEditAgence(agence, agenceFormEl, agForm)"
+            >
+              Modifier
+            </button>
             <button type="button" class="mini danger" (click)="removeAgence(agence)">
               Supprimer
             </button>
@@ -848,7 +903,11 @@
 
         <div class="ag-points">
           @for (pt of agence.pointsRetrait; track pt.id) {
-            <div class="ag-point ag-point-admin" [class.inactive]="!pt.actif">
+            <div
+              class="ag-point ag-point-admin"
+              [class.inactive]="!pt.actif"
+              [class.ag-editing]="editingPointId === pt.id"
+            >
               <img class="ag-pt-mini" [src]="pointPhoto(pt)" [alt]="pt.nom" loading="lazy" />
               <div class="ag-pt-info">
                 <strong>{{ pt.nom }}</strong>
@@ -888,7 +947,13 @@
                 >
                   {{ pt.actif ? 'Actif' : 'Inactif' }}
                 </button>
-                <button type="button" class="mini" (click)="startEditPoint(pt)">Éditer</button>
+                <button
+                  type="button"
+                  class="mini"
+                  (click)="startEditPoint(pt, pointFormEl, ptForm)"
+                >
+                  Éditer
+                </button>
                 <button type="button" class="mini danger" (click)="removePoint(pt)">×</button>
               </div>
             </div>

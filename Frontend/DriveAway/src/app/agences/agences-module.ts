@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { NgForm } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { DriveForms } from '../validation';
 import { AgenceApiService } from './agence-api.service';
@@ -210,6 +211,7 @@ export class AgencesModule implements OnInit {
   // Formulaire CRUD Agence
   protected editingAgenceId: number | null = null;
   protected agenceForm: AgenceRequest = this.emptyAgenceForm();
+  protected readonly savingAgence = signal(false);
 
   // Formulaire PATCH Horaires
   protected horairesTargetId: number | null = null;
@@ -224,6 +226,7 @@ export class AgencesModule implements OnInit {
   protected pointAgenceId: number | null = null;
   protected editingPointId: number | null = null;
   protected pointForm: PointRetraitRequest = this.emptyPointForm();
+  protected readonly savingPoint = signal(false);
 
   protected readonly statuts: StatutAgence[] = [
     'ACTIVE',
@@ -530,7 +533,30 @@ export class AgencesModule implements OnInit {
 
   // ==================== CRUD Agences ====================
 
-  protected startEditAgence(agence: AgenceResponse): void {
+  protected isBlank(value: unknown): boolean {
+    return value === null || value === undefined || String(value).trim() === '';
+  }
+
+  protected onOuvert24hChange(open24h: boolean): void {
+    if (open24h) {
+      this.agenceForm.heureOuverture = '00:00';
+      this.agenceForm.heureFermeture = '23:59';
+    }
+  }
+
+  protected onPointRetourChange(retour: boolean): void {
+    if (!retour) {
+      this.pointForm.autreVilleAutorise = false;
+    }
+  }
+
+  protected onPointInterChange(inter: boolean): void {
+    if (inter) {
+      this.pointForm.retourAutorise = true;
+    }
+  }
+
+  protected startEditAgence(agence: AgenceResponse, formEl?: HTMLElement, form?: NgForm): void {
     this.clearMessages();
     this.editingAgenceId = agence.id;
     this.agenceForm = {
@@ -546,16 +572,21 @@ export class AgencesModule implements OnInit {
       latitude: agence.latitude,
       longitude: agence.longitude,
     };
+    this.clearFormErrors(form);
+    this.focusForm(formEl);
   }
 
-  protected cancelEditAgence(): void {
+  protected cancelEditAgence(form?: NgForm): void {
     this.editingAgenceId = null;
     this.agenceForm = this.emptyAgenceForm();
+    this.clearFormErrors(form);
   }
 
-  protected submitAgence(): void {
-    if (!this.api.isHttpAvailable) return;
+  protected submitAgence(form?: NgForm): void {
+    if (!this.api.isHttpAvailable || this.savingAgence()) return;
     this.clearMessages();
+    this.savingAgence.set(true);
+    const wasEditing = this.editingAgenceId !== null;
     const payload: AgenceRequest = {
       ...this.agenceForm,
       heureOuverture: this.normalizeTime(this.agenceForm.heureOuverture),
@@ -571,16 +602,20 @@ export class AgencesModule implements OnInit {
 
     obs.subscribe({
       next: (saved) => {
+        this.savingAgence.set(false);
         this.successMessage.set(
-          this.editingAgenceId !== null
+          wasEditing
             ? `Agence « ${saved.nom} » mise à jour.`
             : `Agence « ${saved.nom} » créée avec succès.`,
         );
-        this.cancelEditAgence();
+        this.cancelEditAgence(form);
         this.loadAgences();
         this.loadStatistiques();
       },
-      error: (err) => this.problem.set(this.api.extractProblem(err)),
+      error: (err) => {
+        this.savingAgence.set(false);
+        this.problem.set(this.api.extractProblem(err));
+      },
     });
   }
 
@@ -643,7 +678,7 @@ export class AgencesModule implements OnInit {
 
   // ==================== CRUD Points de retrait ====================
 
-  protected startEditPoint(point: PointRetraitResponse): void {
+  protected startEditPoint(point: PointRetraitResponse, formEl?: HTMLElement, form?: NgForm): void {
     this.clearMessages();
     this.pointAgenceId = point.agenceId;
     this.editingPointId = point.id;
@@ -660,16 +695,21 @@ export class AgencesModule implements OnInit {
       latitude: point.latitude,
       longitude: point.longitude,
     };
+    this.clearFormErrors(form);
+    this.focusForm(formEl);
   }
 
-  protected cancelEditPoint(): void {
+  protected cancelEditPoint(form?: NgForm): void {
     this.editingPointId = null;
     this.pointForm = this.emptyPointForm();
+    this.clearFormErrors(form);
   }
 
-  protected submitPoint(): void {
-    if (!this.api.isHttpAvailable || this.pointAgenceId === null) return;
+  protected submitPoint(form?: NgForm): void {
+    if (!this.api.isHttpAvailable || this.pointAgenceId === null || this.savingPoint()) return;
     this.clearMessages();
+    this.savingPoint.set(true);
+    const wasEditing = this.editingPointId !== null;
     const payload: PointRetraitRequest = {
       ...this.pointForm,
       latitude: this.toNullableNumber(this.pointForm.latitude),
@@ -683,16 +723,20 @@ export class AgencesModule implements OnInit {
 
     obs.subscribe({
       next: (saved) => {
+        this.savingPoint.set(false);
         this.successMessage.set(
-          this.editingPointId !== null
+          wasEditing
             ? `Point « ${saved.nom} » mis à jour.`
             : `Point « ${saved.nom} » ajouté à l’agence.`,
         );
-        this.cancelEditPoint();
+        this.cancelEditPoint(form);
         this.loadAgences();
         this.loadStatistiques();
       },
-      error: (err) => this.problem.set(this.api.extractProblem(err)),
+      error: (err) => {
+        this.savingPoint.set(false);
+        this.problem.set(this.api.extractProblem(err));
+      },
     });
   }
 
@@ -702,16 +746,22 @@ export class AgencesModule implements OnInit {
   ): void {
     if (!this.api.isHttpAvailable) return;
     this.clearMessages();
-    this.api
-      .updatePointParametres(point.agenceId, point.id, { [field]: !point[field] })
-      .subscribe({
-        next: (updated) => {
-          this.successMessage.set(`Paramètre « ${field} » mis à jour sur « ${updated.nom} ».`);
-          this.loadAgences();
-          this.loadStatistiques();
-        },
-        error: (err) => this.problem.set(this.api.extractProblem(err)),
-      });
+    const nextValue = !point[field];
+    const patch: Record<string, boolean> = { [field]: nextValue };
+    if (field === 'retourAutorise' && !nextValue && point.autreVilleAutorise) {
+      patch['autreVilleAutorise'] = false;
+    }
+    if (field === 'autreVilleAutorise' && nextValue && !point.retourAutorise) {
+      patch['retourAutorise'] = true;
+    }
+    this.api.updatePointParametres(point.agenceId, point.id, patch).subscribe({
+      next: (updated) => {
+        this.successMessage.set(`Paramètre « ${field} » mis à jour sur « ${updated.nom} ».`);
+        this.loadAgences();
+        this.loadStatistiques();
+      },
+      error: (err) => this.problem.set(this.api.extractProblem(err)),
+    });
   }
 
   protected removePoint(point: PointRetraitResponse): void {
@@ -760,6 +810,28 @@ export class AgencesModule implements OnInit {
   private clearMessages(): void {
     this.problem.set(null);
     this.successMessage.set('');
+  }
+
+  private clearFormErrors(form?: NgForm): void {
+    if (!form) return;
+    const reset = () => {
+      form.form.markAsPristine();
+      form.form.markAsUntouched();
+      Object.values(form.controls).forEach((c) => {
+        c.markAsPristine();
+        c.markAsUntouched();
+      });
+    };
+    reset();
+    queueMicrotask(reset);
+  }
+
+  private focusForm(el?: HTMLElement): void {
+    if (!el) return;
+    el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => {
+      el.querySelector<HTMLInputElement>('input:not([disabled])')?.focus?.({ preventScroll: true });
+    }, 180);
   }
 
   private filterFallback(): AgenceResponse[] {
