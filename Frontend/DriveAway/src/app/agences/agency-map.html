@@ -14,9 +14,14 @@
     <button type="button" class="mini" [class.good]="selected() === null" (click)="selectAll()">
       Toutes les agences
     </button>
-    <button type="button" class="mini" [disabled]="locating()" (click)="locateMe()">
+    <button type="button" class="mini" (click)="locateMe()">
       {{ locating() ? 'Localisation…' : 'Ma position GPS' }}
     </button>
+    @if (userPosition()) {
+      <button type="button" class="mini" (click)="focusNearestAgencyRoute()">
+        Agence la plus proche
+      </button>
+    }
     <button type="button" class="mini" [class.good]="pickMode()" (click)="togglePickMode()">
       {{ pickMode() ? 'Cliquez sur la carte…' : 'Placer sur la carte' }}
     </button>
@@ -35,8 +40,27 @@
     }
   </div>
 
+  <form
+    class="geo-search"
+    (submit)="searchAddress(addrInput.value); $event.preventDefault()"
+    aria-label="Rechercher mon adresse en Tunisie"
+  >
+    <input
+      #addrInput
+      type="search"
+      placeholder="Rechercher ma ville ou quartier en Tunisie (ex : Radès, Ariana, Lac 2, Sousse…)"
+      aria-label="Votre ville, quartier ou adresse en Tunisie"
+    />
+    <button type="submit" class="mini" [disabled]="searching()">
+      {{ searching() ? 'Recherche…' : 'Me localiser ici' }}
+    </button>
+    @if (userPosition()) {
+      <button type="button" class="mini" (click)="clearUserPosition()">Effacer ma position</button>
+    }
+  </form>
+
   @if (geoStatus()) {
-    <p class="gps-strip">{{ geoStatus() }}</p>
+    <p class="gps-strip" [class.feedback]="geoBlocked()">{{ geoStatus() }}</p>
   }
 
   @if (focus(); as v) {

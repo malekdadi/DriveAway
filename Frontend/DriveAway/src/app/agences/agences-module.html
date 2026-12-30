@@ -45,7 +45,207 @@
 
 @if (!admin()) {
   @if (backendConnected()) {
-    <app-agency-map [agencies]="agences()" (userLocated)="onMapUserLocated($event)" />
+    <app-agency-map
+      [agencies]="agences()"
+      [routeTrace]="trajetResult()?.trace ?? null"
+      [routeLabel]="simulatedRouteLabel()"
+      (userLocated)="onMapUserLocated($event)"
+    />
+
+    <section class="surface ag-smart" aria-label="Outils intelligents d'aide au choix">
+      <div class="line ag-smart-head">
+        <div>
+          <p class="eyebrow"><span></span> OUTILS MÉTIER AVANCÉS</p>
+          <h2>Assistant Agence &amp; Trajet Aller-Simple</h2>
+        </div>
+        <div class="filters ag-smart-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            [class.selected]="smartTab() === 'recommandation'"
+            [attr.aria-selected]="smartTab() === 'recommandation'"
+            (click)="smartTab.set('recommandation')"
+          >
+            <i class="icon" aria-hidden="true">my_location</i> Recommandation (/100)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [class.selected]="smartTab() === 'trajet'"
+            [attr.aria-selected]="smartTab() === 'trajet'"
+            (click)="smartTab.set('trajet')"
+          >
+            <i class="icon" aria-hidden="true">directions_car</i> Simulateur Aller-Simple
+          </button>
+        </div>
+      </div>
+
+      @if (smartTab() === 'recommandation') {
+        <form daForm class="ag-smart-bar" (validSubmit)="runRecommandation()">
+          <label
+            >Créneau de retrait<input
+              daField="datetime"
+              [optional]="true"
+              type="datetime-local"
+              name="recoDate"
+              [(ngModel)]="checkDateHeure"
+          /></label>
+          <label
+            >Type préféré
+            <select daField="choice" [optional]="true" name="recoType" [(ngModel)]="recoTypePoint">
+              <option value="">Indifférent</option>
+              @for (tp of typesPoint; track tp) {
+                <option [value]="tp">{{ pointTypeLabel(tp) }}</option>
+              }
+            </select>
+          </label>
+          <label class="ag-check"
+            ><input type="checkbox" name="recoLoc" [(ngModel)]="recoUseLocation" /> Ma position
+            ({{ proxLat }}, {{ proxLng }})</label
+          >
+          <label class="ag-check"
+            ><input type="checkbox" name="recoOneWay" [(ngModel)]="recoAutreVille" /> Aller-simple
+            inter-villes</label
+          >
+          <button class="button" type="submit" [disabled]="recoLoading()">
+            {{ recoLoading() ? 'Analyse…' : 'Trouver le meilleur choix ↗' }}
+          </button>
+        </form>
+
+        @if (recommandations().length > 0) {
+          <div class="ag-reco-grid">
+            @for (rec of recommandations(); track rec.agence.id) {
+              <article class="ag-reco-card" [class.top1]="rec.rang === 1">
+                <div class="ag-reco-media">
+                  <img [src]="agencyPhoto(rec.agence)" [alt]="rec.agence.nom" loading="lazy" />
+                  <span class="ag-reco-rank">#{{ rec.rang }} · {{ rec.badge }}</span>
+                  <strong class="ag-reco-score">{{ rec.scoreTotal }}/100</strong>
+                </div>
+                <div class="ag-reco-body">
+                  <div class="line">
+                    <span class="eyebrow"><span></span> {{ rec.agence.ville }}</span>
+                    @if (rec.distanceKm !== null) {
+                      <span class="badge">{{ rec.distanceKm }} km</span>
+                    }
+                  </div>
+                  <h3>{{ rec.agence.nom }}</h3>
+                  <div class="ag-score-bar" aria-hidden="true">
+                    <i [style.width.%]="rec.scoreTotal"></i>
+                  </div>
+                  <ul class="ag-criteres">
+                    @for (c of rec.criteres; track c.critere) {
+                      <li>
+                        <span>{{ c.critere }}</span>
+                        <b>{{ c.points }}/{{ c.maxPoints }}</b>
+                        <small>{{ c.detail }}</small>
+                      </li>
+                    }
+                  </ul>
+                  <div class="actions">
+                    <a
+                      class="button"
+                      routerLink="/reservations"
+                      [queryParams]="{ agence: rec.agence.nom }"
+                      >Réserver ↗</a
+                    >
+                    @if (rec.pointOptimal; as pt) {
+                      <a
+                        class="mini"
+                        [href]="passPdfUrl(rec.agence.id, pt.id)"
+                        target="_blank"
+                        rel="noopener"
+                        ><i class="icon" aria-hidden="true">receipt_long</i> Pass PDF</a
+                      >
+                    }
+                  </div>
+                </div>
+              </article>
+            }
+          </div>
+        }
+      } @else {
+        <form daForm class="ag-smart-bar" (validSubmit)="runTrajetAllerSimple()">
+          <label
+            >Agence de départ
+            <select daField="choice" name="trajetDepart" [(ngModel)]="trajetDepartId">
+              @for (a of agences(); track a.id) {
+                <option [ngValue]="a.id">{{ a.nom }} ({{ a.ville }})</option>
+              }
+            </select>
+          </label>
+          <label
+            >Agence de retour
+            <select daField="choice" name="trajetRetour" [(ngModel)]="trajetRetourId">
+              @for (a of agences(); track a.id) {
+                <option [ngValue]="a.id">{{ a.nom }} ({{ a.ville }})</option>
+              }
+            </select>
+          </label>
+          <button class="button" type="submit" [disabled]="trajetLoading()">
+            {{ trajetLoading() ? 'Calcul OSRM…' : 'Calculer le trajet ↗' }}
+          </button>
+          @if (trajetResult()) {
+            <button type="button" class="outline" (click)="clearTrajet()">Effacer le tracé</button>
+          }
+        </form>
+
+        @if (trajetResult(); as tr) {
+          <div class="ag-trajet-res">
+            <div class="line">
+              <span class="badge" [class.good]="tr.allerSimpleAutorise" [class.danger]="!tr.allerSimpleAutorise">
+                {{ tr.allerSimpleAutorise ? '✓ Aller-simple autorisé' : '✕ Non autorisé' }}
+              </span>
+              <span class="eyebrow">MODE : {{ tr.modeCalcul }}</span>
+            </div>
+            <p class="ag-trajet-msg">{{ tr.raison }}</p>
+            <div class="metrics ag-trajet-kpis">
+              <div>
+                Distance routière<strong>{{ tr.distanceRouteKm }} km</strong>
+              </div>
+              <div>
+                Durée estimée<strong>{{ formatDuration(tr.dureeMinutes) }}</strong>
+              </div>
+              <div>
+                Frais aller-simple<strong>{{ tr.fraisAllerSimpleDt | number: '1.2-2' }} DT</strong>
+              </div>
+              <div>
+                Points optimaux<strong
+                  >{{ tr.pointDepartOptimal?.nom || '—' }} → {{ tr.pointRetourOptimal?.nom || '—' }}</strong
+                >
+              </div>
+            </div>
+            <div class="actions">
+              @if (tr.allerSimpleAutorise) {
+                <a
+                  class="button"
+                  routerLink="/reservations"
+                  [queryParams]="{ agence: tr.agenceDepartNom, agenceRetour: tr.agenceRetourNom }"
+                  >Réserver ce trajet ↗</a
+                >
+              }
+              @if (tr.pointDepartOptimal; as dp) {
+                <a
+                  class="outline"
+                  [href]="passPdfUrl(tr.agenceDepartId, dp.id)"
+                  target="_blank"
+                  rel="noopener"
+                  ><i class="icon" aria-hidden="true">receipt_long</i> Pass PDF Départ</a
+                >
+              }
+              @if (tr.pointRetourOptimal; as rp) {
+                <a
+                  class="outline"
+                  [href]="passPdfUrl(tr.agenceRetourId, rp.id)"
+                  target="_blank"
+                  rel="noopener"
+                  ><i class="icon" aria-hidden="true">receipt_long</i> Pass PDF Retour</a
+                >
+              }
+            </div>
+          </div>
+        }
+      }
+    </section>
   }
 
   <div class="catalogue-layout ag-layout">
@@ -103,6 +303,7 @@
               [minValue]="-90"
               [maxValue]="90"
               type="number"
+              step="any"
               name="proxLat"
               [(ngModel)]="proxLat"
           /></label>
@@ -112,6 +313,7 @@
               [minValue]="-180"
               [maxValue]="180"
               type="number"
+              step="any"
               name="proxLng"
               [(ngModel)]="proxLng"
           /></label>
@@ -120,6 +322,7 @@
           >Rayon (km)<input
             daField="decimal"
             type="number"
+            step="any"
             [minValue]="1"
             [maxValue]="1000"
             name="proxRayon"
@@ -261,6 +464,16 @@
                           <span [class.on]="pt.retraitAutorise">Retrait</span>
                           <span [class.on]="pt.retourAutorise">Retour</span>
                           <span [class.on]="pt.autreVilleAutorise">Inter-villes</span>
+                          @if (backendConnected()) {
+                            <a
+                              class="ag-pdf-link"
+                              [href]="passPdfUrl(agence.id, pt.id)"
+                              target="_blank"
+                              rel="noopener"
+                              [attr.aria-label]="'Télécharger le Pass Retrait PDF pour ' + pt.nom"
+                              ><i class="icon" aria-hidden="true">receipt_long</i> Pass PDF</a
+                            >
+                          }
                         </div>
                       </div>
                     </div>
@@ -373,14 +586,37 @@
             (click)="agencyDialog.close()"
             >Réserver depuis {{ ag.nom }} ↗</a
           >
+          @if (slide.point; as pt) {
+            <a
+              class="outline"
+              [href]="passPdfUrl(ag.id, pt.id)"
+              target="_blank"
+              rel="noopener"
+              ><i class="icon" aria-hidden="true">receipt_long</i> Télécharger Pass PDF (QR)</a
+            >
+          }
         </div>
       }
     }
   </dialog>
 } @else if (backendConnected()) {
   <div class="ag-admin-grid">
-    <form daForm class="panel ag-form" (validSubmit)="submitAgence()">
-      <h2>{{ editingAgenceId !== null ? 'Modifier une agence' : 'Nouvelle agence' }}</h2>
+    <form
+      #agenceFormEl
+      #agForm="ngForm"
+      daForm
+      class="panel ag-form"
+      [class.ag-editing]="editingAgenceId !== null"
+      (validSubmit)="submitAgence(agForm)"
+    >
+      <div class="line">
+        <h2>
+          {{ editingAgenceId !== null ? 'Modifier l’agence #' + editingAgenceId : 'Nouvelle agence' }}
+        </h2>
+        @if (editingAgenceId !== null) {
+          <span class="badge">Édition en cours</span>
+        }
+      </div>
       <div class="form-row">
         <label
           >Nom *<input daField="text" [limit]="100" name="nom" [(ngModel)]="agenceForm.nom"
@@ -436,44 +672,65 @@
             [(ngModel)]="agenceForm.joursOuverture"
         /></label>
         <label class="ag-check ag-check-box"
-          ><input type="checkbox" name="ouvert24h" [(ngModel)]="agenceForm.ouvert24h" /> Ouverte
-          24h/24</label
+          ><input
+            type="checkbox"
+            name="ouvert24h"
+            [(ngModel)]="agenceForm.ouvert24h"
+            (ngModelChange)="onOuvert24hChange($event)"
+          />
+          Ouverte 24h/24</label
         >
       </div>
       <div class="form-row">
         <label
           >Latitude<input
             daField="decimal"
-            [optional]="agenceForm.longitude == null"
+            [optional]="isBlank(agenceForm.longitude)"
             [minValue]="-90"
             [maxValue]="90"
             type="number"
+            step="any"
             name="lat"
             [(ngModel)]="agenceForm.latitude"
         /></label>
         <label
           >Longitude<input
             daField="decimal"
-            [optional]="agenceForm.latitude == null"
+            [optional]="isBlank(agenceForm.latitude)"
             [minValue]="-180"
             [maxValue]="180"
             type="number"
+            step="any"
             name="lng"
             [(ngModel)]="agenceForm.longitude"
         /></label>
       </div>
       <div class="actions">
-        <button class="button" type="submit" [disabled]="!backendConnected()">
-          {{ editingAgenceId !== null ? 'Enregistrer' : 'Créer' }}
+        <button class="button" type="submit" [disabled]="!backendConnected() || savingAgence()">
+          {{ savingAgence() ? 'Enregistrement…' : editingAgenceId !== null ? 'Enregistrer' : 'Créer' }}
         </button>
         @if (editingAgenceId !== null) {
-          <button class="outline" type="button" (click)="cancelEditAgence()">Annuler</button>
+          <button class="outline" type="button" (click)="cancelEditAgence(agForm)">Annuler</button>
         }
       </div>
     </form>
 
-    <form daForm class="panel ag-form" (validSubmit)="submitPoint()">
-      <h2>{{ editingPointId !== null ? 'Modifier un point' : 'Nouveau point de retrait' }}</h2>
+    <form
+      #pointFormEl
+      #ptForm="ngForm"
+      daForm
+      class="panel ag-form"
+      [class.ag-editing]="editingPointId !== null"
+      (validSubmit)="submitPoint(ptForm)"
+    >
+      <div class="line">
+        <h2>
+          {{ editingPointId !== null ? 'Modifier le point #' + editingPointId : 'Nouveau point de retrait' }}
+        </h2>
+        @if (editingPointId !== null) {
+          <span class="badge">Édition en cours</span>
+        }
+      </div>
       <label
         >Agence parente *
         <select
@@ -517,6 +774,7 @@
             daField="integer"
             [optional]="true"
             type="number"
+            step="1"
             [minValue]="1"
             [maxValue]="1000"
             name="ptCap"
@@ -537,11 +795,21 @@
           Retrait</label
         >
         <label class="ag-check"
-          ><input type="checkbox" name="ptRetour" [(ngModel)]="pointForm.retourAutorise" />
+          ><input
+            type="checkbox"
+            name="ptRetour"
+            [(ngModel)]="pointForm.retourAutorise"
+            (ngModelChange)="onPointRetourChange($event)"
+          />
           Retour</label
         >
         <label class="ag-check"
-          ><input type="checkbox" name="ptInter" [(ngModel)]="pointForm.autreVilleAutorise" />
+          ><input
+            type="checkbox"
+            name="ptInter"
+            [(ngModel)]="pointForm.autreVilleAutorise"
+            (ngModelChange)="onPointInterChange($event)"
+          />
           Inter-villes</label
         >
         <label class="ag-check"
@@ -552,12 +820,12 @@
         <button
           class="button"
           type="submit"
-          [disabled]="!backendConnected() || pointAgenceId === null"
+          [disabled]="!backendConnected() || pointAgenceId === null || savingPoint()"
         >
-          {{ editingPointId !== null ? 'Mettre à jour' : 'Ajouter le point' }}
+          {{ savingPoint() ? 'Enregistrement…' : editingPointId !== null ? 'Mettre à jour' : 'Ajouter le point' }}
         </button>
         @if (editingPointId !== null) {
-          <button class="outline" type="button" (click)="cancelEditPoint()">Annuler</button>
+          <button class="outline" type="button" (click)="cancelEditPoint(ptForm)">Annuler</button>
         }
       </div>
     </form>
@@ -565,7 +833,7 @@
 
   <section class="ag-manage-list" aria-label="Liste d'administration">
     @for (agence of agences(); track agence.id) {
-      <article class="panel ag-manage-card">
+      <article class="panel ag-manage-card" [class.ag-editing]="editingAgenceId === agence.id">
         <div class="ag-manage-head line">
           <div class="ag-admin-title">
             <img class="ag-admin-thumb" [src]="agencyPhoto(agence)" [alt]="agence.nom" loading="lazy" />
@@ -590,7 +858,13 @@
               }
             </select>
             <button type="button" class="mini" (click)="openHorairesEditor(agence)">Horaires</button>
-            <button type="button" class="mini" (click)="startEditAgence(agence)">Modifier</button>
+            <button
+              type="button"
+              class="mini"
+              (click)="startEditAgence(agence, agenceFormEl, agForm)"
+            >
+              Modifier
+            </button>
             <button type="button" class="mini danger" (click)="removeAgence(agence)">
               Supprimer
             </button>
@@ -629,7 +903,11 @@
 
         <div class="ag-points">
           @for (pt of agence.pointsRetrait; track pt.id) {
-            <div class="ag-point ag-point-admin" [class.inactive]="!pt.actif">
+            <div
+              class="ag-point ag-point-admin"
+              [class.inactive]="!pt.actif"
+              [class.ag-editing]="editingPointId === pt.id"
+            >
               <img class="ag-pt-mini" [src]="pointPhoto(pt)" [alt]="pt.nom" loading="lazy" />
               <div class="ag-pt-info">
                 <strong>{{ pt.nom }}</strong>
@@ -669,7 +947,13 @@
                 >
                   {{ pt.actif ? 'Actif' : 'Inactif' }}
                 </button>
-                <button type="button" class="mini" (click)="startEditPoint(pt)">Éditer</button>
+                <button
+                  type="button"
+                  class="mini"
+                  (click)="startEditPoint(pt, pointFormEl, ptForm)"
+                >
+                  Éditer
+                </button>
                 <button type="button" class="mini danger" (click)="removePoint(pt)">×</button>
               </div>
             </div>

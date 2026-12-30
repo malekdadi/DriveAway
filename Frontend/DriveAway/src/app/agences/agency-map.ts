@@ -56,6 +56,7 @@ interface LeafletLib {
   map(el: HTMLElement, opts?: Record<string, unknown>): any;
   tileLayer(url: string, opts?: Record<string, unknown>): any;
   layerGroup(): any;
+  circle(latlng: [number, number], opts?: Record<string, unknown>): any;
   circleMarker(latlng: [number, number], opts?: Record<string, unknown>): any;
   marker(latlng: [number, number], opts?: Record<string, unknown>): any;
   divIcon(opts: Record<string, unknown>): any;
@@ -200,6 +201,22 @@ export class AvailableFleet extends Workspace {
       .map-wrap.picking .leaflet-host {
         cursor: crosshair;
       }
+      .geo-search {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .geo-search input {
+        flex: 1 1 240px;
+        min-height: 36px;
+        padding: 6px 11px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: var(--paper);
+        color: var(--ink);
+        font-size: 0.84rem;
+      }
       svg {
         width: 100%;
         max-height: 370px;
@@ -222,15 +239,21 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
   @ViewChild('mapContainer') mapContainer?: ElementRef<HTMLDivElement>;
 
   agencies = input.required<AgenceResponse[]>();
+  routeTrace = input<number[][] | null>(null);
+  routeLabel = input<string>('');
   userLocated = output<Position>();
   live = signal(false);
   degraded = signal(false);
   paused = signal(false);
   locating = signal(false);
+  searching = signal(false);
   pickMode = signal(false);
   mapReady = signal(false);
   geoStatus = signal('');
-  userPosition = signal<(Position & { source?: string; openPopup?: boolean }) | null>(null);
+  geoBlocked = signal(false);
+  userPosition = signal<
+    (Position & { source?: string; accuracy?: number; placeName?: string; openPopup?: boolean }) | null
+  >(null);
   cars = signal<Tracked[]>([]);
   selected = signal<number | null>(null);
 
@@ -270,10 +293,13 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
   private agencyLayer: any = null;
   private vehicleLayer: any = null;
   private userLayer: any = null;
+  private routeLayer: any = null;
   private initialBoundsFitted = false;
   private destroyed = false;
-  private geoWatchdog: ReturnType<typeof setTimeout> | null = null;
-  private hasRealGpsFix = false;
+  private readonly storageKey = 'driveaway.userPos.v2';
+  private geoWatchId: number | null = null;
+  private geoRefineTimer: ReturnType<typeof setTimeout> | null = null;
+  private geoPermStatus: PermissionStatus | null = null;
 
   constructor() {
     const http = inject(HttpClient);
@@ -298,6 +324,14 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
       this.userPosition();
       if (this.mapReady()) {
         this.renderUserPosition();
+      }
+    });
+
+    effect(() => {
+      this.routeTrace();
+      this.routeLabel();
+      if (this.mapReady()) {
+        this.renderSimulatedRoute();
       }
     });
 
@@ -344,6 +378,7 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
     }).addTo(this.map);
 
     this.agencyLayer = L.layerGroup().addTo(this.map);
+    this.routeLayer = L.layerGroup().addTo(this.map);
     this.vehicleLayer = L.layerGroup().addTo(this.map);
     this.userLayer = L.layerGroup().addTo(this.map);
 
@@ -362,8 +397,11 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
         return;
       }
       this.map.invalidateSize();
-      this.initialBoundsFitted = false;
+      if (!this.userPosition()) {
+        this.initialBoundsFitted = false;
+      }
       this.renderAgencies();
+      this.renderSimulatedRoute();
       this.renderVehicles();
       this.renderUserPosition();
       void this.autoLocateOnLoad();
@@ -372,7 +410,11 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
-    this.clearWatchdog();
+    this.stopGpsWatch();
+    if (this.geoPermStatus) {
+      this.geoPermStatus.onchange = null;
+      this.geoPermStatus = null;
+    }
     if (this.map) {
       this.map.remove();
       this.map = null;
@@ -414,155 +456,363 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
   locateMe(): void {
     this.selected.set(null);
     this.pickMode.set(false);
-    this.locating.set(true);
-    this.clearWatchdog();
-    this.geoStatus.set('Localisation GPS en cours…');
+    this.geoBlocked.set(false);
+    this.startLiveGpsFix(true);
+  }
 
-    let settledByFallback = false;
-    const triggerFallback = (reason: string) => {
-      if (settledByFallback || this.destroyed) return;
-      settledByFallback = true;
-      this.clearWatchdog();
-      void this.locateByIp(reason, true);
-    };
+  focusNearestAgencyRoute(): void {
+    const pos = this.userPosition();
+    if (!pos || !this.map || !this.L) return;
+    const nearest = this.findNearestAgency(pos.latitude, pos.longitude);
+    if (nearest) {
+      this.map.fitBounds(
+        this.L.latLngBounds([
+          [pos.latitude, pos.longitude],
+          [nearest.latitude, nearest.longitude],
+        ]),
+        { padding: [65, 65], maxZoom: 13, animate: true },
+      );
+    }
+  }
+
+  private startLiveGpsFix(focusMap: boolean): void {
+    this.stopGpsWatch();
+    this.locating.set(true);
+    this.geoStatus.set(
+      'Localisation GPS haute précision en cours… (autorisez la localisation dans votre navigateur si demandé)',
+    );
 
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      triggerFallback('GPS navigateur indisponible');
+      this.locating.set(false);
+      this.geoStatus.set(
+        'GPS non supporté par ce navigateur — recherchez votre quartier ci-dessous ou cliquez « Placer sur la carte ».',
+      );
       return;
     }
 
-    // Explicit JS watchdog: Chromium does not start geolocation timeout until permission is answered.
-    this.geoWatchdog = setTimeout(() => {
-      triggerFallback('Autorisation GPS en attente');
-    }, 4000);
+    let bestAccuracy = Number.POSITIVE_INFINITY;
+    let receivedAny = false;
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        this.clearWatchdog();
-        this.hasRealGpsFix = true;
-        this.locating.set(false);
-        this.applyUserPosition(pos.coords.latitude, pos.coords.longitude, 'Position GPS', true);
-      },
-      (err) => {
-        const reason =
-          err?.code === 1
-            ? 'GPS bloqué par le navigateur'
-            : err?.code === 3
-              ? 'Délai GPS dépassé'
-              : 'Capteur GPS indisponible sur cet appareil';
-        triggerFallback(reason);
-      },
-      { enableHighAccuracy: false, timeout: 4000, maximumAge: 30000 },
-    );
+    const finishWatch = () => {
+      this.stopGpsWatch();
+      this.locating.set(false);
+    };
+
+    const handlePosition = (pos: GeolocationPosition) => {
+      if (this.destroyed) return;
+      const acc = Math.round(pos.coords.accuracy ?? 0);
+      const effectiveAcc = acc > 0 ? acc : 500;
+      if (receivedAny && effectiveAcc >= bestAccuracy) {
+        return;
+      }
+      receivedAny = true;
+      bestAccuracy = effectiveAcc;
+      this.geoBlocked.set(false);
+      const label = acc > 0 ? `Position GPS réelle (±${acc} m)` : 'Position GPS réelle';
+      this.applyUserPosition(pos.coords.latitude, pos.coords.longitude, label, focusMap, acc);
+      void this.enrichPlaceName(pos.coords.latitude, pos.coords.longitude);
+
+      // Stop watching as soon as we have a sharp street/neighborhood lock (<= 250 m)
+      if (effectiveAcc <= 250) {
+        finishWatch();
+      }
+    };
+
+    const handleError = (err: GeolocationPositionError) => {
+      if (this.destroyed) return;
+      if (receivedAny) {
+        finishWatch();
+        return;
+      }
+      if (err?.code === 1) {
+        finishWatch();
+        this.geoBlocked.set(true);
+        this.geoStatus.set(
+          'Localisation bloquée par votre navigateur : cliquez sur l’icône à gauche de l’adresse (localhost:4200) → Localisation → Autoriser, ou recherchez votre quartier ci-dessous.',
+        );
+        return;
+      }
+      // Retry once with standard OS/Wi-Fi accuracy if high-accuracy hardware GPS timed out
+      finishWatch();
+      this.locating.set(true);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          this.locating.set(false);
+          handlePosition(pos);
+        },
+        (err2) => {
+          this.locating.set(false);
+          if (err2?.code === 1) {
+            this.geoBlocked.set(true);
+            this.geoStatus.set(
+              'Localisation bloquée par votre navigateur : cliquez sur l’icône à gauche de l’adresse (localhost:4200) → Localisation → Autoriser.',
+            );
+          } else {
+            this.geoStatus.set(
+              'Signal GPS indisponible — vérifiez que la Localisation Windows est activée, ou recherchez votre quartier ci-dessous (ex : Radès).',
+            );
+          }
+        },
+        { enableHighAccuracy: false, timeout: 7000, maximumAge: 30000 },
+      );
+    };
+
+    // Use watchPosition so Chrome/Windows refines from any coarse initial fix to exact ±150m Wi-Fi/GPS fix
+    if (typeof navigator.geolocation.watchPosition === 'function') {
+      this.geoWatchId = navigator.geolocation.watchPosition(handlePosition, handleError, {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0,
+      });
+      this.geoRefineTimer = setTimeout(() => {
+        if (receivedAny) {
+          finishWatch();
+        }
+      }, 6000);
+    } else {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          this.locating.set(false);
+          handlePosition(pos);
+        },
+        handleError,
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+      );
+    }
+  }
+
+  private stopGpsWatch(): void {
+    if (this.geoRefineTimer !== null) {
+      clearTimeout(this.geoRefineTimer);
+      this.geoRefineTimer = null;
+    }
+    if (this.geoWatchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.clearWatch(this.geoWatchId);
+      this.geoWatchId = null;
+    }
+  }
+
+  private async enrichPlaceName(lat: number, lon: number): Promise<void> {
+    try {
+      const url =
+        `https://nominatim.openstreetmap.org/reverse?format=json&accept-language=fr` +
+        `&lat=${encodeURIComponent(lat.toFixed(5))}&lon=${encodeURIComponent(lon.toFixed(5))}`;
+      const res = await fetch(url);
+      if (!res.ok || this.destroyed) return;
+      const data = (await res.json()) as {
+        address?: Record<string, string>;
+        display_name?: string;
+      };
+      const addr = data.address ?? {};
+      const parts = [
+        addr['neighbourhood'] || addr['suburb'] || addr['quarter'] || addr['road'],
+        addr['town'] || addr['city'] || addr['village'] || addr['municipality'],
+      ].filter(Boolean);
+      const place = parts.length > 0 ? parts.join(', ') : (data.display_name ?? '').split(',').slice(0, 2).join(', ');
+      if (!place || this.destroyed) return;
+
+      const cur = this.userPosition();
+      if (!cur || Math.abs(cur.latitude - lat) > 0.002 || Math.abs(cur.longitude - lon) > 0.002) {
+        return;
+      }
+      const accLabel = cur.accuracy ? ` (±${cur.accuracy} m)` : '';
+      const updatedSource = `${place}${accLabel}`;
+      this.userPosition.set({ ...cur, source: updatedSource, placeName: place });
+      try {
+        localStorage.setItem(
+          this.storageKey,
+          JSON.stringify({
+            latitude: cur.latitude,
+            longitude: cur.longitude,
+            source: updatedSource,
+            accuracy: cur.accuracy,
+          }),
+        );
+      } catch {
+        // ignore
+      }
+      const nearest = this.findNearestAgency(cur.latitude, cur.longitude);
+      this.geoStatus.set(
+        nearest
+          ? `Position GPS exacte : ${updatedSource} · Agence la plus proche : ${nearest.nom} (${nearest.km.toFixed(1)} km)`
+          : `Position GPS exacte : ${updatedSource}`,
+      );
+      this.renderUserPosition();
+    } catch {
+      // Reverse geocoding is best-effort
+    }
+  }
+
+  async searchAddress(rawQuery: string): Promise<void> {
+    const query = rawQuery.trim();
+    if (!query) {
+      this.geoStatus.set('Saisissez une ville, un quartier ou une adresse en Tunisie (ex : Radès, Lac 2, Sousse).');
+      return;
+    }
+    this.searching.set(true);
+    this.selected.set(null);
+    this.pickMode.set(false);
+    this.geoStatus.set(`Recherche de « ${query} » sur OpenStreetMap…`);
+
+    try {
+      // 1) Free OpenStreetMap Nominatim (Tunisia scoped, French labels, zero API key)
+      const nomUrl =
+        'https://nominatim.openstreetmap.org/search?format=json&countrycodes=tn&accept-language=fr&limit=3&q=' +
+        encodeURIComponent(query);
+      const nomRes = await fetch(nomUrl);
+      if (nomRes.ok) {
+        const rows = (await nomRes.json()) as Array<{
+          lat: string;
+          lon: string;
+          display_name?: string;
+        }>;
+        const hit = rows[0];
+        if (hit && Number.isFinite(Number(hit.lat)) && Number.isFinite(Number(hit.lon))) {
+          const shortName = (hit.display_name ?? query).split(',').slice(0, 2).join(', ');
+          this.searching.set(false);
+          this.applyUserPosition(Number(hit.lat), Number(hit.lon), shortName, true);
+          return;
+        }
+      }
+
+      // 2) Fallback: free Komoot Photon OSM geocoder biased toward Tunisia
+      const phUrl =
+        'https://photon.komoot.io/api/?limit=3&lat=36.8&lon=10.18&q=' +
+        encodeURIComponent(`${query} Tunisia`);
+      const phRes = await fetch(phUrl);
+      if (phRes.ok) {
+        const data = (await phRes.json()) as {
+          features?: Array<{
+            geometry?: { coordinates?: [number, number] };
+            properties?: { name?: string; city?: string; state?: string };
+          }>;
+        };
+        const feat = data.features?.[0];
+        const coords = feat?.geometry?.coordinates;
+        if (coords && Number.isFinite(coords[0]) && Number.isFinite(coords[1])) {
+          const parts = [feat?.properties?.name, feat?.properties?.city ?? feat?.properties?.state]
+            .filter(Boolean)
+            .join(', ');
+          this.searching.set(false);
+          this.applyUserPosition(coords[1], coords[0], parts || query, true);
+          return;
+        }
+      }
+
+      this.searching.set(false);
+      this.geoStatus.set(
+        `Lieu « ${query} » introuvable. Essayez un nom de ville/quartier (ex : Radès, Ariana, Sousse) ou cliquez « Placer sur la carte ».`,
+      );
+    } catch {
+      this.searching.set(false);
+      this.geoStatus.set(
+        'Service de recherche temporairement inaccessible — cliquez « Placer sur la carte » pour poser votre position.',
+      );
+    }
+  }
+
+  clearUserPosition(): void {
+    this.userPosition.set(null);
+    this.geoStatus.set('');
+    try {
+      localStorage.removeItem(this.storageKey);
+    } catch {
+      // ignore storage errors
+    }
+    this.renderUserPosition();
   }
 
   private async autoLocateOnLoad(): Promise<void> {
-    if (this.destroyed || this.userPosition()) return;
+    if (this.destroyed) return;
+
+    // 1) Restore last exact v2 position saved by the user
+    try {
+      const saved = localStorage.getItem(this.storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved) as {
+          latitude?: number;
+          longitude?: number;
+          source?: string;
+          accuracy?: number;
+        };
+        if (Number.isFinite(parsed.latitude) && Number.isFinite(parsed.longitude)) {
+          this.applyUserPosition(
+            parsed.latitude!,
+            parsed.longitude!,
+            parsed.source || 'Ma position enregistrée',
+            false,
+            parsed.accuracy,
+          );
+        }
+      }
+    } catch {
+      // ignore invalid storage
+    }
+
+    // 2) Auto-locate immediately via real browser GPS (when granted or prompt) + react if user unlocks permission
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
       try {
         const perm = await navigator.permissions?.query({ name: 'geolocation' as PermissionName });
-        if (perm?.state === 'granted') {
-          navigator.geolocation.getCurrentPosition(
-            (pos) => {
-              if (this.destroyed) return;
-              this.hasRealGpsFix = true;
-              this.applyUserPosition(
-                pos.coords.latitude,
-                pos.coords.longitude,
-                'Position GPS',
-                false,
-              );
-            },
-            () => {
-              if (!this.destroyed && !this.userPosition()) {
-                void this.locateByIp('GPS indisponible', false);
-              }
-            },
-            { enableHighAccuracy: false, timeout: 4000, maximumAge: 60000 },
-          );
-          return;
+        if (perm) {
+          this.geoPermStatus = perm;
+          perm.onchange = () => {
+            if (!this.destroyed && perm.state === 'granted') {
+              this.geoBlocked.set(false);
+              this.startLiveGpsFix(true);
+            }
+          };
+          if (perm.state === 'granted') {
+            this.startLiveGpsFix(true);
+            return;
+          }
+          if (perm.state === 'prompt') {
+            this.startLiveGpsFix(true);
+            return;
+          }
+          if (perm.state === 'denied') {
+            this.geoBlocked.set(true);
+            this.geoStatus.set(
+              'Localisation bloquée par votre navigateur : cliquez sur l’icône à gauche de l’adresse (localhost:4200) → Localisation → Autoriser, puis votre position exacte apparaîtra automatiquement.',
+            );
+            return;
+          }
         }
       } catch {
-        // Permissions API unavailable; fall through to IP geolocation
+        // Permissions API unavailable; request real GPS directly
       }
-    }
-    void this.locateByIp('Position réseau', false);
-  }
-
-  private clearWatchdog(): void {
-    if (this.geoWatchdog !== null) {
-      clearTimeout(this.geoWatchdog);
-      this.geoWatchdog = null;
+      this.startLiveGpsFix(true);
     }
   }
 
-  private async locateByIp(reason: string, focusMap: boolean): Promise<void> {
-    const endpoints: Array<{
-      url: string;
-      parse: (d: Record<string, unknown>) => { lat: number; lon: number; city?: string } | null;
-    }> = [
-      {
-        url: 'https://get.geojs.io/v1/ip/geo.json',
-        parse: (d) => {
-          const lat = Number(d['latitude']);
-          const lon = Number(d['longitude']);
-          return Number.isFinite(lat) && Number.isFinite(lon)
-            ? { lat, lon, city: typeof d['city'] === 'string' ? d['city'] : undefined }
-            : null;
-        },
-      },
-      {
-        url: 'https://ipwho.is/',
-        parse: (d) => {
-          const lat = Number(d['latitude']);
-          const lon = Number(d['longitude']);
-          return d['success'] !== false && Number.isFinite(lat) && Number.isFinite(lon)
-            ? { lat, lon, city: typeof d['city'] === 'string' ? d['city'] : undefined }
-            : null;
-        },
-      },
-    ];
-
-    for (const ep of endpoints) {
-      try {
-        const ctrl = new AbortController();
-        const timerId = setTimeout(() => ctrl.abort(), 5000);
-        const res = await fetch(ep.url, { signal: ctrl.signal });
-        clearTimeout(timerId);
-        if (!res.ok) continue;
-        const parsed = ep.parse((await res.json()) as Record<string, unknown>);
-        if (parsed) {
-          if (this.destroyed || (this.hasRealGpsFix && !focusMap)) return;
-          this.locating.set(false);
-          const label = parsed.city
-            ? `Position estimée (${parsed.city})`
-            : 'Position estimée par réseau';
-          this.applyUserPosition(parsed.lat, parsed.lon, label, focusMap);
-          return;
-        }
-      } catch {
-        // Try next fallback endpoint
-      }
-    }
-
-    if (this.destroyed || (this.hasRealGpsFix && !focusMap)) return;
-    this.locating.set(false);
-    this.applyUserPosition(
-      36.8065,
-      10.1815,
-      `${reason} — position par défaut (Tunis Centre). Cliquez « Placer sur la carte » pour ajuster`,
-      focusMap,
-    );
-  }
-
-  private applyUserPosition(lat: number, lon: number, source: string, focusMap = true): void {
+  private applyUserPosition(
+    lat: number,
+    lon: number,
+    source: string,
+    focusMap = true,
+    accuracy?: number,
+  ): void {
     const fixedLat = Number(lat.toFixed(5));
     const fixedLon = Number(lon.toFixed(5));
     if (focusMap) {
       this.selected.set(null);
+      this.initialBoundsFitted = true;
     }
-    this.userPosition.set({ latitude: fixedLat, longitude: fixedLon, source, openPopup: focusMap });
+    this.userPosition.set({
+      latitude: fixedLat,
+      longitude: fixedLon,
+      source,
+      accuracy,
+      openPopup: focusMap,
+    });
     this.userLocated.emit({ latitude: fixedLat, longitude: fixedLon });
+    try {
+      localStorage.setItem(
+        this.storageKey,
+        JSON.stringify({ latitude: fixedLat, longitude: fixedLon, source, accuracy }),
+      );
+    } catch {
+      // ignore storage quota errors
+    }
 
     const nearest = this.findNearestAgency(fixedLat, fixedLon);
     this.geoStatus.set(
@@ -573,17 +823,9 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
 
     if (this.map && this.L) {
       if (focusMap) {
-        if (nearest) {
-          this.map.fitBounds(
-            this.L.latLngBounds([
-              [fixedLat, fixedLon],
-              [nearest.latitude, nearest.longitude],
-            ]),
-            { padding: [65, 65], maxZoom: 13, animate: false },
-          );
-        } else {
-          this.map.setView([fixedLat, fixedLon], 12, { animate: false });
-        }
+        // Zoom directly to street/neighborhood level on the user's exact location (like Google Maps)
+        const targetZoom = accuracy && accuracy > 1500 ? 12 : 15;
+        this.map.setView([fixedLat, fixedLon], targetZoom, { animate: false });
       }
       this.renderUserPosition();
     }
@@ -701,6 +943,15 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
       return;
     }
     const nearest = this.findNearestAgency(pos.latitude, pos.longitude);
+    if (pos.accuracy && pos.accuracy > 10 && typeof this.L.circle === 'function') {
+      this.L.circle([pos.latitude, pos.longitude], {
+        radius: Math.min(pos.accuracy, 1000),
+        color: '#2563eb',
+        weight: 1.5,
+        fillColor: '#3b82f6',
+        fillOpacity: 0.14,
+      }).addTo(this.userLayer);
+    }
     if (nearest) {
       this.L.polyline(
         [
@@ -736,12 +987,51 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
 
     const marker = this.L.marker([pos.latitude, pos.longitude], {
       icon: userIcon,
-      zIndexOffset: 2000,
+      zIndexOffset: 3000,
+      draggable: true,
     })
       .bindPopup(popupHtml)
       .addTo(this.userLayer);
+    marker.on('dragend', () => {
+      const ll = marker.getLatLng?.();
+      if (ll && Number.isFinite(ll.lat) && Number.isFinite(ll.lng)) {
+        this.applyUserPosition(ll.lat, ll.lng, 'Position ajustée sur la carte', false);
+      }
+    });
     if (pos.openPopup) {
       marker.openPopup();
+    }
+  }
+
+  private renderSimulatedRoute(): void {
+    if (!this.L || !this.routeLayer) {
+      return;
+    }
+    this.routeLayer.clearLayers();
+    const trace = this.routeTrace();
+    if (!trace || trace.length < 2) {
+      return;
+    }
+    this.L.polyline(trace, {
+      color: '#7c3aed',
+      weight: 6,
+      opacity: 0.3,
+    }).addTo(this.routeLayer);
+
+    const line = this.L.polyline(trace, {
+      color: '#7c3aed',
+      weight: 3.5,
+      opacity: 0.95,
+    }).addTo(this.routeLayer);
+
+    const label = this.routeLabel();
+    if (label) {
+      line.bindPopup(`<strong>Trajet aller-simple</strong><br/>${this.escape(label)}`);
+    }
+
+    if (this.map) {
+      const bounds = trace.map((p): [number, number] => [p[0], p[1]]);
+      this.map.fitBounds(this.L.latLngBounds(bounds), { padding: [50, 50], maxZoom: 12 });
     }
   }
 

@@ -122,4 +122,52 @@ describe('AgencesModule', () => {
     expect(el.textContent).toContain('point(s) de retrait');
     httpMock.verify();
   });
+
+  it('edits an agency with decimal GPS coordinates and resets form cleanly without red errors', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(AgencesModule);
+    fixture.componentRef.setInput('admin', true);
+    fixture.detectChanges();
+
+    httpMock.expectOne((req) => req.url === '/api/agences').flush(MOCK_AGENCES);
+    httpMock.expectOne('/api/agences/statistiques').flush(MOCK_STATS);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const latInput = el.querySelector<HTMLInputElement>('input[name="lat"]')!;
+    const lngInput = el.querySelector<HTMLInputElement>('input[name="lng"]')!;
+    expect(latInput.getAttribute('step')).toBe('any');
+    expect(lngInput.getAttribute('step')).toBe('any');
+
+    const editBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Modifier',
+    )!;
+    editBtn.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(el.textContent).toContain('Modifier l’agence #1');
+    const submitBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.trim() === 'Enregistrer',
+    )!;
+    submitBtn.click();
+    fixture.detectChanges();
+
+    const putReq = httpMock.expectOne('/api/agences/1');
+    expect(putReq.request.method).toBe('PUT');
+    expect(putReq.request.body.latitude).toBe(36.851);
+    expect(putReq.request.body.longitude).toBe(10.2272);
+    putReq.flush(MOCK_AGENCES[0]);
+
+    httpMock.expectOne((req) => req.url === '/api/agences').flush(MOCK_AGENCES);
+    httpMock.expectOne('/api/agences/statistiques').flush(MOCK_STATS);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('mise à jour');
+    expect(el.querySelectorAll('[aria-invalid="true"]').length).toBe(0);
+    httpMock.verify();
+  });
 });

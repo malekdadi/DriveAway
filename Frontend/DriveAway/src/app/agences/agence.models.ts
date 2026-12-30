@@ -147,3 +147,43 @@ export interface AgenceFilterParams {
   sortBy?: string;
   direction?: 'asc' | 'desc';
 }
+
+export interface TrajetAllerSimpleResponse {
+  agenceDepartId: number;
+  agenceDepartNom: string;
+  agenceDepartVille: string;
+  agenceRetourId: number;
+  agenceRetourNom: string;
+  agenceRetourVille: string;
+  memeAgence: boolean;
+  allerSimpleAutorise: boolean;
+  raison: string;
+  distanceRouteKm: number;
+  dureeMinutes: number;
+  modeCalcul: string;
+  fraisAllerSimpleDt: number;
+  pointDepartOptimal: PointRetraitResponse | null;
+  pointRetourOptimal: PointRetraitResponse | null;
+  trace: number[][];
+}
+
+export interface CritereScoreDto {
+  critere: string;
+  points: number;
+  maxPoints: number;
+  detail: string;
+}
+
+export interface AgenceRecommandationResponse {
+  rang: number;
+  scoreTotal: number;
+  badge: string;
+  distanceKm: number | null;
+  ouverteAuCreneau: boolean;
+  raisonOuverture: string;
+  vehiculesDisponibles: number;
+  modeDegradeVehicules: boolean;
+  pointOptimal: PointRetraitResponse | null;
+  criteres: CritereScoreDto[];
+  agence: AgenceResponse;
+}

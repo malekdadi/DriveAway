@@ -615,7 +615,7 @@ public class AgenceService {
         return Math.round(value * 10000.0) / 10000.0;
     }
 
-    private record VehiculeFetchResult(List<VehiculeDto> vehicules, boolean modeDegrade, String sourceService) {
+    public record VehiculeFetchResult(List<VehiculeDto> vehicules, boolean modeDegrade, String sourceService) {
     }
 
     // ==================== Helpers internes ====================
@@ -623,6 +623,22 @@ public class AgenceService {
     public Agence getAgenceOrThrow(Long id) {
         return agenceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Agence introuvable avec l'identifiant : " + id));
+    }
+
+    public OpeningEvaluation evaluateOpeningStatus(Agence agence, LocalDateTime dateTime) {
+        return evaluateOpening(agence, dateTime);
+    }
+
+    public AgenceResponse toAgenceResponse(Agence agence, LocalDateTime referenceTime) {
+        return toResponse(agence, referenceTime);
+    }
+
+    public VehiculeFetchResult fetchAvailableVehiclesSnapshot() {
+        return fetchVehiculesWithFallback(true);
+    }
+
+    public double computeHaversineKm(double lat1, double lon1, double lat2, double lon2) {
+        return haversineKm(lat1, lon1, lat2, lon2);
     }
 
     private void applyAgenceRequest(Agence agence, AgenceRequest request) {
@@ -806,6 +822,6 @@ public class AgenceService {
         return Math.round(value * 100.0) / 100.0;
     }
 
-    private record OpeningEvaluation(boolean ouverte, String raison) {
+    public record OpeningEvaluation(boolean ouverte, String raison) {
     }
 }

@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { NgForm } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { DriveForms } from '../validation';
 import { AgenceApiService } from './agence-api.service';
@@ -12,6 +13,7 @@ import {
 import { AgencyMap, AvailableFleet } from './agency-map';
 import {
   AgenceFilterParams,
+  AgenceRecommandationResponse,
   AgenceRequest,
   AgenceResponse,
   OuvertureResponse,
@@ -21,6 +23,7 @@ import {
   ReseauStatistiquesResponse,
   RetourAutoriseResponse,
   StatutAgence,
+  TrajetAllerSimpleResponse,
   TypePointRetrait,
 } from './agence.models';
 
@@ -192,9 +195,23 @@ export class AgencesModule implements OnInit {
   protected readonly ouvertureResults = signal<Record<number, OuvertureResponse>>({});
   protected readonly retourResults = signal<Record<number, RetourAutoriseResponse>>({});
 
+  // Métiers avancés : Recommandation (/100) + Simulateur Aller-Simple OSRM + Pass PDF/QR
+  protected readonly smartTab = signal<'recommandation' | 'trajet'>('recommandation');
+  protected recoTypePoint: TypePointRetrait | '' = '';
+  protected recoAutreVille = false;
+  protected recoUseLocation = true;
+  protected readonly recoLoading = signal(false);
+  protected readonly recommandations = signal<AgenceRecommandationResponse[]>([]);
+
+  protected trajetDepartId: number | null = 1;
+  protected trajetRetourId: number | null = 3;
+  protected readonly trajetLoading = signal(false);
+  protected readonly trajetResult = signal<TrajetAllerSimpleResponse | null>(null);
+
   // Formulaire CRUD Agence
   protected editingAgenceId: number | null = null;
   protected agenceForm: AgenceRequest = this.emptyAgenceForm();
+  protected readonly savingAgence = signal(false);
 
   // Formulaire PATCH Horaires
   protected horairesTargetId: number | null = null;
@@ -209,6 +226,7 @@ export class AgencesModule implements OnInit {
   protected pointAgenceId: number | null = null;
   protected editingPointId: number | null = null;
   protected pointForm: PointRetraitRequest = this.emptyPointForm();
+  protected readonly savingPoint = signal(false);
 
   protected readonly statuts: StatutAgence[] = [
     'ACTIVE',
@@ -323,6 +341,12 @@ export class AgencesModule implements OnInit {
         if (this.pointAgenceId === null && list.length > 0) {
           this.pointAgenceId = list[0].id;
         }
+        if (list.length > 0 && !list.some((a) => a.id === this.trajetDepartId)) {
+          this.trajetDepartId = list[0].id;
+        }
+        if (list.length > 1 && !list.some((a) => a.id === this.trajetRetourId)) {
+          this.trajetRetourId = list[Math.min(2, list.length - 1)].id;
+        }
       },
       error: (err) => {
         this.loading.set(false);
@@ -386,35 +410,30 @@ export class AgencesModule implements OnInit {
   }
 
   protected useBrowserLocation(): void {
-    const fallbackByIp = async () => {
-      for (const url of ['https://get.geojs.io/v1/ip/geo.json', 'https://ipwho.is/']) {
-        try {
-          const ctrl = new AbortController();
-          const t = setTimeout(() => ctrl.abort(), 5000);
-          const res = await fetch(url, { signal: ctrl.signal });
-          clearTimeout(t);
-          if (!res.ok) continue;
-          const d = (await res.json()) as Record<string, unknown>;
-          const lat = Number(d['latitude']);
-          const lon = Number(d['longitude']);
-          if (d['success'] !== false && Number.isFinite(lat) && Number.isFinite(lon)) {
-            this.proxLat = Number(lat.toFixed(4));
-            this.proxLng = Number(lon.toFixed(4));
+    const useSavedOrPrompt = () => {
+      try {
+        const saved = localStorage.getItem('driveaway.userPos.v2');
+        if (saved) {
+          const parsed = JSON.parse(saved) as { latitude?: number; longitude?: number };
+          if (Number.isFinite(parsed.latitude) && Number.isFinite(parsed.longitude)) {
+            this.proxLat = Number(parsed.latitude!.toFixed(4));
+            this.proxLng = Number(parsed.longitude!.toFixed(4));
             this.searchProximite();
             return;
           }
-        } catch {
-          // try next
         }
+      } catch {
+        // ignore storage errors
       }
       this.problem.set({
-        title: 'Position indisponible',
-        detail: 'Saisissez une latitude/longitude ou cliquez « Placer sur la carte ».',
+        title: 'Position GPS non autorisée',
+        detail:
+          'Autorisez la localisation du navigateur, ou recherchez votre ville/quartier sur la carte ci-dessus (ex : Radès).',
       });
     };
 
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      void fallbackByIp();
+      useSavedOrPrompt();
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -423,8 +442,8 @@ export class AgencesModule implements OnInit {
         this.proxLng = Number(pos.coords.longitude.toFixed(4));
         this.searchProximite();
       },
-      () => void fallbackByIp(),
-      { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 },
+      () => useSavedOrPrompt(),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
     );
   }
 
@@ -447,9 +466,97 @@ export class AgencesModule implements OnInit {
     });
   }
 
+  protected runRecommandation(): void {
+    if (!this.api.isHttpAvailable) return;
+    this.clearMessages();
+    this.recoLoading.set(true);
+    const iso = this.checkDateHeure ? `${this.checkDateHeure}:00` : undefined;
+    this.api
+      .recommanderAgences({
+        latitude: this.recoUseLocation ? this.proxLat : null,
+        longitude: this.recoUseLocation ? this.proxLng : null,
+        dateHeure: iso,
+        autreVille: this.recoAutreVille,
+        typePoint: this.recoTypePoint,
+        limit: 3,
+      })
+      .subscribe({
+        next: (rows) => {
+          this.recommandations.set(rows);
+          this.recoLoading.set(false);
+        },
+        error: (err) => {
+          this.recoLoading.set(false);
+          this.problem.set(this.api.extractProblem(err));
+        },
+      });
+  }
+
+  protected runTrajetAllerSimple(): void {
+    if (!this.api.isHttpAvailable || this.trajetDepartId === null || this.trajetRetourId === null) {
+      return;
+    }
+    this.clearMessages();
+    this.trajetLoading.set(true);
+    this.api.calculerTrajet(this.trajetDepartId, this.trajetRetourId).subscribe({
+      next: (res) => {
+        this.trajetResult.set(res);
+        this.trajetLoading.set(false);
+      },
+      error: (err) => {
+        this.trajetLoading.set(false);
+        this.problem.set(this.api.extractProblem(err));
+      },
+    });
+  }
+
+  protected clearTrajet(): void {
+    this.trajetResult.set(null);
+  }
+
+  protected passPdfUrl(agenceId: number, pointId: number): string {
+    return this.api.passPdfUrl(agenceId, pointId);
+  }
+
+  protected formatDuration(minutes: number): string {
+    if (minutes <= 0) return '0 min';
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return h > 0 ? `${h} h ${String(m).padStart(2, '0')} min` : `${m} min`;
+  }
+
+  protected simulatedRouteLabel(): string {
+    const tr = this.trajetResult();
+    if (!tr) return '';
+    return `${tr.agenceDepartNom} → ${tr.agenceRetourNom} · ${tr.distanceRouteKm} km · ${this.formatDuration(tr.dureeMinutes)} · ${tr.fraisAllerSimpleDt} DT`;
+  }
+
   // ==================== CRUD Agences ====================
 
-  protected startEditAgence(agence: AgenceResponse): void {
+  protected isBlank(value: unknown): boolean {
+    return value === null || value === undefined || String(value).trim() === '';
+  }
+
+  protected onOuvert24hChange(open24h: boolean): void {
+    if (open24h) {
+      this.agenceForm.heureOuverture = '00:00';
+      this.agenceForm.heureFermeture = '23:59';
+    }
+  }
+
+  protected onPointRetourChange(retour: boolean): void {
+    if (!retour) {
+      this.pointForm.autreVilleAutorise = false;
+    }
+  }
+
+  protected onPointInterChange(inter: boolean): void {
+    if (inter) {
+      this.pointForm.retourAutorise = true;
+    }
+  }
+
+  protected startEditAgence(agence: AgenceResponse, formEl?: HTMLElement, form?: NgForm): void {
     this.clearMessages();
     this.editingAgenceId = agence.id;
     this.agenceForm = {
@@ -465,16 +572,21 @@ export class AgencesModule implements OnInit {
       latitude: agence.latitude,
       longitude: agence.longitude,
     };
+    this.clearFormErrors(form);
+    this.focusForm(formEl);
   }
 
-  protected cancelEditAgence(): void {
+  protected cancelEditAgence(form?: NgForm): void {
     this.editingAgenceId = null;
     this.agenceForm = this.emptyAgenceForm();
+    this.clearFormErrors(form);
   }
 
-  protected submitAgence(): void {
-    if (!this.api.isHttpAvailable) return;
+  protected submitAgence(form?: NgForm): void {
+    if (!this.api.isHttpAvailable || this.savingAgence()) return;
     this.clearMessages();
+    this.savingAgence.set(true);
+    const wasEditing = this.editingAgenceId !== null;
     const payload: AgenceRequest = {
       ...this.agenceForm,
       heureOuverture: this.normalizeTime(this.agenceForm.heureOuverture),
@@ -490,16 +602,20 @@ export class AgencesModule implements OnInit {
 
     obs.subscribe({
       next: (saved) => {
+        this.savingAgence.set(false);
         this.successMessage.set(
-          this.editingAgenceId !== null
+          wasEditing
             ? `Agence « ${saved.nom} » mise à jour.`
             : `Agence « ${saved.nom} » créée avec succès.`,
         );
-        this.cancelEditAgence();
+        this.cancelEditAgence(form);
         this.loadAgences();
         this.loadStatistiques();
       },
-      error: (err) => this.problem.set(this.api.extractProblem(err)),
+      error: (err) => {
+        this.savingAgence.set(false);
+        this.problem.set(this.api.extractProblem(err));
+      },
     });
   }
 
@@ -562,7 +678,7 @@ export class AgencesModule implements OnInit {
 
   // ==================== CRUD Points de retrait ====================
 
-  protected startEditPoint(point: PointRetraitResponse): void {
+  protected startEditPoint(point: PointRetraitResponse, formEl?: HTMLElement, form?: NgForm): void {
     this.clearMessages();
     this.pointAgenceId = point.agenceId;
     this.editingPointId = point.id;
@@ -579,16 +695,21 @@ export class AgencesModule implements OnInit {
       latitude: point.latitude,
       longitude: point.longitude,
     };
+    this.clearFormErrors(form);
+    this.focusForm(formEl);
   }
 
-  protected cancelEditPoint(): void {
+  protected cancelEditPoint(form?: NgForm): void {
     this.editingPointId = null;
     this.pointForm = this.emptyPointForm();
+    this.clearFormErrors(form);
   }
 
-  protected submitPoint(): void {
-    if (!this.api.isHttpAvailable || this.pointAgenceId === null) return;
+  protected submitPoint(form?: NgForm): void {
+    if (!this.api.isHttpAvailable || this.pointAgenceId === null || this.savingPoint()) return;
     this.clearMessages();
+    this.savingPoint.set(true);
+    const wasEditing = this.editingPointId !== null;
     const payload: PointRetraitRequest = {
       ...this.pointForm,
       latitude: this.toNullableNumber(this.pointForm.latitude),
@@ -602,16 +723,20 @@ export class AgencesModule implements OnInit {
 
     obs.subscribe({
       next: (saved) => {
+        this.savingPoint.set(false);
         this.successMessage.set(
-          this.editingPointId !== null
+          wasEditing
             ? `Point « ${saved.nom} » mis à jour.`
             : `Point « ${saved.nom} » ajouté à l’agence.`,
         );
-        this.cancelEditPoint();
+        this.cancelEditPoint(form);
         this.loadAgences();
         this.loadStatistiques();
       },
-      error: (err) => this.problem.set(this.api.extractProblem(err)),
+      error: (err) => {
+        this.savingPoint.set(false);
+        this.problem.set(this.api.extractProblem(err));
+      },
     });
   }
 
@@ -621,16 +746,22 @@ export class AgencesModule implements OnInit {
   ): void {
     if (!this.api.isHttpAvailable) return;
     this.clearMessages();
-    this.api
-      .updatePointParametres(point.agenceId, point.id, { [field]: !point[field] })
-      .subscribe({
-        next: (updated) => {
-          this.successMessage.set(`Paramètre « ${field} » mis à jour sur « ${updated.nom} ».`);
-          this.loadAgences();
-          this.loadStatistiques();
-        },
-        error: (err) => this.problem.set(this.api.extractProblem(err)),
-      });
+    const nextValue = !point[field];
+    const patch: Record<string, boolean> = { [field]: nextValue };
+    if (field === 'retourAutorise' && !nextValue && point.autreVilleAutorise) {
+      patch['autreVilleAutorise'] = false;
+    }
+    if (field === 'autreVilleAutorise' && nextValue && !point.retourAutorise) {
+      patch['retourAutorise'] = true;
+    }
+    this.api.updatePointParametres(point.agenceId, point.id, patch).subscribe({
+      next: (updated) => {
+        this.successMessage.set(`Paramètre « ${field} » mis à jour sur « ${updated.nom} ».`);
+        this.loadAgences();
+        this.loadStatistiques();
+      },
+      error: (err) => this.problem.set(this.api.extractProblem(err)),
+    });
   }
 
   protected removePoint(point: PointRetraitResponse): void {
@@ -679,6 +810,28 @@ export class AgencesModule implements OnInit {
   private clearMessages(): void {
     this.problem.set(null);
     this.successMessage.set('');
+  }
+
+  private clearFormErrors(form?: NgForm): void {
+    if (!form) return;
+    const reset = () => {
+      form.form.markAsPristine();
+      form.form.markAsUntouched();
+      Object.values(form.controls).forEach((c) => {
+        c.markAsPristine();
+        c.markAsUntouched();
+      });
+    };
+    reset();
+    queueMicrotask(reset);
+  }
+
+  private focusForm(el?: HTMLElement): void {
+    if (!el) return;
+    el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => {
+      el.querySelector<HTMLInputElement>('input:not([disabled])')?.focus?.({ preventScroll: true });
+    }, 180);
   }
 
   private filterFallback(): AgenceResponse[] {
