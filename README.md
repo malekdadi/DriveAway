@@ -278,6 +278,7 @@ Pop-Location
 | **Netflix Eureka Registry** | `http://localhost:8761` | Registre de découverte (8 services `UP`) |
 | **RabbitMQ Management** | `http://localhost:15672` | `guest` / `guest` |
 | **Keycloak Admin Console** | `http://localhost:8089` | `admin` / `admin` *(realm `driveaway`)* |
+| **Consoles H2 (H2 Services)** | `http://localhost:8087/h2-console` (`vehiculedb`) · `:8085/h2-console` (`agencedb`) · `:8086/h2-console` (`maintenancedb`) · `:8081/h2-console` (`userdb`) | User `sa` · Password vide *(remarque : `agencedb` et `maintenancedb` autorisent aussi les connexions Docker distantes `web-allow-others=true`)* |
 | **Prometheus / Grafana** *(optionnel)* | `:9090` / `:3000` | Lancer avec `--profile monitoring` (`admin` / `admin`) |
 
 ---

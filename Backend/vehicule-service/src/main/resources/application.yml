@@ -32,6 +32,8 @@ spring:
     console:
       enabled: true
       path: /h2-console
+      settings:
+        web-allow-others: ${H2_WEB_ALLOW_OTHERS:true}
 
   # --- Multipart File Upload Limits ---
   servlet:
