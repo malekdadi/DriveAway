@@ -39,6 +39,10 @@ export interface ClientMaintenanceRequest {
   preferredDate: string;
   details: string | null;
   createdAt: string;
+  agenceId?: number | null;
+  pointRetraitId?: number | null;
+  pointRetrait?: string | null;
+  vehiculeId?: number | null;
 }
 
 export interface CreateClientMaintenanceRequest {
@@ -47,6 +51,10 @@ export interface CreateClientMaintenanceRequest {
   agency: string;
   preferredDate: string;
   details: string;
+  agenceId?: number | null;
+  pointRetraitId?: number | null;
+  pointRetrait?: string | null;
+  vehiculeId?: number | null;
 }
 
 export interface OpenStreetMapGarage {

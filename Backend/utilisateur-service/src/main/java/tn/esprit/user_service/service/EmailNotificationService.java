@@ -23,11 +23,25 @@ public class EmailNotificationService {
     @Value("${app.mail.from:noreply@driveaway.tn}")
     private String fromAddress;
 
+    @Value("${spring.mail.username:}")
+    private String smtpUsername;
+
+    @Value("${spring.mail.password:}")
+    private String smtpPassword;
+
+    private boolean isLiveMailReady() {
+        boolean credentialsPresent = smtpUsername != null && !smtpUsername.isBlank()
+                && !"your-email@gmail.com".equalsIgnoreCase(smtpUsername.trim())
+                && smtpPassword != null && !smtpPassword.isBlank()
+                && !"your-app-password".equalsIgnoreCase(smtpPassword.trim());
+        return mailSender != null && (mailEnabled || credentialsPresent);
+    }
+
     public boolean envoyerEmail(String to, String subject, String body) {
         if (to == null || to.isBlank()) {
             return false;
         }
-        if (!mailEnabled || mailSender == null) {
+        if (!isLiveMailReady()) {
             log.info("[MAIL-SIMULATION] To: {} | Subject: {} | Body: {}", to, subject, body);
             return true;
         }
@@ -62,5 +76,14 @@ public class EmailNotificationService {
                 + "Détail : " + raison + "\n\n"
                 + "L'équipe DriveAway";
         envoyerEmail(user.getEmail(), subject, body);
+    }
+
+    public boolean envoyerEmailConnexionGoogle(User user) {
+        String subject = "Connexion à DriveAway via Google";
+        String body = "Bonjour " + user.getPrenom() + " " + user.getNom() + ",\n\n"
+                + "Une connexion à votre compte DriveAway via Google vient d'être effectuée avec succès.\n"
+                + "Si vous n'êtes pas à l'origine de cette connexion, contactez immédiatement notre support.\n\n"
+                + "L'équipe DriveAway";
+        return envoyerEmail(user.getEmail(), subject, body);
     }
 }

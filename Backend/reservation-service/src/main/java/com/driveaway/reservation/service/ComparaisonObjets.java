@@ -29,15 +29,15 @@ final class ComparaisonObjets {
             "agence", "location", "couleur", "marque", "hier", "bonjour", "merci", "cote", "gauche", "droite");
 
     static {
-        objets(CategorieObjet.LUNETTES, "lunette");
-        objets(CategorieObjet.TELEPHONE, "telephone", "smartphone", "iphone", "gsm");
-        objets(CategorieObjet.CLES, "cle", "clef", "trousseau");
-        objets(CategorieObjet.PORTEFEUILLE, "portefeuille", "portemonnaie");
-        objets(CategorieObjet.SAC, "sac", "valise", "cartable", "sacoche");
-        objets(CategorieObjet.VETEMENT, "veste", "manteau", "pull", "echarpe", "casquette", "chaussure");
-        objets(CategorieObjet.BIJOU, "montre", "bague", "collier", "bracelet");
-        objets(CategorieObjet.DOCUMENT, "passeport", "livre", "cahier");
-        objets(CategorieObjet.ELECTRONIQUE, "ordinateur", "tablette", "chargeur", "ecouteur");
+        objets(CategorieObjet.LUNETTES, "lunette", "solaire");
+        objets(CategorieObjet.TELEPHONE, "telephone", "smartphone", "iphone", "gsm", "samsung", "galaxy", "xiaomi");
+        objets(CategorieObjet.CLES, "cle", "clef", "trousseau", "telecommande");
+        objets(CategorieObjet.PORTEFEUILLE, "portefeuille", "portemonnaie", "portecarte");
+        objets(CategorieObjet.SAC, "sac", "valise", "cartable", "sacoche", "pochette", "bagage");
+        objets(CategorieObjet.VETEMENT, "veste", "manteau", "pull", "echarpe", "casquette", "chaussure", "blouson");
+        objets(CategorieObjet.BIJOU, "montre", "bague", "collier", "bracelet", "rolex");
+        objets(CategorieObjet.DOCUMENT, "passeport", "livre", "cahier", "dossier", "carte");
+        objets(CategorieObjet.ELECTRONIQUE, "ordinateur", "tablette", "chargeur", "ecouteur", "airpod", "laptop", "ipad", "cable");
         objets(CategorieObjet.ENFANT, "doudou", "jouet", "biberon", "poussette");
         objets(CategorieObjet.AUTRE, "parapluie", "bouteille", "gourde", "thermos");
         couleurs(CouleurObjet.NOIR, "noir", "noire");

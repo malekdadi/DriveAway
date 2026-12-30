@@ -19,12 +19,20 @@ public record VehiculeDto(
         Categorie categorie,
         Integer annee,
         Integer prixJournalier,
-        List<String> images
+        List<String> images,
+        Long idAgence,
+        Long idPointRetrait
 ) {
 
     public VehiculeDto(Long idVehicule, String immatriculation, String marque, String modele,
                        Integer kilometrage, String statut, Categorie categorie) {
-        this(idVehicule, immatriculation, marque, modele, kilometrage, statut, categorie, null, null, List.of());
+        this(idVehicule, immatriculation, marque, modele, kilometrage, statut, categorie, null, null, List.of(), null, null);
+    }
+
+    public VehiculeDto(Long idVehicule, String immatriculation, String marque, String modele,
+                       Integer kilometrage, String statut, Categorie categorie,
+                       Integer annee, Integer prixJournalier, List<String> images) {
+        this(idVehicule, immatriculation, marque, modele, kilometrage, statut, categorie, annee, prixJournalier, images, null, null);
     }
 
     /** Catégorie telle que renvoyée par vehicule-service. */

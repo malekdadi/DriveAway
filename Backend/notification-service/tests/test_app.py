@@ -88,9 +88,15 @@ def test_normalize_reservation_and_plain_user_events():
     assert otp["type"] == "CONTRAT"
     assert "482910" in otp["message"]
 
-    user_evt = RabbitMQNotificationWorker._normalize_event(
+    user_ignored = RabbitMQNotificationWorker._normalize_event(
         "notification.user",
         "USER_CREATED | idUser=7 | nom=Sami | email=sami@driveaway.tn | role=CLIENT",
+    )
+    assert user_ignored is None
+
+    user_evt = RabbitMQNotificationWorker._normalize_event(
+        "notification.user",
+        "USER_BLOCKED | idUser=7 | email=sami@driveaway.tn",
     )
     assert user_evt["destinataire"] == "sami@driveaway.tn"
     assert user_evt["sourceService"] == "utilisateur-service"

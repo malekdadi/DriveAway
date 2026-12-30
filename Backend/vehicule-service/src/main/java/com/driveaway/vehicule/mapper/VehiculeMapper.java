@@ -48,6 +48,8 @@ public final class VehiculeMapper {
         vehicule.setPrixJournalier(request.prixJournalier());
         vehicule.setStatut(request.statut());
         vehicule.setCategorie(categorie);
+        vehicule.setIdAgence(request.idAgence());
+        vehicule.setIdPointRetrait(request.idPointRetrait());
     }
 
     public static VehiculeResponse toResponse(Vehicule vehicule) {
@@ -61,7 +63,9 @@ public final class VehiculeMapper {
                 vehicule.getPrixJournalier(),
                 vehicule.getStatut(),
                 vehicule.getImageList(),
-                toResponse(vehicule.getCategorie())
+                toResponse(vehicule.getCategorie()),
+                vehicule.getIdAgence(),
+                vehicule.getIdPointRetrait()
         );
     }
 }

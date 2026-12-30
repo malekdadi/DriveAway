@@ -34,6 +34,12 @@ public class Vehicule {
     @Column(length = 2000)
     private String images;
 
+    @Column(name = "id_agence")
+    private Long idAgence;
+
+    @Column(name = "id_point_retrait")
+    private Long idPointRetrait;
+
     /** Owning side: many vehicles belong to one category. */
     @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "id_categorie", nullable = false)
@@ -71,6 +77,12 @@ public class Vehicule {
 
     public String getImages() { return images; }
     public void setImages(String images) { this.images = images; }
+
+    public Long getIdAgence() { return idAgence; }
+    public void setIdAgence(Long idAgence) { this.idAgence = idAgence; }
+
+    public Long getIdPointRetrait() { return idPointRetrait; }
+    public void setIdPointRetrait(Long idPointRetrait) { this.idPointRetrait = idPointRetrait; }
 
     /** Helper: returns image URLs as a list */
     public java.util.List<String> getImageList() {

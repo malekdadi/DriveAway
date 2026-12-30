@@ -11,11 +11,11 @@
         class="cm-button"
         type="button"
         aria-controls="cm-request"
-        [attr.aria-expanded]="requestFormOpen"
+        [attr.aria-expanded]="requestFormOpen()"
         (click)="toggleRequestForm()"
       >
-        {{ requestFormOpen ? 'Fermer le formulaire' : 'Demander un entretien' }}
-        <span aria-hidden="true">{{ requestFormOpen ? '×' : '→' }}</span>
+        {{ requestFormOpen() ? 'Fermer le formulaire' : 'Demander un entretien' }}
+        <span aria-hidden="true">{{ requestFormOpen() ? '×' : '→' }}</span>
       </button>
     </div>
     <div class="cm-hero-icon" aria-hidden="true"><span class="icon">car_repair</span></div>
@@ -26,14 +26,14 @@
       <button
         type="button"
         class="cm-card"
-        [class.selected]="request.service === service.title"
-        [attr.aria-pressed]="request.service === service.title"
+        [class.selected]="selectedService() === service.title"
+        [attr.aria-pressed]="selectedService() === service.title"
         (click)="selectService(service.title)"
       >
         <span class="icon cm-service-icon" aria-hidden="true">{{ service.icon }}</span>
         <h3>{{ service.title }}</h3>
         <p>{{ service.text }}</p>
-        <span class="cm-card-action">{{ request.service === service.title ? 'Sélectionné' : 'Choisir cette prestation' }}</span>
+        <span class="cm-card-action">{{ selectedService() === service.title ? 'Sélectionné' : 'Choisir cette prestation' }}</span>
       </button>
     }
   </div>
@@ -47,55 +47,87 @@
         </div>
         <span class="icon" aria-hidden="true">event_available</span>
       </div>
-      @if (requestFormOpen) {
+      @if (requestFormOpen()) {
         <p class="cm-selected-service">
           <span class="icon" aria-hidden="true">check_circle</span>
-          Prestation choisie : <strong>{{ request.service }}</strong>
+          Prestation choisie : <strong>{{ selectedService() }}</strong>
         </p>
         @if (auth.user()?.role === 'CLIENT') {
-          <form class="cm-form" (ngSubmit)="submitRequest()">
+          <form daForm class="cm-form" (validSubmit)="submitRequest()">
           <label>
-            Véhicule concerné
-            <input
-              name="vehicle"
-              [(ngModel)]="request.vehicle"
-              placeholder="Ex. Peugeot 3008 · 245 TU 8910"
-              required
-            />
-          </label>
-          <label>
-            Agence souhaitée
-            <select name="agency" [(ngModel)]="request.agency" required>
-              @for (agency of agencies; track agency) {
-                <option [value]="agency">{{ agency }}</option>
+            Agence souhaitée *
+            <select
+              daField="choice"
+              name="agency"
+              [ngModel]="selectedAgenceId()"
+              (ngModelChange)="onAgenceChange($event)"
+            >
+              <option [ngValue]="null" disabled>Choisir une agence active</option>
+              @for (ag of agences(); track ag.id) {
+                <option [ngValue]="ag.id">
+                  {{ ag.nom }} · {{ ag.ville }}{{ ag.ouverteMaintenant ? ' (Ouverte)' : ' (Fermée)' }}
+                </option>
               }
             </select>
           </label>
           <label>
-            Date et heure souhaitées
+            Point de retrait *
+            <select
+              daField="choice"
+              name="pointRetrait"
+              [ngModel]="selectedPointId()"
+              (ngModelChange)="onPointChange($event)"
+            >
+              <option [ngValue]="null" disabled>Choisir un point de retrait</option>
+              @for (pt of pointsForAgence(); track pt.id) {
+                <option [ngValue]="pt.id">{{ pt.nom }} · {{ pt.typePoint }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Véhicule concerné *
+            <select
+              daField="choice"
+              name="vehicle"
+              [ngModel]="selectedVehiculeId()"
+              (ngModelChange)="selectedVehiculeId.set($event != null ? +$event : null)"
+            >
+              <option [ngValue]="null" disabled>Choisir le véhicule rattaché</option>
+              @for (v of vehiclesForPoint(); track v.idVehicule) {
+                <option [ngValue]="v.idVehicule">
+                  {{ v.marque }} {{ v.modele }} · {{ v.immatriculation }} ({{ v.statut }})
+                </option>
+              }
+            </select>
+          </label>
+          <label>
+            Date et heure souhaitées *
             <input
+              daField="datetime"
               name="preferredDate"
               type="datetime-local"
-              [(ngModel)]="request.preferredDate"
-              required
+              [min]="minDateTime"
+              [(ngModel)]="preferredDate"
             />
           </label>
           <label class="cm-full">
-            Décrivez votre besoin
+            Décrivez votre besoin *
             <textarea
+              daField="text"
+              [limit]="2000"
               name="details"
-              [(ngModel)]="request.details"
+              [(ngModel)]="details"
               rows="3"
-              placeholder="Décrivez le contrôle ou le problème constaté."
+              placeholder="Décrivez le contrôle ou le problème constaté (min. 3 caractères)."
             ></textarea>
           </label>
-          <button class="cm-button" type="submit" [disabled]="submitting">
-            {{ submitting ? 'Enregistrement...' : 'Ajouter ma demande' }}
+          <button class="cm-button" type="submit" [disabled]="submitting() || !vehiclesForPoint().length">
+            {{ submitting() ? 'Enregistrement...' : 'Ajouter ma demande' }}
             <span aria-hidden="true">→</span>
           </button>
           </form>
-          @if (notice) {
-            <p class="cm-notice" role="status">{{ notice }}</p>
+          @if (notice()) {
+            <p class="cm-notice" [class.error]="noticeError()" role="status">{{ notice() }}</p>
           }
         } @else {
           <div class="cm-signin">
@@ -115,17 +147,17 @@
           <p class="cm-eyebrow">ESPACE CLIENT</p>
           <h3>Mes demandes</h3>
         </div>
-        <span class="cm-count">{{ requests.length }}</span>
+        <span class="cm-count">{{ requests().length }}</span>
       </div>
-      @if (requests.length) {
+      @if (requests().length) {
         <ul class="cm-request-list">
-          @for (item of requests; track item.id) {
+          @for (item of requests(); track item.id) {
             <li>
               <span class="icon" aria-hidden="true">pending_actions</span>
               <div>
                 <strong>{{ item.service }}</strong>
                 <small>
-                  {{ item.vehicle }} · {{ item.agency }} ·
+                  {{ item.vehicle }} · {{ item.agency }}{{ item.pointRetrait ? ' (' + item.pointRetrait + ')' : '' }} ·
                   {{ item.preferredDate | date: 'dd/MM/yyyy à HH:mm' }}
                 </small>
                 @if (item.details) {

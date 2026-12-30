@@ -1,5 +1,6 @@
 import { Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { Observable, Subscription, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { AgenceResponse } from '../agences/agence.models';
 import { Feedback } from '../feedback';
@@ -139,13 +140,38 @@ export class BookingWizard extends Workspace {
 
   private calendarRequest?: Subscription;
   private extrasRequest?: Subscription;
+  private readonly router = inject(Router, { optional: true });
+
+  goToBilling() {
+    const r = this.result();
+    const o = this.offer();
+    if (!r || !this.router) return;
+    void this.router.navigate(['/facturation'], {
+      queryParams: {
+        reservationId: r.id,
+        vehiculeId: this.car()?.id,
+        depart: o?.dateDebut,
+        retour: o?.dateFin,
+        montant: r.total,
+      },
+    });
+  }
 
   readonly categories = computed(() => [
     'Toutes',
     ...new Set(this.bookable().map((c) => c.categorie)),
   ]);
   private readonly bookable = computed(() =>
-    this.cars().filter((c) => c.prix && (c.disponible || c.id === this.editing()?.vehiculeId)),
+    this.cars().filter((c) => {
+      if (!c.prix) return false;
+      const isEditableCurrent = c.id === this.editing()?.vehiculeId;
+      if (!c.disponible && !isEditableCurrent) return false;
+      const pickupId = this.pickup();
+      if (pickupId != null && c.idAgence != null && c.idAgence !== pickupId && !isEditableCurrent) {
+        return false;
+      }
+      return true;
+    }),
   );
   readonly shown = computed(() =>
     this.bookable()
@@ -270,6 +296,9 @@ export class BookingWizard extends Workspace {
   choose(car: RentCar) {
     if (car.id !== this.car()?.id) this.offer.set(null);
     this.car.set(car);
+    if (car.idAgence != null && this.agencies().some((a) => a.id === car.idAgence)) {
+      this.pickup.set(car.idAgence);
+    }
     this.go(1);
   }
 

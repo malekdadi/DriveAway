@@ -115,7 +115,7 @@
         }
         <div class="identity">
           <b>{{ user.initials }}</b><span
-            >{{ user.name }}<small [class.danger]="auth.admin()">{{ user.role }}</small></span
+            >{{ user.name }}<small [class.danger]="auth.admin()">{{ user.role }}{{ auth.sessionCountdown() ? ' · ' + auth.sessionCountdown() : '' }}</small></span
           >
         </div>
         <button class="mini" aria-label="Déconnexion" title="Déconnexion" (click)="auth.logout()">

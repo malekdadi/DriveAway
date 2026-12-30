@@ -129,9 +129,13 @@ public class GoogleAuthController {
                     }
 
                     String localPart = email.contains("@") ? email.substring(0, email.indexOf('@')) : email;
-                    String prenom = firstNonBlank(stringVal(profile.get("given_name")),
-                            stringVal(profile.get("name")), localPart, "Client");
-                    String nom = firstNonBlank(stringVal(profile.get("family_name")), "DriveAway");
+                    String prenom = sanitizePersonName(
+                            firstNonBlank(stringVal(profile.get("given_name")),
+                                    stringVal(profile.get("name")), localPart, "Client"),
+                            "Client");
+                    String nom = sanitizePersonName(
+                            firstNonBlank(stringVal(profile.get("family_name")), "DriveAway"),
+                            "DriveAway");
 
                     return Mono.just(new GoogleProfile(email, prenom, nom));
                 });
@@ -187,7 +191,7 @@ public class GoogleAuthController {
 
                     String secret = generateSecret();
                     Mono<Void> ensureBusinessUser = hasBusinessUser
-                            ? Mono.empty()
+                            ? notifyGoogleLogin(profile.email())
                             : createBusinessUser(profile, keycloakId).then();
 
                     return resetKeycloakPassword(adminToken, keycloakId, secret)
@@ -421,6 +425,17 @@ public class GoogleAuthController {
                 .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {});
     }
 
+    private Mono<Void> notifyGoogleLogin(String email) {
+        return loadBalancedClient.post()
+                .uri("http://UTILISATEUR-SERVICE/api/users/google-login-email")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("email", email))
+                .retrieve()
+                .toBodilessEntity()
+                .onErrorResume(ex -> Mono.empty())
+                .then();
+    }
+
     private Mono<ResponseEntity<Map<String, Object>>> exchangePasswordGrant(String username, String secret) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("grant_type", "password");
@@ -483,6 +498,16 @@ public class GoogleAuthController {
             }
         }
         return "";
+    }
+
+    private static String sanitizePersonName(String raw, String fallback) {
+        if (isBlank(raw)) {
+            return fallback;
+        }
+        String cleaned = raw.replaceAll("[^\\p{L} '\\-]", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+        return cleaned.isEmpty() ? fallback : cleaned;
     }
 
     private static boolean isBlank(String s) {

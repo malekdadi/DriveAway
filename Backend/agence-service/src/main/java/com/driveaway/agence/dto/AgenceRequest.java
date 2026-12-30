@@ -11,17 +11,21 @@ public record AgenceRequest(
 
         @Schema(description = "Nom de l'agence (unique dans une même ville)", example = "Tunis-Carthage", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank(message = "Le nom de l'agence est obligatoire")
-        @Size(max = 100, message = "Le nom ne doit pas dépasser 100 caractères")
+        @Size(min = 2, max = 100, message = "Le nom doit contenir entre 2 et 100 caractères")
+        @Pattern(regexp = "^(?=.*\\p{L})[\\p{L}\\p{M}\\p{N}\\s'’\\-]{2,100}$",
+                message = "Le nom de l'agence doit contenir des lettres")
         String nom,
 
         @Schema(description = "Adresse postale complète", example = "Aéroport International Tunis-Carthage, Zone Arrivées", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank(message = "L'adresse est obligatoire")
-        @Size(max = 255, message = "L'adresse ne doit pas dépasser 255 caractères")
+        @Size(min = 4, max = 255, message = "L'adresse doit contenir entre 4 et 255 caractères")
         String adresse,
 
         @Schema(description = "Ville de l'agence", example = "Tunis", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank(message = "La ville est obligatoire")
-        @Size(max = 100, message = "La ville ne doit pas dépasser 100 caractères")
+        @Size(min = 2, max = 100, message = "La ville doit contenir entre 2 et 100 caractères")
+        @Pattern(regexp = "^[\\p{L}\\p{M}][\\p{L}\\p{M}\\s'’\\-]{1,99}$",
+                message = "La ville ne doit contenir que des lettres (pas de chiffres)")
         String ville,
 
         @Schema(description = "Numéro de téléphone joignable", example = "+216 71 755 000", requiredMode = Schema.RequiredMode.REQUIRED)

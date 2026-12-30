@@ -44,17 +44,6 @@ public class UserService {
         }
 
         User savedUser = userRepository.save(user);
-
-        String eventMessage = String.format(
-                "USER_CREATED | idUser=%d | nom=%s | prenom=%s | email=%s | statut=%s | role=%s",
-                savedUser.getIdUser(),
-                savedUser.getNom(),
-                savedUser.getPrenom(),
-                savedUser.getEmail(),
-                savedUser.getStatut(),
-                savedUser.getRole()
-        );
-        safeNotify(eventMessage);
         emailNotificationService.envoyerEmailBienvenue(savedUser);
 
         return savedUser;

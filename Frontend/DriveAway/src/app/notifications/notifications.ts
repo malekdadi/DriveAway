@@ -158,14 +158,35 @@ export class Notifications {
 
   markAllRead() {
     if (this.count() === 0) return;
-    const email = this.auth.user()?.email;
-    const params: Record<string, string> = this.isAdmin()
-      ? {}
-      : { destinataire: email || '', includeBroadcast: 'true' };
+    const email = this.auth.user()?.email || this.auth.user()?.name || '';
+    const role = this.isAdmin() ? 'ADMIN' : 'CLIENT';
+    const params: Record<string, string> = {
+      destinataire: email,
+      role,
+      includeBroadcast: 'true',
+    };
     this.api.patch<{ updated: number }>('/api/notifications/tout-lire', {}, { params }).subscribe({
       next: () => this.items.update((items) => items.map((n) => ({ ...n, statut: 'LUE' }))),
       error: () => this.error.set('Action impossible pour le moment.'),
     });
+  }
+
+  clearAll() {
+    if (this.items().length === 0) return;
+    const email = this.auth.user()?.email || this.auth.user()?.name || '';
+    if (!email) return;
+    const role = this.isAdmin() ? 'ADMIN' : 'CLIENT';
+    this.api
+      .delete<{ cleared: number }>('/api/notifications/tout-effacer', {
+        params: { destinataire: email, role, includeBroadcast: 'true' },
+      })
+      .subscribe({
+        next: () => {
+          this.items.set([]);
+          this.dismissToast();
+        },
+        error: () => this.error.set('Impossible d’effacer les notifications.'),
+      });
   }
 
   remove(item: Notice) {
@@ -269,13 +290,17 @@ export class Notifications {
   }
 
   private buildFetchStream(isInitial: boolean) {
-    const email = this.auth.user()?.email;
+    const email = this.auth.user()?.email || this.auth.user()?.name;
     const admin = this.isAdmin();
     if (!email && !admin) return EMPTY;
 
-    const params: Record<string, string> = admin
-      ? {}
-      : { destinataire: email!, includeBroadcast: 'true' };
+    const targetEmail = email || 'admin@driveaway.tn';
+    const role = admin ? 'ADMIN' : 'CLIENT';
+    const params: Record<string, string> = {
+      destinataire: targetEmail,
+      role,
+      includeBroadcast: 'true',
+    };
 
     return this.api.get<Notice[]>('/api/notifications', { params }).pipe(
       catchError(() => {
@@ -283,14 +308,25 @@ export class Notifications {
         return EMPTY;
       }),
       exhaustMap((list) => {
-        const scoped = list.filter(
-          (n) =>
-            admin ||
+        const scoped = list.filter((n) => {
+          if (n.titre?.toUpperCase().startsWith('USER_CREATED')) return false;
+          const dest = (n.destinataire || '').trim();
+          const upper = dest.toUpperCase();
+          if (admin) {
+            return (
+              upper === 'ALL' ||
+              upper === 'ALL_ADMINS' ||
+              dest.toLowerCase() === 'admin@driveaway.tn' ||
+              dest.toLowerCase() === targetEmail.toLowerCase()
+            );
+          }
+          return (
             n.broadcast ||
-            n.destinataire?.toUpperCase() === 'ALL' ||
-            n.destinataire?.toUpperCase() === 'ALL_CLIENTS' ||
-            n.destinataire?.toLowerCase() === email?.toLowerCase(),
-        );
+            upper === 'ALL' ||
+            upper === 'ALL_CLIENTS' ||
+            dest.toLowerCase() === targetEmail.toLowerCase()
+          );
+        });
         this.handleIncomingNotices(scoped, isInitial);
         this.items.set(scoped);
         this.error.set('');

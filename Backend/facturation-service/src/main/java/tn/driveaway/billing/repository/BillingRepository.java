@@ -97,17 +97,27 @@ public class BillingRepository {
     public long insertInvoice(String number, String email, String account, String accountEmail,
                               String model, LocalDateTime date,
                               int days, int dailyRate, BigDecimal total) {
+        return insertInvoice(number, email, account, accountEmail, model, date, days, dailyRate, total, null);
+    }
+
+    public long insertInvoice(String number, String email, String account, String accountEmail,
+                              String model, LocalDateTime date,
+                              int days, int dailyRate, BigDecimal total, Long reservationId) {
         return insert("""
-            INSERT INTO facture (numero,email_destinataire,compte_client,email_compte,modele_vehicule,date_emission,
-                nombre_jours,prix_journalier,montant_total,reste_a_payer) VALUES (?,?,?,?,?,?,?,?,?,?)
-            """, number, email, account, accountEmail, model, date, days, dailyRate, total, total);
+            INSERT INTO facture (numero,reservation_id,email_destinataire,compte_client,email_compte,modele_vehicule,date_emission,
+                nombre_jours,prix_journalier,montant_total,reste_a_payer) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+            """, number, reservationId, email, account, accountEmail, model, date, days, dailyRate, total, total);
     }
 
     public void updateInvoice(long id, String email, String model, int days, int dailyRate, BigDecimal total) {
+        updateInvoice(id, email, model, days, dailyRate, total, null);
+    }
+
+    public void updateInvoice(long id, String email, String model, int days, int dailyRate, BigDecimal total, Long reservationId) {
         jdbc.update("""
-            UPDATE facture SET email_destinataire=?,modele_vehicule=?,nombre_jours=?,prix_journalier=?,
+            UPDATE facture SET reservation_id=COALESCE(?, reservation_id), email_destinataire=?,modele_vehicule=?,nombre_jours=?,prix_journalier=?,
                 montant_total=?,reste_a_payer=?,statut_envoi_email='EN_ATTENTE' WHERE id=?
-            """, email, model, days, dailyRate, total, total, id);
+            """, reservationId, email, model, days, dailyRate, total, total, id);
     }
 
     public void saveDates(long id, LocalDate departure, LocalDate returnDate) {
@@ -207,7 +217,8 @@ public class BillingRepository {
             rs.getBigDecimal("reste_a_payer"), rs.getString("statut_envoi_email"), rs.getBigDecimal("caution_versee"),
             rs.getString("caution_id"), rs.getLong("operations"),
             rs.getObject("date_depart", LocalDate.class), rs.getObject("date_retour", LocalDate.class),
-            rs.getString("compte_client"), rs.getString("email_compte"));
+            rs.getString("compte_client"), rs.getString("email_compte"),
+            rs.getObject("reservation_id", Long.class));
     }
 
     private Advance advance(ResultSet rs, int row) throws SQLException {

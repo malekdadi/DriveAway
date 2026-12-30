@@ -67,12 +67,21 @@ public class AuthRegistrationController {
         if (req == null || isBlank(req.nom()) || isBlank(req.prenom()) || isBlank(req.email()) || isBlank(req.password())) {
             return Mono.just(error(HttpStatus.BAD_REQUEST, "Nom, prénom, e-mail et mot de passe sont obligatoires."));
         }
+        String nom = req.nom().trim();
+        String prenom = req.prenom().trim();
+        if (!nom.matches("^[\\p{L}][\\p{L}\\s'\\-]{0,99}$") || !prenom.matches("^[\\p{L}][\\p{L}\\s'\\-]{0,99}$")) {
+            return Mono.just(error(HttpStatus.BAD_REQUEST,
+                    "Le nom et le prénom ne doivent contenir que des lettres, espaces, tirets ou apostrophes."));
+        }
         String email = req.email().trim().toLowerCase();
-        if (!email.contains("@") || email.startsWith("@") || email.endsWith("@")) {
+        if (!email.matches("^[^@\\s]+@[^@\\s]+\\.[A-Za-z]{2,}$")) {
             return Mono.just(error(HttpStatus.BAD_REQUEST, "Format d'e-mail invalide."));
         }
         if (req.password().length() < 6) {
             return Mono.just(error(HttpStatus.BAD_REQUEST, "Le mot de passe doit contenir au moins 6 caractères."));
+        }
+        if (!isBlank(req.telephone()) && !req.telephone().trim().matches("^[0-9+\\s()-]{8,20}$")) {
+            return Mono.just(error(HttpStatus.BAD_REQUEST, "Numéro de téléphone invalide."));
         }
 
         return fetchAdminToken()

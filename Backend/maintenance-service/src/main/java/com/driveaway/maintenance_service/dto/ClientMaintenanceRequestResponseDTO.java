@@ -9,5 +9,9 @@ public record ClientMaintenanceRequestResponseDTO(
         String agency,
         LocalDateTime preferredDate,
         String details,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        Long agenceId,
+        Long pointRetraitId,
+        String pointRetrait,
+        Long vehiculeId
 ) {}

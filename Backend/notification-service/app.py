@@ -120,6 +120,7 @@ def create_app(
             statut=request.args.get("statut"),
             destinataire=request.args.get("destinataire"),
             include_broadcast=include_broadcast,
+            viewer_role=request.args.get("role"),
         )
         return jsonify(items)
 
@@ -133,6 +134,9 @@ def create_app(
         destinataire = request.args.get("destinataire") or (
             payload.get("destinataire") if isinstance(payload, dict) else None
         )
+        viewer_role = request.args.get("role") or (
+            payload.get("role") if isinstance(payload, dict) else None
+        )
         include_broadcast = (
             str(request.args.get("includeBroadcast", "true")).lower() == "true"
             if destinataire
@@ -141,8 +145,25 @@ def create_app(
         updated_count = notif_store.mark_all_as_read(
             destinataire=destinataire,
             include_broadcast=include_broadcast,
+            viewer_role=viewer_role,
         )
         return jsonify({"updated": updated_count})
+
+    @app.delete("/api/notifications/tout-effacer")
+    def clear_all_notifications():
+        destinataire = request.args.get("destinataire")
+        viewer_role = request.args.get("role")
+        include_broadcast = (
+            str(request.args.get("includeBroadcast", "true")).lower() == "true"
+            if destinataire
+            else False
+        )
+        cleared_count = notif_store.clear_all_for_user(
+            destinataire=destinataire,
+            include_broadcast=include_broadcast,
+            viewer_role=viewer_role,
+        )
+        return jsonify({"cleared": cleared_count})
 
     @app.get("/api/notifications/<notif_id>")
     def get_notification(notif_id: str):

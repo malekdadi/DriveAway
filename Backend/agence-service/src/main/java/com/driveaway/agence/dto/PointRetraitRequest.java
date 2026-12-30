@@ -9,6 +9,7 @@ public record PointRetraitRequest(
 
         @Schema(description = "Libellé du point de retrait", example = "Terminal 1 — Hall Arrivées", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank(message = "Le nom du point de retrait est obligatoire")
+        @Pattern(regexp = ".*[\\p{L}].*", message = "Le nom du point de retrait doit contenir au moins une lettre")
         @Size(max = 120, message = "Le nom ne doit pas dépasser 120 caractères")
         String nom,
 

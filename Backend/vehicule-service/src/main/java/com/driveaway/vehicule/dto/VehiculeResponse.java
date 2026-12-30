@@ -35,6 +35,25 @@ public record VehiculeResponse(
         List<String> images,
 
         @Schema(description = "Category info")
-        CategorieResponse categorie
+        CategorieResponse categorie,
+
+        @Schema(example = "1", description = "Assigned agency ID")
+        Long idAgence,
+
+        @Schema(example = "1", description = "Assigned pickup point ID")
+        Long idPointRetrait
 ) {
+    public VehiculeResponse(
+            Long idVehicule,
+            String immatriculation,
+            String marque,
+            String modele,
+            Integer annee,
+            Integer kilometrage,
+            Integer prixJournalier,
+            String statut,
+            List<String> images,
+            CategorieResponse categorie) {
+        this(idVehicule, immatriculation, marque, modele, annee, kilometrage, prixJournalier, statut, images, categorie, null, null);
+    }
 }

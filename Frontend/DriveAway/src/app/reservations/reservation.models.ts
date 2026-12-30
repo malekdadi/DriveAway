@@ -243,6 +243,9 @@ export interface RentCar {
   image: string;
   prix: number | null;
   disponible: boolean;
+  statut?: string;
+  idAgence?: number | null;
+  idPointRetrait?: number | null;
 }
 
 export const base = '/api/reservations';

@@ -40,6 +40,8 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -128,6 +130,8 @@ public class ReservationService {
         r.setVehiculeId(req.vehiculeId());
         r.setAgenceRetraitId(req.agenceRetraitId());
         r.setAgenceRetourId(req.agenceRetourId() != null ? req.agenceRetourId() : req.agenceRetraitId());
+        r.setPointRetraitId(req.pointRetraitId());
+        r.setPointRetourId(req.pointRetourId() != null ? req.pointRetourId() : req.pointRetraitId());
         r.setDateDebut(req.dateDebut());
         r.setDateFin(req.dateFin());
         r.setPrixJournalier(prixJournalier);
@@ -153,6 +157,10 @@ public class ReservationService {
     @Transactional(readOnly = true)
     public boolean estDisponible(Long vehiculeId, LocalDate debut, LocalDate fin) {
         verifierDates(debut, fin);
+        VehiculeDto vehicule = vehiculeClient.getVehicule(vehiculeId);
+        if (vehicule != null && isVehiculeIndisponible(vehicule.statut())) {
+            return false;
+        }
         return !reservationRepository.existsChevauchement(vehiculeId, debut, fin, STATUTS_BLOQUANTS, null)
                 && !demandeAttenteRepository.existsOffreActive(vehiculeId, debut, fin, LocalDateTime.now());
     }
@@ -427,7 +435,8 @@ public class ReservationService {
     }
 
     /**
-     * Vérifie auprès des autres microservices (OpenFeign) que le véhicule, le client et les agences existent.
+     * Vérifie auprès des autres microservices (OpenFeign) que le véhicule est opérationnel et stationné à l'agence,
+     * que le client n'est pas bloqué, et que les agences/points de retrait & retour sont ouverts et autorisés.
      * Un 404 distant donne un 404 ici ; si un service est arrêté, son fallback laisse passer (mode dégradé).
      */
     private void verifierReferencesExternes(ReservationRequest req) {
@@ -435,12 +444,102 @@ public class ReservationService {
         if (vehicule != null) {
             log.debug("Véhicule {} vérifié : {} {} ({})", req.vehiculeId(),
                     vehicule.marque(), vehicule.modele(), vehicule.statut());
+            if (isVehiculeIndisponible(vehicule.statut())) {
+                throw new ConflictException("Le véhicule " + req.vehiculeId() + " est actuellement "
+                        + vehicule.statut() + " et ne peut pas être réservé");
+            }
+            if (vehicule.idAgence() != null && !Objects.equals(vehicule.idAgence(), req.agenceRetraitId())) {
+                throw new ConflictException("Ce véhicule est stationné dans une autre agence (agence #"
+                        + vehicule.idAgence() + ") et non à l'agence de retrait #" + req.agenceRetraitId());
+            }
+            if (req.pointRetraitId() != null && vehicule.idPointRetrait() != null
+                    && !Objects.equals(vehicule.idPointRetrait(), req.pointRetraitId())) {
+                throw new ConflictException("Ce véhicule est rattaché à un autre point de retrait (#"
+                        + vehicule.idPointRetrait() + ")");
+            }
         }
-        userClient.getUser(req.clientId());
-        agenceClient.getAgence(req.agenceRetraitId());
-        if (req.agenceRetourId() != null && !req.agenceRetourId().equals(req.agenceRetraitId())) {
-            agenceClient.getAgence(req.agenceRetourId());
+
+        Map<String, Object> user = userClient.getUser(req.clientId());
+        if (user != null && user.get("statut") != null) {
+            String userStatus = String.valueOf(user.get("statut")).trim().toUpperCase();
+            if ("BLOCKED".equals(userStatus) || "BLOQUE".equals(userStatus) || "INACTIVE".equals(userStatus)) {
+                throw new ConflictException("Le compte client est bloqué : réservation refusée");
+            }
         }
+
+        Map<String, Object> agenceRetrait = agenceClient.getAgence(req.agenceRetraitId());
+        if (agenceRetrait != null) {
+            Object statutRetrait = agenceRetrait.get("statut");
+            if (statutRetrait != null && !"ACTIVE".equalsIgnoreCase(String.valueOf(statutRetrait))) {
+                throw new ConflictException("L'agence de retrait est actuellement indisponible (" + statutRetrait + ")");
+            }
+            Map<String, Object> ouverture = agenceClient.verifierOuverture(
+                    req.agenceRetraitId(), req.dateDebut().atTime(10, 0).toString());
+            if (ouverture != null && Boolean.FALSE.equals(ouverture.get("ouverte"))) {
+                throw new ConflictException(String.valueOf(
+                        ouverture.getOrDefault("raison", "L'agence de retrait est fermée à la date demandée")));
+            }
+        }
+
+        if (req.pointRetraitId() != null) {
+            Map<String, Object> ptRetrait = agenceClient.getPointRetrait(req.agenceRetraitId(), req.pointRetraitId());
+            if (ptRetrait != null) {
+                if (Boolean.FALSE.equals(ptRetrait.get("actif"))) {
+                    throw new ConflictException("Le point de retrait sélectionné est inactif");
+                }
+                if (Boolean.FALSE.equals(ptRetrait.get("retraitAutorise"))) {
+                    throw new ConflictException("Ce point de retrait n'autorise pas la prise en charge");
+                }
+            }
+        }
+
+        long retourAgenceId = req.agenceRetourId() != null ? req.agenceRetourId() : req.agenceRetraitId();
+        Map<String, Object> agenceRetour = retourAgenceId == req.agenceRetraitId()
+                ? agenceRetrait
+                : agenceClient.getAgence(retourAgenceId);
+        if (agenceRetour != null) {
+            Object statutRetour = agenceRetour.get("statut");
+            if (statutRetour != null && !"ACTIVE".equalsIgnoreCase(String.valueOf(statutRetour))) {
+                throw new ConflictException("L'agence de retour est actuellement indisponible (" + statutRetour + ")");
+            }
+        }
+
+        boolean differentAgency = retourAgenceId != req.agenceRetraitId();
+        boolean autreVille = differentAgency;
+        if (differentAgency && agenceRetrait != null && agenceRetour != null
+                && agenceRetrait.get("ville") != null && agenceRetour.get("ville") != null) {
+            autreVille = !String.valueOf(agenceRetrait.get("ville"))
+                    .equalsIgnoreCase(String.valueOf(agenceRetour.get("ville")));
+        }
+
+        if (differentAgency) {
+            Map<String, Object> retourCheck = agenceClient.verifierRetourAutorise(retourAgenceId, autreVille);
+            if (retourCheck != null && Boolean.FALSE.equals(retourCheck.get("autorise"))) {
+                throw new ConflictException(String.valueOf(
+                        retourCheck.getOrDefault("raison", "Le retour vers cette agence n'est pas autorisé")));
+            }
+        }
+
+        if (req.pointRetourId() != null) {
+            Map<String, Object> ptRetour = agenceClient.getPointRetrait(retourAgenceId, req.pointRetourId());
+            if (ptRetour != null) {
+                if (Boolean.FALSE.equals(ptRetour.get("actif"))) {
+                    throw new ConflictException("Le point de retour sélectionné est inactif");
+                }
+                if (Boolean.FALSE.equals(ptRetour.get("retourAutorise"))) {
+                    throw new ConflictException("Ce point de retour n'autorise pas la restitution");
+                }
+                if (autreVille && Boolean.FALSE.equals(ptRetour.get("autreVilleAutorise"))) {
+                    throw new ConflictException("Ce point de retour n'accepte pas les retours inter-villes");
+                }
+            }
+        }
+    }
+
+    private static boolean isVehiculeIndisponible(String statut) {
+        return statut != null
+                && ("EN_MAINTENANCE".equalsIgnoreCase(statut.trim())
+                || "HORS_SERVICE".equalsIgnoreCase(statut.trim()));
     }
 
     /**

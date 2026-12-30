@@ -53,9 +53,30 @@ export class FacturationModule {
   draft: FactureInput = { email: '', vehicule: '' };
   dates = true;
   amount: number | null = null;
+  pendingReservation: {
+    reservationId?: number;
+    vehiculeId?: string;
+    depart?: string;
+    retour?: string;
+    montant?: number;
+  } | null = null;
 
   ngOnInit() {
     const url = new URL(location.href);
+    const resId = url.searchParams.get('reservationId');
+    const vehId = url.searchParams.get('vehiculeId') || url.searchParams.get('vehicule');
+    const dep = url.searchParams.get('depart') || undefined;
+    const ret = url.searchParams.get('retour') || undefined;
+    const montantParam = url.searchParams.get('montant');
+    if (resId || vehId) {
+      this.pendingReservation = {
+        reservationId: resId && /^\d+$/.test(resId) ? Number(resId) : undefined,
+        vehiculeId: vehId ? (vehId.startsWith('vehicule-') ? vehId : `vehicule-${vehId}`) : undefined,
+        depart: dep,
+        retour: ret,
+        montant: montantParam && Number.isFinite(Number(montantParam)) ? Number(montantParam) : undefined,
+      };
+    }
     const result = url.searchParams.get('stripe');
     if (result !== 'success' && result !== 'cancel') {
       this.load();
@@ -133,6 +154,18 @@ export class FacturationModule {
           const cfg = data.config;
           this.demo.set(cfg?.stripeConfigured && cfg.testCurrency !== 'TND' && cfg.dinarsPerUnit > 0
             ? { currency: cfg.testCurrency, rate: cfg.dinarsPerUnit } : null);
+          if (this.pendingReservation && this.vehicles().length) {
+            const p = this.pendingReservation;
+            this.pendingReservation = null;
+            this.open('invoice');
+            if (p.vehiculeId && this.vehicles().some((v) => v.id === p.vehiculeId)) {
+              this.draft.vehicule = p.vehiculeId;
+            }
+            if (p.depart) this.draft.depart = p.depart;
+            if (p.retour) this.draft.retour = p.retour;
+            if (p.reservationId) this.draft.reservationId = p.reservationId;
+            if (p.montant) this.amount = p.montant;
+          }
         },
         error: (e) => {
           this.warnings.set([]);
@@ -159,6 +192,9 @@ export class FacturationModule {
       : Number(this.draft.jours);
   }
   get total() {
+    if (this.draft.reservationId && this.amount && this.amount > 0) {
+      return this.amount;
+    }
     return this.days >= 1 && this.days <= 365 ? this.days * (this.car?.prix ?? 0) : 0;
   }
   get available() {
@@ -204,6 +240,7 @@ export class FacturationModule {
       email: email.trim(),
       vehicule,
       ...(this.dates ? { depart, retour } : { jours }),
+      ...(this.draft.reservationId ? { reservationId: this.draft.reservationId } : {}),
     };
     if (cautionId) {
       if (!this.available.some((a) => a.id === cautionId && a.montant <= this.total)) {

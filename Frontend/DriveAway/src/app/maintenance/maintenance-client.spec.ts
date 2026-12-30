@@ -1,10 +1,53 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Auth } from '../auth/auth';
-import { MaintenanceService } from './maintenance.service';
 import { MaintenanceClientComponent } from './maintenance-client';
+
+function flushCascade(http: HttpTestingController) {
+  http.expectOne('/api/agences?statut=ACTIVE').flush([
+    {
+      id: 1,
+      nom: 'Tunis-Carthage',
+      ville: 'Tunis',
+      statut: 'ACTIVE',
+      ouverteMaintenant: true,
+      pointsRetrait: [
+        { id: 1, nom: 'Terminal 1', typePoint: 'AEROPORT', actif: true },
+        { id: 2, nom: 'Parking Express P2', typePoint: 'AEROPORT', actif: true },
+      ],
+    },
+    {
+      id: 2,
+      nom: 'La Marsa',
+      ville: 'Tunis',
+      statut: 'ACTIVE',
+      ouverteMaintenant: true,
+      pointsRetrait: [{ id: 3, nom: 'Agence Corniche La Marsa', typePoint: 'CENTRE_VILLE', actif: true }],
+    },
+  ]);
+  http.expectOne('/api/vehicules').flush([
+    {
+      idVehicule: 1,
+      marque: 'Renault',
+      modele: 'Clio',
+      immatriculation: 'TU-1234-AB',
+      statut: 'DISPONIBLE',
+      idAgence: 1,
+      idPointRetrait: 1,
+    },
+    {
+      idVehicule: 3,
+      marque: 'Volkswagen',
+      modele: 'Golf',
+      immatriculation: 'TU-9012-EF',
+      statut: 'DISPONIBLE',
+      idAgence: 2,
+      idPointRetrait: 3,
+    },
+  ]);
+}
 
 it('lets a client choose a service and reflects the selection in the request form', () => {
   TestBed.configureTestingModule({
@@ -17,7 +60,10 @@ it('lets a client choose a service and reflects the selection in the request for
     ],
   });
 
+  const http = TestBed.inject(HttpTestingController);
   const fixture = TestBed.createComponent(MaintenanceClientComponent);
+  fixture.detectChanges();
+  flushCascade(http);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
 
@@ -47,7 +93,10 @@ it('asks unauthenticated visitors to sign in before requesting maintenance', () 
     ],
   });
 
+  const http = TestBed.inject(HttpTestingController);
   const fixture = TestBed.createComponent(MaintenanceClientComponent);
+  fixture.detectChanges();
+  flushCascade(http);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
 
@@ -58,7 +107,7 @@ it('asks unauthenticated visitors to sign in before requesting maintenance', () 
   expect(login).toHaveBeenCalledOnce();
 });
 
-it('offers additional Tunisian agencies in the client maintenance form', () => {
+it('cascades agency -> pickup point -> assigned vehicles in the client maintenance form', () => {
   TestBed.configureTestingModule({
     imports: [MaintenanceClientComponent],
     providers: [
@@ -69,23 +118,29 @@ it('offers additional Tunisian agencies in the client maintenance form', () => {
     ],
   });
 
+  const http = TestBed.inject(HttpTestingController);
   const fixture = TestBed.createComponent(MaintenanceClientComponent);
+  fixture.detectChanges();
+  flushCascade(http);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   root.querySelector<HTMLButtonElement>('.cm-intro .cm-button')!.click();
   fixture.detectChanges();
 
-  const agencyOptions = Array.from(root.querySelectorAll<HTMLOptionElement>('select[name="agency"] option'));
-  expect(agencyOptions.map((option) => option.value)).toEqual([
-    'Tunis-Carthage',
-    'La Marsa',
-    'Sousse',
-    'Ariana',
-    'Bizerte',
-    'Nabeul',
-    'Monastir',
-    'Sfax',
-    'Kairouan',
-    'Gabès',
+  const agencyOptions = Array.from(root.querySelectorAll<HTMLOptionElement>('select[name="agency"] option'))
+    .filter((o) => !o.disabled);
+  expect(agencyOptions.map((o) => o.textContent?.trim())).toEqual([
+    'Tunis-Carthage · Tunis (Ouverte)',
+    'La Marsa · Tunis (Ouverte)',
+  ]);
+
+  const pointOptions = Array.from(root.querySelectorAll<HTMLOptionElement>('select[name="pointRetrait"] option'))
+    .filter((o) => !o.disabled);
+  expect(pointOptions.map((o) => o.textContent?.trim())).toContain('Terminal 1 · AEROPORT');
+
+  const vehicleOptions = Array.from(root.querySelectorAll<HTMLOptionElement>('select[name="vehicle"] option'))
+    .filter((o) => !o.disabled);
+  expect(vehicleOptions.map((o) => o.textContent?.trim())).toEqual([
+    'Renault Clio · TU-1234-AB (DISPONIBLE)',
   ]);
 });

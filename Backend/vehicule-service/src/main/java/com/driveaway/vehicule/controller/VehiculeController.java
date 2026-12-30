@@ -47,6 +47,8 @@ public class VehiculeController {
     public List<VehiculeResponse> findAll(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Long idCategorie,
+            @RequestParam(required = false) Long idAgence,
+            @RequestParam(required = false) Long idPointRetrait,
             @RequestParam(required = false) String statut,
             @RequestParam(required = false) String marque,
             @RequestParam(required = false) Integer anneeMin,
@@ -55,13 +57,13 @@ public class VehiculeController {
             @RequestParam(required = false) Integer prixMax,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String direction) {
-        boolean hasFilter = q != null || idCategorie != null || statut != null || marque != null
-                || anneeMin != null || anneeMax != null || kmMax != null || prixMax != null
-                || sortBy != null || direction != null;
+        boolean hasFilter = q != null || idCategorie != null || idAgence != null || idPointRetrait != null
+                || statut != null || marque != null || anneeMin != null || anneeMax != null
+                || kmMax != null || prixMax != null || sortBy != null || direction != null;
         if (!hasFilter) {
             return vehiculeService.findAll();
         }
-        return vehiculeService.findFiltered(q, idCategorie, statut, marque, anneeMin, anneeMax, kmMax, prixMax, sortBy, direction);
+        return vehiculeService.findFiltered(q, idCategorie, idAgence, idPointRetrait, statut, marque, anneeMin, anneeMax, kmMax, prixMax, sortBy, direction);
     }
 
     @GetMapping("/page")
@@ -199,6 +201,15 @@ public class VehiculeController {
             @Parameter(description = "Vehicle id", example = "1") @PathVariable Long id,
             @Parameter(description = "New mileage", example = "25000") @RequestParam Integer kilometrage) {
         return vehiculeService.updateKilometrage(id, kilometrage);
+    }
+
+    @PatchMapping("/{id}/localisation")
+    @Operation(summary = "Update vehicle assigned agency and pickup point")
+    public VehiculeResponse updateLocalisation(
+            @Parameter(description = "Vehicle id", example = "1") @PathVariable Long id,
+            @RequestParam(required = false) Long idAgence,
+            @RequestParam(required = false) Long idPointRetrait) {
+        return vehiculeService.updateLocalisation(id, idAgence, idPointRetrait);
     }
 
     // ==================== Statistics ====================

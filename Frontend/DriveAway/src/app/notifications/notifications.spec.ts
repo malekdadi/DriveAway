@@ -22,7 +22,7 @@ describe('Notifications UI', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: Auth, useValue: { user: userSig, admin: signal(false) } },
+        { provide: Auth, useValue: { user: userSig, admin: signal(false), sessionCountdown: signal('12:00') } },
       ],
     });
 
@@ -34,6 +34,7 @@ describe('Notifications UI', () => {
       (r) =>
         r.url === '/api/notifications' &&
         r.params.get('destinataire') === 'mahmoud@driveaway.tn' &&
+        r.params.get('role') === 'CLIENT' &&
         r.params.get('includeBroadcast') === 'true',
     );
     req.flush([
@@ -85,6 +86,16 @@ describe('Notifications UI', () => {
     markAllReq.flush({ updated: 1 });
 
     expect(comp.count()).toBe(0);
+
+    comp.clearAll();
+    const clearReq = http.expectOne(
+      (r) =>
+        r.url === '/api/notifications/tout-effacer' &&
+        r.params.get('destinataire') === 'mahmoud@driveaway.tn',
+    );
+    expect(clearReq.request.method).toBe('DELETE');
+    clearReq.flush({ cleared: 2 });
+    expect(comp.items().length).toBe(0);
     http.verify();
   });
 });

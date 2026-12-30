@@ -2,6 +2,8 @@ import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgbDropdownModule, NgbPagination } from '@ng-bootstrap/ng-bootstrap';
 import { forkJoin, of, switchMap } from 'rxjs';
+import { catchError } from 'rxjs/operators';
+import { AgenceResponse, PointRetraitResponse } from '../agences/agence.models';
 import { Feedback } from '../feedback';
 import { DriveForms } from '../validation';
 import { Workspace } from '../workspace';
@@ -17,6 +19,8 @@ export interface CarFormModel {
   prixJournalier: number | null;
   statut: string;
   idCategorie: number | null;
+  idAgence: number | null;
+  idPointRetrait: number | null;
   images: string[];
 }
 
@@ -59,6 +63,7 @@ export class VehiculesAdmin extends Workspace {
 
   cars = signal<Car[]>([]);
   categories = signal<Category[]>([]);
+  agences = signal<AgenceResponse[]>([]);
 
   // Vehicle filters & sort (all attributes)
   query = signal('');
@@ -197,6 +202,34 @@ export class VehiculesAdmin extends Workspace {
     );
   }
 
+  private ensureAgencesLoaded() {
+    if (this.agences().length) return;
+    this.http
+      .get<AgenceResponse[]>('/api/agences')
+      .pipe(catchError(() => of([] as AgenceResponse[])))
+      .subscribe((list) => this.agences.set((list ?? []).filter((a) => a.statut === 'ACTIVE')));
+  }
+
+  pointsForCarForm(): PointRetraitResponse[] {
+    const agId = this.car()?.idAgence;
+    if (!agId) return [];
+    const ag = this.agences().find((a) => a.id === Number(agId));
+    return (ag?.pointsRetrait ?? []).filter((p) => p.actif);
+  }
+
+  onCarAgenceChange(agenceId: number | null) {
+    const form = this.car();
+    if (!form) return;
+    form.idAgence = agenceId != null ? Number(agenceId) : null;
+    const pts = this.pointsForCarForm();
+    form.idPointRetrait = pts[0]?.id ?? null;
+  }
+
+  agenceLabel(idAgence?: number | null): string {
+    if (!idAgence) return 'Non affecté';
+    return this.agences().find((a) => a.id === idAgence)?.nom ?? `Agence #${idAgence}`;
+  }
+
   carPhoto(c: Car): string {
     return photo(c);
   }
@@ -252,6 +285,7 @@ export class VehiculesAdmin extends Workspace {
   }
 
   editCar(existing?: Car) {
+    this.ensureAgencesLoaded();
     this.category.set(null);
     this.categoryFile.set(null);
     this.files.set([]);
@@ -266,11 +300,15 @@ export class VehiculesAdmin extends Workspace {
         prixJournalier: existing.prixJournalier ?? rateOf(existing),
         statut: existing.statut,
         idCategorie: existing.categorie?.idCategorie ?? null,
+        idAgence: existing.idAgence ?? null,
+        idPointRetrait: existing.idPointRetrait ?? null,
         images: [...(existing.images ?? [])],
       });
       return;
     }
     const firstCat = this.categories()[0]?.idCategorie ?? null;
+    const firstAgence = this.agences()[0]?.id ?? null;
+    const firstPt = this.agences()[0]?.pointsRetrait?.find((p) => p.actif)?.id ?? null;
     this.car.set({
       immatriculation: '',
       marque: '',
@@ -280,6 +318,8 @@ export class VehiculesAdmin extends Workspace {
       prixJournalier: 180,
       statut: 'DISPONIBLE',
       idCategorie: firstCat,
+      idAgence: firstAgence,
+      idPointRetrait: firstPt,
       images: [],
     });
   }
@@ -340,6 +380,8 @@ export class VehiculesAdmin extends Workspace {
       prixJournalier: form.prixJournalier && form.prixJournalier > 0 ? form.prixJournalier : null,
       statut: form.statut,
       idCategorie: Number(form.idCategorie),
+      idAgence: form.idAgence ? Number(form.idAgence) : null,
+      idPointRetrait: form.idPointRetrait ? Number(form.idPointRetrait) : null,
     };
 
     const request = form.idVehicule

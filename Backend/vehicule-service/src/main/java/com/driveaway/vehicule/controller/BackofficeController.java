@@ -162,6 +162,8 @@ public class BackofficeController {
         form.setPrixJournalier(v.prixJournalier());
         form.setStatut(v.statut());
         form.setIdCategorie(v.categorie() != null ? v.categorie().idCategorie() : null);
+        form.setIdAgence(v.idAgence());
+        form.setIdPointRetrait(v.idPointRetrait());
         form.setImages(String.join(", ", v.images()));
 
         model.addAttribute("vehicule", form);
@@ -178,7 +180,8 @@ public class BackofficeController {
             VehiculeRequest request = new VehiculeRequest(
                     form.getImmatriculation(), form.getMarque(), form.getModele(),
                     form.getAnnee(), form.getKilometrage(), form.getStatut(),
-                    form.getIdCategorie(), form.getPrixJournalier()
+                    form.getIdCategorie(), form.getPrixJournalier(),
+                    form.getIdAgence(), form.getIdPointRetrait()
             );
 
             // Handle uploaded files if any

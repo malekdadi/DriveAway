@@ -102,6 +102,7 @@ public class SecurityConfig {
                                 "/api/reservations/amendes/*/paiement",
                                 "/api/reservations/objets-trouves/**"
                         ).hasRole("ADMIN")
+                        .pathMatchers(HttpMethod.DELETE, "/api/notifications/tout-effacer").hasAnyRole("CLIENT", "ADMIN")
                         .pathMatchers(HttpMethod.DELETE,
                                 "/api/vehicules/**",
                                 "/api/categories/**",

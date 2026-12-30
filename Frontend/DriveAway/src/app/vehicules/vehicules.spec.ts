@@ -237,6 +237,7 @@ describe('Véhicules & Catégories CRUD, filters & Front-Office integration', ()
     delCat.flush({ detail: 'Impossible de supprimer : des véhicules utilisent cette catégorie' }, { status: 409, statusText: 'Conflict' });
     expect(comp.error()).toContain('catégorie');
 
+    http.match('/api/agences').forEach((r) => r.flush([]));
     http.verify();
   });
 

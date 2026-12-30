@@ -27,6 +27,50 @@
       Chiffre d’affaires · {{ report()?.annee ?? year }}<strong>{{ report()?.chiffreAffairesTotal ?? '—' }}{{ report() ? ' DT' : '' }}</strong>
     </div>
   </div>
+  @if (serviceCircles().length) {
+    <section class="surface stack" aria-label="Indicateurs circulaires des microservices">
+      <div class="line">
+        <div>
+          <p class="eyebrow"><span></span> SUPERVISION MICROSERVICES</p>
+          <h2>Statistiques temps réel par microservice</h2>
+        </div>
+      </div>
+      <div class="ms-circles">
+        @for (card of serviceCircles(); track card.name) {
+          <a
+            class="ms-circle-card"
+            routerLink="/backoffice"
+            [queryParams]="{ tab: card.tab }"
+          >
+            <div class="ms-circle-head">
+              <div>
+                <strong>{{ card.name }}</strong>
+                <small>{{ card.subtitle }}</small>
+              </div>
+              <span class="badge" [class.good]="card.online">{{ card.online ? 'UP' : 'N/A' }}</span>
+            </div>
+            <div
+              class="ms-donut"
+              [style.--p]="card.percent"
+              [style.--c]="card.accent"
+              role="img"
+              [attr.aria-label]="card.name + ' : ' + card.centerLabel"
+            >
+              <span>{{ card.centerLabel }}</span>
+            </div>
+            <dl class="ms-fields">
+              @for (f of card.fields; track f.label) {
+                <div>
+                  <dt>{{ f.label }}</dt>
+                  <dd>{{ f.value }}</dd>
+                </div>
+              }
+            </dl>
+          </a>
+        }
+      </div>
+    </section>
+  }
   <div class="tiles">
     <section class="surface stack">
       <h2>Recettes mensuelles · {{ report()?.annee ?? year }}</h2>

@@ -34,7 +34,7 @@
         </label>
         <label>
           Marque *
-          <input daField="text" [limit]="50" name="brand" [(ngModel)]="formCar.marque" placeholder="Renault" />
+          <input daField="person" [limit]="50" name="brand" [(ngModel)]="formCar.marque" placeholder="Renault" />
         </label>
         <label>
           Modèle *
@@ -42,11 +42,11 @@
         </label>
         <label>
           Année *
-          <input daField="integer" type="number" [minValue]="1990" [maxValue]="2030" name="year" [(ngModel)]="formCar.annee" />
+          <input daField="integer" type="number" [minValue]="1980" [maxValue]="2030" name="year" [(ngModel)]="formCar.annee" />
         </label>
         <label>
           Kilométrage *
-          <input daField="integer" type="number" [minValue]="0" name="mileage" [(ngModel)]="formCar.kilometrage" />
+          <input daField="integer" type="number" [minValue]="0" [maxValue]="2000000" name="mileage" [(ngModel)]="formCar.kilometrage" />
         </label>
         <label>
           Tarif / jour (DT)
@@ -57,6 +57,24 @@
           <select daField="choice" name="category" [(ngModel)]="formCar.idCategorie">
             @for (cat of categories(); track cat.idCategorie) {
               <option [ngValue]="cat.idCategorie">{{ cat.nom }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Agence d’affectation
+          <select daField="choice" [optional]="true" name="agenceAffectation" [ngModel]="formCar.idAgence" (ngModelChange)="onCarAgenceChange($event)">
+            <option [ngValue]="null">Aucune / Générale</option>
+            @for (ag of agences(); track ag.id) {
+              <option [ngValue]="ag.id">{{ ag.nom }} · {{ ag.ville }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Point de retrait
+          <select daField="choice" [optional]="true" name="pointRetrait" [(ngModel)]="formCar.idPointRetrait">
+            <option [ngValue]="null">Principal / Automatique</option>
+            @for (pt of pointsForCarForm(); track pt.id) {
+              <option [ngValue]="pt.id">{{ pt.nom }}</option>
             }
           </select>
         </label>
@@ -113,7 +131,7 @@
       <div class="actions">
         <label>
           Nom *
-          <input daField="text" [limit]="100" name="catName" [(ngModel)]="formCat.nom" placeholder="SUV" />
+          <input daField="person" [limit]="100" name="catName" [(ngModel)]="formCat.nom" placeholder="SUV" />
         </label>
         <label>
           Description

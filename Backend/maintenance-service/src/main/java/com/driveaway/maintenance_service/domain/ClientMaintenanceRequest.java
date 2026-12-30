@@ -23,6 +23,14 @@ public class ClientMaintenanceRequest {
     @Column(nullable = false, length = 120)
     private String agency;
 
+    private Long agenceId;
+    private Long pointRetraitId;
+
+    @Column(length = 120)
+    private String pointRetrait;
+
+    private Long vehiculeId;
+
     @Column(nullable = false)
     private LocalDateTime preferredDate;
 
@@ -41,6 +49,14 @@ public class ClientMaintenanceRequest {
     public void setService(String service) { this.service = service; }
     public String getAgency() { return agency; }
     public void setAgency(String agency) { this.agency = agency; }
+    public Long getAgenceId() { return agenceId; }
+    public void setAgenceId(Long agenceId) { this.agenceId = agenceId; }
+    public Long getPointRetraitId() { return pointRetraitId; }
+    public void setPointRetraitId(Long pointRetraitId) { this.pointRetraitId = pointRetraitId; }
+    public String getPointRetrait() { return pointRetrait; }
+    public void setPointRetrait(String pointRetrait) { this.pointRetrait = pointRetrait; }
+    public Long getVehiculeId() { return vehiculeId; }
+    public void setVehiculeId(Long vehiculeId) { this.vehiculeId = vehiculeId; }
     public LocalDateTime getPreferredDate() { return preferredDate; }
     public void setPreferredDate(LocalDateTime preferredDate) { this.preferredDate = preferredDate; }
     public String getDetails() { return details; }

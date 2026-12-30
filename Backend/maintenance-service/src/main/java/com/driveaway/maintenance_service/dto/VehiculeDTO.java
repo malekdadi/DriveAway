@@ -11,5 +11,12 @@ public record VehiculeDTO(
         String immatriculation,
         Integer kilometrage,
         String statut,
-        Double valeurResiduelle
-) {}
+        Double valeurResiduelle,
+        Long idAgence,
+        Long idPointRetrait
+) {
+    public VehiculeDTO(Long idVehicule, String marque, String modele, String immatriculation,
+                       Integer kilometrage, String statut, Double valeurResiduelle) {
+        this(idVehicule, marque, modele, immatriculation, kilometrage, statut, valeurResiduelle, null, null);
+    }
+}

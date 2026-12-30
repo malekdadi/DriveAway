@@ -325,7 +325,9 @@ public class AgenceController {
             content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
     public AgenceFlotteDisponibleResponse getFlotteDisponible(
             @Parameter(description = "Identifiant de l'agence", example = "1")
-            @PathVariable Long id) {
-        return agenceService.getFlotteDisponible(id);
+            @PathVariable Long id,
+            @Parameter(description = "Filtrer optionnellement par point de retrait")
+            @RequestParam(required = false) Long pointRetraitId) {
+        return agenceService.getFlotteDisponible(id, pointRetraitId);
     }
 }

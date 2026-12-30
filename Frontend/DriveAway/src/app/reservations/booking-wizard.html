@@ -68,9 +68,16 @@
       (progress)="progressed($event)"
     />
   }
-  <button class="outline after" type="button" (click)="closed.emit()">
-    <app-reservation-icon name="calendar" />Voir mes réservations
-  </button>
+  <div class="actions after">
+    @if (!refused()) {
+      <button class="button" type="button" (click)="goToBilling()">
+        <app-reservation-icon name="next" />Continuer vers la facturation
+      </button>
+    }
+    <button class="outline" type="button" (click)="closed.emit()">
+      <app-reservation-icon name="calendar" />Voir mes réservations
+    </button>
+  </div>
 } @else {
   @if (editing(); as old) {
     <div class="line editing">

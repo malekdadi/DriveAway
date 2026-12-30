@@ -12,6 +12,7 @@ from pymongo.collection import Collection
 from pymongo.errors import PyMongoError
 
 BROADCAST_TARGETS = ("ALL", "ALL_CLIENTS")
+ADMIN_TARGETS = ("ALL", "ALL_ADMINS", "admin@driveaway.tn")
 
 
 def _default_enrichment(doc: dict[str, Any]) -> tuple[str, str, str]:
@@ -206,7 +207,7 @@ class NotificationStore:
 
     @staticmethod
     def _is_broadcast(destinataire: Any) -> bool:
-        return str(destinataire or "").strip().upper() in BROADCAST_TARGETS
+        return str(destinataire or "").strip().upper() in {"ALL", "ALL_CLIENTS", "ALL_ADMINS"}
 
     @classmethod
     def _serialize(cls, doc: dict[str, Any], *, viewer_email: str | None = None) -> dict[str, Any]:
@@ -224,6 +225,7 @@ class NotificationStore:
         serialized["broadcast"] = is_broadcast
 
         read_by = serialized.pop("readBy", None)
+        serialized.pop("clearedBy", None)
         if is_broadcast and viewer_email:
             normalized_viewer = viewer_email.strip().lower()
             readers = {str(r).strip().lower() for r in (read_by or [])}
@@ -249,6 +251,7 @@ class NotificationStore:
         statut: str | None = None,
         destinataire: str | None = None,
         include_broadcast: bool = False,
+        viewer_role: str | None = None,
     ) -> list[dict[str, Any]]:
         query: dict[str, Any] = {}
         if notif_type:
@@ -260,10 +263,17 @@ class NotificationStore:
         if destinataire:
             clean_dest = destinataire.strip()
             viewer_email = clean_dest
+            role_upper = str(viewer_role or "").strip().upper()
+            targets = list(ADMIN_TARGETS) if role_upper == "ADMIN" else list(BROADCAST_TARGETS)
             if include_broadcast:
-                query["$or"] = [
-                    {"destinataire": {"$regex": f"^{re.escape(clean_dest)}$", "$options": "i"}},
-                    {"destinataire": {"$in": list(BROADCAST_TARGETS)}},
+                query["$and"] = [
+                    {
+                        "$or": [
+                            {"destinataire": {"$regex": f"^{re.escape(clean_dest)}$", "$options": "i"}},
+                            {"destinataire": {"$in": targets}},
+                        ]
+                    },
+                    {"clearedBy": {"$ne": clean_dest.lower()}},
                 ]
             else:
                 query["destinataire"] = clean_dest
@@ -272,7 +282,12 @@ class NotificationStore:
             query["statut"] = statut.strip().upper()
 
         docs = self.collection.find(query).sort("createdAt", DESCENDING)
-        items = [self._serialize(doc, viewer_email=viewer_email if include_broadcast else None) for doc in docs]
+        items = [
+            self._serialize(doc, viewer_email=viewer_email if include_broadcast else None)
+            for doc in docs
+            if not str(doc.get("titre") or "").upper().startswith("USER_CREATED")
+            and not str(doc.get("message") or "").upper().startswith("USER_CREATED")
+        ]
 
         if statut and include_broadcast:
             wanted = statut.strip().upper()
@@ -313,6 +328,7 @@ class NotificationStore:
 
         if self._is_broadcast(dest):
             base_doc["readBy"] = []
+            base_doc["clearedBy"] = []
 
         result = self.collection.insert_one(base_doc)
         base_doc["_id"] = result.inserted_id
@@ -348,11 +364,14 @@ class NotificationStore:
         *,
         destinataire: str | None = None,
         include_broadcast: bool = False,
+        viewer_role: str | None = None,
     ) -> int:
         now = datetime.now(timezone.utc).isoformat()
         modified = 0
         if destinataire:
             clean_dest = destinataire.strip()
+            role_upper = str(viewer_role or "").strip().upper()
+            targets = list(ADMIN_TARGETS) if role_upper == "ADMIN" else list(BROADCAST_TARGETS)
             res_direct = self.collection.update_many(
                 {
                     "destinataire": {"$regex": f"^{re.escape(clean_dest)}$", "$options": "i"},
@@ -364,7 +383,7 @@ class NotificationStore:
             if include_broadcast:
                 res_broadcast = self.collection.update_many(
                     {
-                        "destinataire": {"$in": list(BROADCAST_TARGETS)},
+                        "destinataire": {"$in": targets},
                         "readBy": {"$ne": clean_dest.lower()},
                     },
                     {"$addToSet": {"readBy": clean_dest.lower()}},
@@ -377,6 +396,36 @@ class NotificationStore:
             )
             modified += res_all.modified_count
         return modified
+
+    def clear_all_for_user(
+        self,
+        *,
+        destinataire: str | None = None,
+        include_broadcast: bool = True,
+        viewer_role: str | None = None,
+    ) -> int:
+        removed = 0
+        if destinataire:
+            clean_dest = destinataire.strip()
+            role_upper = str(viewer_role or "").strip().upper()
+            targets = list(ADMIN_TARGETS) if role_upper == "ADMIN" else list(BROADCAST_TARGETS)
+            res_direct = self.collection.delete_many(
+                {"destinataire": {"$regex": f"^{re.escape(clean_dest)}$", "$options": "i"}}
+            )
+            removed += res_direct.deleted_count
+            if include_broadcast:
+                res_broadcast = self.collection.update_many(
+                    {
+                        "destinataire": {"$in": targets},
+                        "clearedBy": {"$ne": clean_dest.lower()},
+                    },
+                    {"$addToSet": {"clearedBy": clean_dest.lower()}},
+                )
+                removed += res_broadcast.modified_count
+        else:
+            res_all = self.collection.delete_many({})
+            removed += res_all.deleted_count
+        return removed
 
     def delete(self, raw_id: str) -> bool:
         oid = self._parse_object_id(raw_id)

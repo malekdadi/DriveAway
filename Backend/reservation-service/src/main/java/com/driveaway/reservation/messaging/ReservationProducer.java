@@ -1,19 +1,23 @@
 package com.driveaway.reservation.messaging;
 
+import com.driveaway.reservation.client.UserClient;
 import com.driveaway.reservation.config.RabbitMQConfig;
 import com.driveaway.reservation.dto.ContratEnRetardResponse;
 import com.driveaway.reservation.dto.flotte.TransfertObligatoire;
 import com.driveaway.reservation.model.Reservation;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 @Component
 public class ReservationProducer {
@@ -22,10 +26,17 @@ public class ReservationProducer {
 
     private final RabbitTemplate rabbitTemplate;
     private final ObjectMapper objectMapper;
+    private final UserClient userClient;
 
     public ReservationProducer(RabbitTemplate rabbitTemplate, ObjectMapper objectMapper) {
+        this(rabbitTemplate, objectMapper, null);
+    }
+
+    @Autowired
+    public ReservationProducer(RabbitTemplate rabbitTemplate, ObjectMapper objectMapper, UserClient userClient) {
         this.rabbitTemplate = rabbitTemplate;
         this.objectMapper = objectMapper;
+        this.userClient = userClient;
     }
 
     /**
@@ -116,7 +127,8 @@ public class ReservationProducer {
     private void publier(String cleRoutage, Object evenement) {
         String json;
         try {
-            json = objectMapper.writeValueAsString(evenement);
+            Object payload = enrichirAvecEmailClient(evenement);
+            json = objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException e) {
             log.error("Événement {} impossible à sérialiser : {}", cleRoutage, e.toString());
             return;
@@ -130,5 +142,32 @@ public class ReservationProducer {
         } catch (AmqpException e) {
             log.warn("RabbitMQ indisponible, événement '{}' non publié : {}", cleRoutage, e.toString());
         }
+    }
+
+    private Object enrichirAvecEmailClient(Object evenement) {
+        if (userClient == null || evenement == null) {
+            return evenement;
+        }
+        try {
+            var node = objectMapper.valueToTree(evenement);
+            if (!(node instanceof ObjectNode obj) || obj.hasNonNull("email")) {
+                return evenement;
+            }
+            if (obj.hasNonNull("clientId") && obj.get("clientId").canConvertToLong()) {
+                long clientId = obj.get("clientId").asLong();
+                Map<String, Object> user = userClient.getUser(clientId);
+                if (user != null && user.get("email") != null) {
+                    String email = String.valueOf(user.get("email")).trim();
+                    if (!email.isBlank()) {
+                        obj.put("email", email);
+                        obj.put("destinataire", email);
+                        return obj;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Non bloquant : l'événement est tout de même publié.
+        }
+        return evenement;
     }
 }

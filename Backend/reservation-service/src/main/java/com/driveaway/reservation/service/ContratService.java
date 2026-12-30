@@ -264,12 +264,19 @@ public class ContratService {
         // Après commit : "vehiculeId:kmRetour" sur location.terminee + mise à jour directe du véhicule
         Long vehiculeId = c.getReservation().getVehiculeId();
         Integer km = req.kilometrageRetour();
+        Long retourAgenceId = c.getReservation().getAgenceRetourId();
+        Long retourPointId = c.getReservation().getPointRetourId();
+        boolean relocated = retourAgenceId != null
+                && (!retourAgenceId.equals(c.getReservation().getAgenceRetraitId()) || retourPointId != null);
         if (dossierAccidentRepository.existsByContratIdContratAndStatut(id, StatutAccident.OUVERT)) {
             // Accident déclaré : la voiture est contrôlée avant d'être relouée. "location.terminee" la rendrait
             // DISPONIBLE, ce message part donc à la clôture du dossier (AccidentService).
             ApresCommit.executer(() -> {
                 vehiculeClient.changerStatut(vehiculeId, VehiculeClient.STATUT_EN_MAINTENANCE);
                 vehiculeClient.changerKilometrage(vehiculeId, km);
+                if (relocated) {
+                    vehiculeClient.changerLocalisation(vehiculeId, retourAgenceId, retourPointId);
+                }
             });
             return ContratResponse.from(c);
         }
@@ -277,6 +284,9 @@ public class ContratService {
             reservationProducer.publierLocationTerminee(vehiculeId, km);
             vehiculeClient.changerStatut(vehiculeId, VehiculeClient.STATUT_DISPONIBLE);
             vehiculeClient.changerKilometrage(vehiculeId, km);
+            if (relocated) {
+                vehiculeClient.changerLocalisation(vehiculeId, retourAgenceId, retourPointId);
+            }
         });
         return ContratResponse.from(c);
     }

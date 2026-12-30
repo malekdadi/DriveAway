@@ -53,6 +53,8 @@ public class VehiculeService {
     public List<VehiculeResponse> findFiltered(
             String q,
             Long idCategorie,
+            Long idAgence,
+            Long idPointRetrait,
             String statut,
             String marque,
             Integer anneeMin,
@@ -69,6 +71,8 @@ public class VehiculeService {
         Stream<Vehicule> stream = vehiculeRepository.findAll().stream()
                 .filter(v -> term.isEmpty() || matchesTerm(v, term))
                 .filter(v -> idCategorie == null || (v.getCategorie() != null && Objects.equals(v.getCategorie().getIdCategorie(), idCategorie)))
+                .filter(v -> idAgence == null || Objects.equals(v.getIdAgence(), idAgence))
+                .filter(v -> idPointRetrait == null || Objects.equals(v.getIdPointRetrait(), idPointRetrait))
                 .filter(v -> statusFilter.isEmpty() || statusFilter.equalsIgnoreCase(v.getStatut()))
                 .filter(v -> brand.isEmpty() || (v.getMarque() != null && v.getMarque().equalsIgnoreCase(brand)))
                 .filter(v -> anneeMin == null || (v.getAnnee() != null && v.getAnnee() >= anneeMin))
@@ -206,6 +210,13 @@ public class VehiculeService {
     public VehiculeResponse updateKilometrage(Long id, Integer newKilometrage) {
         Vehicule vehicule = getVehicule(id);
         vehicule.setKilometrage(newKilometrage);
+        return VehiculeMapper.toResponse(vehicule);
+    }
+
+    public VehiculeResponse updateLocalisation(Long id, Long idAgence, Long idPointRetrait) {
+        Vehicule vehicule = getVehicule(id);
+        vehicule.setIdAgence(idAgence);
+        vehicule.setIdPointRetrait(idPointRetrait);
         return VehiculeMapper.toResponse(vehicule);
     }
 

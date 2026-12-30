@@ -5,6 +5,7 @@ export interface FactureInput {
   depart?: string;
   retour?: string;
   cautionId?: number;
+  reservationId?: number;
 }
 
 export interface Invoice {

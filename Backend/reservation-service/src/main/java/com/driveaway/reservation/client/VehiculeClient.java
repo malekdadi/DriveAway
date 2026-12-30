@@ -29,4 +29,9 @@ public interface VehiculeClient {
 
     @PatchMapping("/{id}/kilometrage")
     void changerKilometrage(@PathVariable("id") Long id, @RequestParam("kilometrage") Integer kilometrage);
+
+    @PatchMapping("/{id}/localisation")
+    void changerLocalisation(@PathVariable("id") Long id,
+                             @RequestParam(value = "idAgence", required = false) Long idAgence,
+                             @RequestParam(value = "idPointRetrait", required = false) Long idPointRetrait);
 }

@@ -39,6 +39,7 @@ class BillingSchemaRepair implements SmartInitializingSingleton {
             ensureColumn("stripe_checkout", "devise_stripe", "VARCHAR(3) NOT NULL DEFAULT 'tnd'");
             ensureColumn("stripe_checkout", "montant_stripe_minor", "BIGINT DEFAULT NULL");
             ensureColumn("facture", "statut_envoi_email", "VARCHAR(30) NOT NULL DEFAULT 'EN_ATTENTE'");
+            ensureColumn("facture", "reservation_id", "BIGINT DEFAULT NULL");
             ensureColumn("facture", "compte_client", "VARCHAR(255) DEFAULT NULL");
             ensureColumn("facture", "email_compte", "VARCHAR(320) DEFAULT NULL");
             ensureColumn("facture", "reste_a_payer", "DECIMAL(10,2) NOT NULL DEFAULT 0.00");

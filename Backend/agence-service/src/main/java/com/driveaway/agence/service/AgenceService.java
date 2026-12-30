@@ -415,10 +415,19 @@ public class AgenceService {
      * (with optional Gateway fallback when service discovery advertises a non-routable local IP).
      */
     public AgenceFlotteDisponibleResponse getFlotteDisponible(Long id) {
+        return getFlotteDisponible(id, null);
+    }
+
+    public AgenceFlotteDisponibleResponse getFlotteDisponible(Long id, Long pointRetraitId) {
         Agence agence = getAgenceOrThrow(id);
         int pointsActifs = (int) pointRetraitRepository.countByAgenceIdAndActifTrue(id);
 
         VehiculeFetchResult fetch = fetchVehiculesWithFallback(true);
+        List<VehiculeDto> stationnes = fetch.vehicules().stream()
+                .filter(v -> v.idAgence() != null && v.idAgence().equals(id))
+                .filter(v -> pointRetraitId == null
+                        || (v.idPointRetrait() != null && v.idPointRetrait().equals(pointRetraitId)))
+                .toList();
 
         return new AgenceFlotteDisponibleResponse(
                 agence.getId(),
@@ -426,8 +435,8 @@ public class AgenceService {
                 agence.getVille(),
                 agence.getStatut() == StatutAgence.ACTIVE,
                 pointsActifs,
-                fetch.vehicules().size(),
-                fetch.vehicules(),
+                stationnes.size(),
+                stationnes,
                 fetch.modeDegrade(),
                 fetch.sourceService()
         );
@@ -462,14 +471,27 @@ public class AgenceService {
             List<VehiculeDto> vehicules = fetch.vehicules();
             for (int i = 0; i < vehicules.size(); i++) {
                 VehiculeDto v = vehicules.get(i);
-                Agence host = hostPool.get(i % hostPool.size());
+                Agence assigned = v.idAgence() != null ? agencesById.get(v.idAgence()) : null;
+                Agence host = (assigned != null && assigned.getLatitude() != null && assigned.getLongitude() != null)
+                        ? assigned
+                        : hostPool.get(i % hostPool.size());
                 carCountByAgence.merge(host.getId(), 1, Integer::sum);
 
                 List<PointRetrait> agencePoints = pointsByAgence.getOrDefault(host.getId(), List.of());
-                PointRetrait anchorPoint = agencePoints.stream()
-                        .filter(p -> Boolean.TRUE.equals(p.getActif()) && p.getLatitude() != null && p.getLongitude() != null)
-                        .findFirst()
-                        .orElse(null);
+                PointRetrait anchorPoint = null;
+                if (v.idPointRetrait() != null) {
+                    anchorPoint = agencePoints.stream()
+                            .filter(p -> p.getId().equals(v.idPointRetrait())
+                                    && p.getLatitude() != null && p.getLongitude() != null)
+                            .findFirst()
+                            .orElse(null);
+                }
+                if (anchorPoint == null) {
+                    anchorPoint = agencePoints.stream()
+                            .filter(p -> Boolean.TRUE.equals(p.getActif()) && p.getLatitude() != null && p.getLongitude() != null)
+                            .findFirst()
+                            .orElse(null);
+                }
 
                 double baseLat = anchorPoint != null ? anchorPoint.getLatitude() : host.getLatitude();
                 double baseLon = anchorPoint != null ? anchorPoint.getLongitude() : host.getLongitude();

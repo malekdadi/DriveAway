@@ -34,7 +34,12 @@
 <dialog #drawer class="drawer n-drawer" aria-label="Centre de notifications">
   <header class="n-head">
     <div>
-      <span class="eyebrow">Alertes DriveAway</span>
+      <span class="eyebrow">
+        {{ auth.user()?.name || 'DriveAway' }} · {{ auth.user()?.role || 'SESSION' }}
+        @if (auth.sessionCountdown()) {
+          · {{ auth.sessionCountdown() }}
+        }
+      </span>
       <div class="n-title-row">
         <h2>Notifications</h2>
         @if (count() > 0) {
@@ -80,7 +85,7 @@
 
   <nav class="n-tabs" aria-label="Filtrer les notifications">
     <button type="button" class="n-tab" [class.active]="filter() === 'ALL'" (click)="setFilter('ALL')">
-      Toutes
+      Mon espace ({{ items().length }})
     </button>
     <button type="button" class="n-tab" [class.active]="filter() === 'UNREAD'" (click)="setFilter('UNREAD')">
       Non lues ({{ count() }})
@@ -89,14 +94,19 @@
       Véhicules
     </button>
     <button type="button" class="n-tab" [class.active]="filter() === 'ACTIVITY'" (click)="setFilter('ACTIVITY')">
-      Activité
+      {{ isAdmin() ? 'Alertes Admin' : 'Mon activité' }}
     </button>
   </nav>
 
-  @if (count() > 0) {
+  @if (items().length > 0) {
     <div class="n-subbar">
-      <span>{{ auth.user()?.email || 'Espace DriveAway' }}</span>
-      <button type="button" class="n-ghost" (click)="markAllRead()">Tout marquer comme lu</button>
+      <span>{{ auth.user()?.email || auth.user()?.name }} · {{ auth.user()?.role }}</span>
+      <div class="n-subbar-actions">
+        @if (count() > 0) {
+          <button type="button" class="n-ghost" (click)="markAllRead()">Tout marquer comme lu</button>
+        }
+        <button type="button" class="n-ghost danger" (click)="clearAll()">Tout effacer</button>
+      </div>
     </div>
   }
 

@@ -4,7 +4,11 @@ import com.driveaway.maintenance_service.domain.StatutIntervention;
 import com.driveaway.maintenance_service.domain.TypeIntervention;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -15,6 +19,7 @@ public class InterventionRequestDTO {
 
     @Schema(description = "ID du véhicule concerné (référence vers vehicule-service)", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotNull(message = "L'ID du véhicule est obligatoire")
+    @Positive(message = "L'ID du véhicule doit être positif")
     private Long vehiculeId;
 
     @Schema(description = "Type d'intervention", example = "VIDANGE", allowableValues = {"PREVENTIVE", "CURATIVE", "CORRECTIVE", "VIDANGE", "FREINS", "PNEUS", "MOTEUR"}, requiredMode = Schema.RequiredMode.REQUIRED)
@@ -28,12 +33,15 @@ public class InterventionRequestDTO {
     private LocalDateTime dateIntervention;
 
     @Schema(description = "Kilométrage du véhicule au moment de l'intervention", example = "45000")
+    @Min(value = 0, message = "Le kilométrage ne peut pas être négatif")
     private Integer kilometrage;
 
     @Schema(description = "Coût total manuel (calculé automatiquement depuis les pièces si elles sont fournies)", example = "250.0")
+    @DecimalMin(value = "0.0", message = "Le coût total ne peut pas être négatif")
     private Double coutTotal;
 
     @Schema(description = "Nom du garage effectuant l'intervention", example = "Garage Express Charguia")
+    @Size(max = 120, message = "Le nom du garage ne doit pas dépasser 120 caractères")
     private String garageNom;
 
     @Valid

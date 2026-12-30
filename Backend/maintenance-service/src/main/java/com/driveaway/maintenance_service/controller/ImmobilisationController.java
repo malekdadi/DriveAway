@@ -56,11 +56,27 @@ public class ImmobilisationController {
                             }
                             """)))
             @RequestBody Map<String, Object> body) {
-        Long vehiculeId = Long.valueOf(body.get("vehiculeId").toString());
-        String motif = body.getOrDefault("motif", "").toString();
-        LocalDateTime dateFinPrevue = body.containsKey("dateFinPrevue")
-                ? LocalDateTime.parse(body.get("dateFinPrevue").toString())
-                : null;
+        if (body == null || body.get("vehiculeId") == null) {
+            throw new IllegalArgumentException("L'identifiant du véhicule est obligatoire");
+        }
+        Long vehiculeId;
+        try {
+            vehiculeId = Long.valueOf(body.get("vehiculeId").toString().trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("L'identifiant du véhicule doit être un entier positif");
+        }
+        if (vehiculeId <= 0) {
+            throw new IllegalArgumentException("L'identifiant du véhicule doit être positif");
+        }
+        String motif = body.get("motif") != null ? body.get("motif").toString().trim() : "";
+        if (motif.length() < 3 || !motif.matches(".*[\\p{L}].*")) {
+            throw new IllegalArgumentException("Le motif d'immobilisation est obligatoire (au moins 3 caractères et une lettre)");
+        }
+        Object rawEnd = body.get("dateFinPrevue");
+        LocalDateTime dateFinPrevue = null;
+        if (rawEnd != null && !rawEnd.toString().isBlank()) {
+            dateFinPrevue = LocalDateTime.parse(rawEnd.toString().trim());
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(immobilisationService.creer(vehiculeId, motif, dateFinPrevue));
     }

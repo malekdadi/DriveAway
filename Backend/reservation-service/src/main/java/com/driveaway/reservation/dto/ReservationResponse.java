@@ -29,14 +29,28 @@ public record ReservationResponse(
         StatutReservation statut,
         /** Véhicule réservé à l'origine si la réservation a été surclassée / réaffectée, sinon null. */
         Long vehiculeIdInitial,
-        LocalDateTime dateSurclassement
+        LocalDateTime dateSurclassement,
+        Long pointRetraitId,
+        Long pointRetourId
 ) {
+    public ReservationResponse(
+            Long idReservation, Long clientId, Long vehiculeId, Long agenceRetraitId, Long agenceRetourId,
+            LocalDateTime dateReservation, LocalDate dateDebut, LocalDate dateFin, BigDecimal prixJournalier,
+            BigDecimal montantEstime, BigDecimal fraisAllerSimple, BigDecimal montantOptions, BigDecimal fraisAnnulation,
+            MotifAnnulation motifAnnulation, LocalDateTime dateAnnulation, StatutReservation statut,
+            Long vehiculeIdInitial, LocalDateTime dateSurclassement) {
+        this(idReservation, clientId, vehiculeId, agenceRetraitId, agenceRetourId, dateReservation, dateDebut, dateFin,
+                prixJournalier, montantEstime, fraisAllerSimple, montantOptions, fraisAnnulation, motifAnnulation,
+                dateAnnulation, statut, vehiculeIdInitial, dateSurclassement, null, null);
+    }
+
     public static ReservationResponse from(Reservation r) {
         return new ReservationResponse(
                 r.getIdReservation(), r.getClientId(), r.getVehiculeId(),
                 r.getAgenceRetraitId(), r.getAgenceRetourId(), r.getDateReservation(),
                 r.getDateDebut(), r.getDateFin(), r.getPrixJournalier(),
                 r.getMontantEstime(), r.getFraisAllerSimple(), r.getMontantOptions(), r.getFraisAnnulation(), r.getMotifAnnulation(), r.getDateAnnulation(), r.getStatut(),
-                r.getVehiculeIdInitial(), r.getDateSurclassement());
+                r.getVehiculeIdInitial(), r.getDateSurclassement(),
+                r.getPointRetraitId(), r.getPointRetourId());
     }
 }

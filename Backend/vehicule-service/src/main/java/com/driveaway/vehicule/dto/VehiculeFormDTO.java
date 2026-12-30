@@ -14,6 +14,8 @@ public class VehiculeFormDTO {
     private Integer prixJournalier;
     private String statut;
     private Long idCategorie;
+    private Long idAgence;
+    private Long idPointRetrait;
     private String images;
     private List<MultipartFile> imageFiles;
 
@@ -43,6 +45,12 @@ public class VehiculeFormDTO {
 
     public Long getIdCategorie() { return idCategorie; }
     public void setIdCategorie(Long idCategorie) { this.idCategorie = idCategorie; }
+
+    public Long getIdAgence() { return idAgence; }
+    public void setIdAgence(Long idAgence) { this.idAgence = idAgence; }
+
+    public Long getIdPointRetrait() { return idPointRetrait; }
+    public void setIdPointRetrait(Long idPointRetrait) { this.idPointRetrait = idPointRetrait; }
 
     public String getImages() { return images; }
     public void setImages(String images) { this.images = images; }

@@ -34,6 +34,12 @@ public class Reservation {
     @Column(name = "agence_retour_id", nullable = false)
     private Long agenceRetourId;
 
+    @Column(name = "point_retrait_id")
+    private Long pointRetraitId;
+
+    @Column(name = "point_retour_id")
+    private Long pointRetourId;
+
     @Column(name = "date_reservation", nullable = false, updatable = false)
     private LocalDateTime dateReservation;
 

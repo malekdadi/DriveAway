@@ -50,6 +50,12 @@ public class VehiculeClientFallbackFactory implements FallbackFactory<VehiculeCl
                 log.warn("vehicule-service indisponible, kilométrage {} non transmis pour le véhicule {} : {}",
                         kilometrage, id, cause.toString());
             }
+
+            @Override
+            public void changerLocalisation(Long id, Long idAgence, Long idPointRetrait) {
+                log.warn("vehicule-service indisponible, localisation (agence={}, point={}) non transmise pour le véhicule {} : {}",
+                        idAgence, idPointRetrait, id, cause.toString());
+            }
         };
     }
 }

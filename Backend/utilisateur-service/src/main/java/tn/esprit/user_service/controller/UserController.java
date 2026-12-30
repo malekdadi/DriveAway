@@ -126,4 +126,19 @@ public class UserController {
         return Map.of("sent", sent, "recipient", user.getEmail());
     }
 
+    @PostMapping("/google-login-email")
+    public Map<String, Object> sendGoogleLoginEmail(@RequestBody Map<String, String> payload) {
+        String email = payload == null ? null : payload.get("email");
+        if (email == null || email.isBlank()) {
+            return Map.of("sent", false);
+        }
+        List<User> matches = userService.rechercherParEmail(email.trim().toLowerCase());
+        if (matches.isEmpty()) {
+            return Map.of("sent", false, "recipient", email);
+        }
+        User user = matches.get(0);
+        boolean sent = emailNotificationService.envoyerEmailConnexionGoogle(user);
+        return Map.of("sent", sent, "recipient", user.getEmail());
+    }
+
 }

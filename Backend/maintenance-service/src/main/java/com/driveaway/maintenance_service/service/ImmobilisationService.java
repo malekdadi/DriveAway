@@ -61,9 +61,11 @@ public class ImmobilisationService {
                 throw new ResourceNotFoundException("Véhicule introuvable : id=" + vehiculeId);
             }
         }
+        String alerteConflit = null;
         if (reservationClient != null) {
             ReservationConflitDTO conflit = reservationClient.verifierConflit(vehiculeId);
             if (conflit != null && conflit.enConflit()) {
+                alerteConflit = conflit.message();
                 System.err.println("[ALERTE] Conflit de réservation détecté pour vehiculeId=" + vehiculeId
                         + " : " + conflit.message());
             }
@@ -77,6 +79,7 @@ public class ImmobilisationService {
         immo.setMotif(motif);
 
         Immobilisation saved = immobilisationRepository.save(immo);
+        saved.setAlerteConflit(alerteConflit);
 
         maintenanceProducer.notifierImmobilisation(
                 "IMMOBILISATION MANUELLE | Véhicule=" + vehiculeId + " | Motif=" + motif);

@@ -165,7 +165,10 @@ export class ReservationsModule extends Workspace {
               annee: c.annee,
               image: rate?.image ? 'media/fleet/' + rate.image + '.jpg' : photo(c),
               prix: rate?.prix ?? null,
-              disponible: c.statut === 'DISPONIBLE',
+              disponible: c.statut !== 'EN_MAINTENANCE' && c.statut !== 'HORS_SERVICE',
+              statut: c.statut,
+              idAgence: c.idAgence ?? null,
+              idPointRetrait: c.idPointRetrait ?? null,
             };
           }),
         );

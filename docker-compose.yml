@@ -139,6 +139,14 @@ services:
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USER: guest
       SPRING_RABBITMQ_PASSWORD: guest
+      APP_MAIL_ENABLED: ${APP_MAIL_ENABLED:-false}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_AUTH: ${SMTP_AUTH:-true}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      MAIL_FROM: ${MAIL_FROM:-${SMTP_USER:-noreply@driveaway.tn}}
     ports:
       - "8081:8081"
     depends_on:
@@ -166,6 +174,7 @@ services:
       SIGNATURE_URL_VERIFICATION: http://localhost:8080/api/reservations/contrats/verifier/
       # IA gratuite (Google Gemini) : GEMINI_API_KEY=... dans le fichier .env, jamais ici
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODELE: ${GEMINI_MODELE:-gemini-3.5-flash-lite}
     ports:
       - "8082:8082"
     depends_on:
@@ -200,8 +209,8 @@ services:
       SMTP_AUTH: ${SMTP_AUTH:-true}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
       MAIL_FROM: ${MAIL_FROM:-${SMTP_USER:-}}
-      # Keep historical invoices and in-person settlements out of the online mail queue.
-      MAIL_STRIPE_ONLY: "true"
+      # Online Stripe and cash settlements send PDF receipts when SMTP is configured.
+      MAIL_STRIPE_ONLY: "${MAIL_STRIPE_ONLY:-false}"
       EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
       KEYCLOAK_JWK_SET_URI: http://keycloak:8089/realms/driveaway/protocol/openid-connect/certs
       DB_URL: jdbc:mysql://mysql:3306/driveaway?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
@@ -271,6 +280,14 @@ services:
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USER: guest
       SPRING_RABBITMQ_PASSWORD: guest
+      APP_MAIL_ENABLED: ${APP_MAIL_ENABLED:-false}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_AUTH: ${SMTP_AUTH:-true}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      MAIL_FROM: ${MAIL_FROM:-${SMTP_USER:-noreply@driveaway.tn}}
     ports:
       - "8086:8086"
     depends_on:

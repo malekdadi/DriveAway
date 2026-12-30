@@ -59,8 +59,8 @@ Plateforme microservices de gestion et de réservation de location de voitures r
 Tous les appels inter-services synchrones passent par **nom de service Eureka** (aucune URL codée en dur) avec fallback en cas d'indisponibilité :
 - **`reservation-service`** → `VehiculeClient` (`VEHICULE-SERVICE` + `VehiculeClientFallbackFactory`), `AgenceClient` (`AGENCE-SERVICE`), `UserClient` (`UTILISATEUR-SERVICE`).
 - **`facturation-service`** → `VehiculeClient` (`VEHICULE-SERVICE` + fallback), `ReservationClient` (`RESERVATION-SERVICE`).
-- **`agence-service`** → `VehiculeClient` (`VEHICULE-SERVICE` + `VehiculeClientFallbackFactory`).
-- **`maintenance-service`** → `VehiculeClient` (`VEHICULE-SERVICE`), `ReservationClient` (`RESERVATION-SERVICE` + Resilience4j).
+- **`agence-service`** → `VehiculeClient` (`VEHICULE-SERVICE` + `VehiculeClientFallbackFactory`) : filtre la flotte réellement stationnée dans chaque agence / point de retrait.
+- **`maintenance-service`** → `VehiculeClient` (`VEHICULE-SERVICE`), `AgenceClient` (`AGENCE-SERVICE`), `ReservationClient` (`RESERVATION-SERVICE` + Resilience4j).
 
 ### Communications Asynchrones (RabbitMQ)
 - Queues déclarées et consommées : `notification.user`, `vehicule.queue`, `vehicule.immobilise`, `location.terminee`, `agence.queue`, `paiementQueue`, `reservation.events`.
@@ -77,12 +77,12 @@ Tous les appels inter-services synchrones passent par **nom de service Eureka** 
 | **1. Microservices** | 6 microservices Spring Boot 3.2.5 (Java 17) en couches, bases isolées (H2 / MySQL), DTOs `record`, gestion d'erreurs RFC 7807/9457 | Pagination multi-critères, génération PDF/QR Code, intégrations Stripe, Open-Meteo, OSM |
 | **2. Documentation Gateway** | Portail Swagger unifié à `http://localhost:8080/swagger-ui.html` regroupant les 7 specs `/<service>/v3/api-docs` | Schéma de sécurité **`bearerAuth` (HTTP Bearer JWT)** configuré sur **l'ensemble des 7 services** + serveur relatif `/` |
 | **3. Contribution Git** | Branches dédiées par module + historique de commits structurés + `main` intégré & tag `v2.0` | Tests automatisés CI avant intégration |
-| **5. Valeur ajoutée** | Prometheus + Grafana (`--profile monitoring`), CI GitHub Actions (`.github/workflows/ci-agence-service.yml`), images prêtes Docker Hub / KillerCoda (`${DOCKERHUB_USER}`) | **Recommandation IA Gemini Top 3**, **Dashboard live API Gateway** (`:8080/`), **Circuit Breaker** `vehiculeCB`, **Chatbot client**, **Captcha** |
+| **5. Valeur ajoutée** | Prometheus + Grafana (`--profile monitoring`), CI GitHub Actions (`.github/workflows/ci-agence-service.yml`), images prêtes Docker Hub / KillerCoda (`${DOCKERHUB_USER}`), parcours unifié **Réservation → Facturation**, envoi d'e-mails SMTP (inscription, connexion Google, factures PDF) | **Recommandation IA Gemini Top 3**, **Dashboard live API Gateway** (`:8080/`), **Cercles statistiques temps réel par microservice** (`/backoffice`), **Circuit Breaker** `vehiculeCB`, **Chatbot client**, **Captcha** |
 | **6. Spring Cloud** | Eureka (`:8761`) + Spring Cloud Gateway (`:8080`) avec routes `lb://` et Discovery Locator activé | LoadBalancer **Random** sur `VEHICULE-SERVICE`, **Round-Robin** par défaut, `LoggingLoadBalancerDelegate` + `LoggingGlobalFilter` |
 | **7. Sécurité Keycloak** | Keycloak `26.8.2` (`:8089`), realm exporté [driveaway-realm.json](Documentation/keycloak/driveaway-realm.json), rôles `ADMIN` et `CLIENT`, clients `driveaway-frontend` (PKCE S256) & `driveaway-gateway` | Validation JWT **Double Défense** (API Gateway **et** Resource Servers Spring Boot `vehicule`, `agence`, `facturation`, `maintenance`), inscription via `/api/auth/register` & `/api/auth/google`, blocage `401` anonyme et `403` rôle non autorisé |
 | **8. Communication MS** | Synchrone OpenFeign + fallback/Resilience4j ; Asynchrone RabbitMQ (`:5672` / `:15672`) | Propagateur JWT Feign (`FeignAuthConfig`) sur `reservation-service` et `maintenance-service` |
 | **9. Docker / Compose** | 1 fichier `docker-compose.yml` orchestrant les **14 conteneurs**, réseau bridge `driveaway-net`, volumes persistants (`mysql-data`, `mongo-data`, `rabbitmq-data`, `grafana-data`), `healthcheck` & `depends_on` ordonnancés | Import automatique du realm Keycloak au démarrage ; images multi-stage légères (Temurin 17 JRE Alpine, Node 24 + Nginx Alpine, Python 3.12 Slim) |
-| **10. MS Partagé** | `notification-service` en **Python 3.12 / Flask + MongoDB + Pika + py-eureka-client**, enregistré dans Eureka (`NOTIFICATION-SERVICE`), exposé/sécurisé via Gateway (`/api/notifications/**`) | Cloche temps réel `<app-notifications />` dans le header Angular + spec OpenAPI 3.0.1 exposée sur `/notification-service/v3/api-docs` |
+| **10. MS Partagé** | `notification-service` en **Python 3.12 / Flask + MongoDB + Pika + py-eureka-client**, enregistré dans Eureka (`NOTIFICATION-SERVICE`), exposé/sécurisé via Gateway (`/api/notifications/**`) | Cloche temps réel `<app-notifications />` isolée par utilisateur et rôle (timer de session + bouton « Tout effacer » persisté en MongoDB `clearedBy`) + spec OpenAPI 3.0.1 sur `/notification-service/v3/api-docs` |
 | **11. Front-end & Démo** | Angular 21, appels API 100% relatifs via Nginx → Gateway (`/api/**`), authentification Keycloak | **Interface unifiée** : Front-Office complet + Backoffice Admin à `/backoffice` + bouton de bascule **Backoffice ↔ Front-office** réservé exclusivement aux comptes `ADMIN` |
 
 ---
@@ -106,11 +106,14 @@ STRIPE_SECRET_KEY=sk_test_...
 STRIPE_PUBLISHABLE_KEY=pk_test_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 
-# Envoi d'e-mails SMTP après paiement Stripe (optionnel)
+# Envoi d'e-mails SMTP (facturation PDF Stripe/espèces + bienvenue/Google utilisateur-service)
+APP_MAIL_ENABLED=false
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_USER=votre_email@gmail.com
 SMTP_PASSWORD=mot_de_passe_application
+MAIL_FROM=noreply@driveaway.tn
+MAIL_STRIPE_ONLY=false
 
 # Déploiement Docker Hub / KillerCoda (optionnel)
 DOCKERHUB_USER=driveaway
@@ -302,7 +305,6 @@ DriveAway/
 ├── Documentation/
 │   ├── Diagrams/
 │   │   ├── DriveAway_Architecture_Globale.png
-│   │   ├── architecture-globale.png
 │   │   └── SEQUENCE_DIAGRAMS.md       # Diagrammes de séquence des scénarios démontrés
 │   ├── keycloak/
 │   │   ├── driveaway-realm.json       # Export officiel du realm Keycloak driveaway

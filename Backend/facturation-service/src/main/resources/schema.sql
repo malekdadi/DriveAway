@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS `facture` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `numero` varchar(50) NOT NULL,
+  `reservation_id` bigint(20) unsigned DEFAULT NULL,
   `email_destinataire` varchar(150) NOT NULL,
   `compte_client` varchar(255) DEFAULT NULL,
   `email_compte` varchar(320) DEFAULT NULL,

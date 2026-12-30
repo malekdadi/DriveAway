@@ -1,5 +1,7 @@
 package com.driveaway.reservation.service;
 
+import com.driveaway.reservation.client.VehiculeClient;
+import com.driveaway.reservation.client.VehiculeDto;
 import com.driveaway.reservation.dto.CalendrierPrixResponse;
 import com.driveaway.reservation.dto.CalendrierPrixResponse.NiveauDemande;
 import com.driveaway.reservation.dto.CalendrierPrixResponse.Offre;
@@ -10,6 +12,7 @@ import com.driveaway.reservation.exception.BadRequestException;
 import com.driveaway.reservation.model.Reservation;
 import com.driveaway.reservation.model.StatutReservation;
 import com.driveaway.reservation.repository.DemandeAttenteRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +47,7 @@ public class CalendrierPrixService {
     static final List<Integer> PALIERS_REMISE = List.of(7, 14);
 
     static final String MOTIF_DEJA_RESERVE = "DEJA_RESERVE";
+    static final String MOTIF_VEHICULE_INDISPONIBLE = "VEHICULE_INDISPONIBLE";
 
     /** Réservations qui bloquent le véhicule (les mêmes que pour la création d'une réservation). */
     private static final Set<StatutReservation> STATUTS_BLOQUANTS =
@@ -51,10 +55,19 @@ public class CalendrierPrixService {
 
     private final FlotteService flotteService;
     private final DemandeAttenteRepository demandeAttenteRepository;
+    private final VehiculeClient vehiculeClient;
 
     public CalendrierPrixService(FlotteService flotteService, DemandeAttenteRepository demandeAttenteRepository) {
+        this(flotteService, demandeAttenteRepository, null);
+    }
+
+    @Autowired
+    public CalendrierPrixService(FlotteService flotteService,
+                                 DemandeAttenteRepository demandeAttenteRepository,
+                                 VehiculeClient vehiculeClient) {
         this.flotteService = flotteService;
         this.demandeAttenteRepository = demandeAttenteRepository;
+        this.vehiculeClient = vehiculeClient;
     }
 
     public CalendrierPrixResponse calendrier(Long vehiculeId, LocalDate debutFenetre, LocalDate finFenetre,
@@ -78,6 +91,10 @@ public class CalendrierPrixService {
             reservationsVehicule.add(blocage);
         });
         long nbVehicules = flotte.stream().map(Reservation::getVehiculeId).distinct().count();
+        VehiculeDto vehiculeInfo = vehiculeClient != null ? vehiculeClient.getVehicule(vehiculeId) : null;
+        boolean vehiculeEnPanne = vehiculeInfo != null && vehiculeInfo.statut() != null
+                && ("EN_MAINTENANCE".equalsIgnoreCase(vehiculeInfo.statut().trim())
+                || "HORS_SERVICE".equalsIgnoreCase(vehiculeInfo.statut().trim()));
 
         // 1. Une offre par date de départ (la location doit se terminer dans la fenêtre)
         List<Offre> offres = new ArrayList<>();
@@ -86,7 +103,10 @@ public class CalendrierPrixService {
              debut = debut.plusDays(1)) {
             LocalDate fin = debut.plusDays(dureeJours - 1L);
             BigDecimal taux = tauxDemande(flotte, nbVehicules, debut, fin);
-            if (estReserve(reservationsVehicule, debut, fin)) {
+            if (vehiculeEnPanne) {
+                offres.add(new Offre(debut, fin, false, MOTIF_VEHICULE_INDISPONIBLE, null, null, null, null,
+                        taux, niveauDemande(taux), false));
+            } else if (estReserve(reservationsVehicule, debut, fin)) {
                 offres.add(new Offre(debut, fin, false, MOTIF_DEJA_RESERVE, null, null, null, null,
                         taux, niveauDemande(taux), false));
             } else {

@@ -200,6 +200,19 @@
                   >
                     <app-reservation-icon name="clock" />Prolonger
                   </button>
+                  <a
+                    class="mini main"
+                    routerLink="/facturation"
+                    [queryParams]="{
+                      reservationId: r.idReservation,
+                      vehiculeId: r.vehiculeId,
+                      depart: r.dateDebut,
+                      retour: r.dateFin,
+                      montant: r.montantEstime
+                    }"
+                  >
+                    <app-reservation-icon name="next" />Continuer vers la facturation
+                  </a>
                   <button
                     class="mini danger"
                     type="button"

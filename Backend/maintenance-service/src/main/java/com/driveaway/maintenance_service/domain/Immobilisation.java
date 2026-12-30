@@ -21,6 +21,9 @@ public class Immobilisation {
 
     private String motif;
 
+    @Transient
+    private String alerteConflit;
+
     public Immobilisation() {}
 
     public Long getId() { return id; }
@@ -37,4 +40,6 @@ public class Immobilisation {
     public void setStatut(StatutImmobilisation statut) { this.statut = statut; }
     public String getMotif() { return motif; }
     public void setMotif(String motif) { this.motif = motif; }
+    public String getAlerteConflit() { return alerteConflit; }
+    public void setAlerteConflit(String alerteConflit) { this.alerteConflit = alerteConflit; }
 }

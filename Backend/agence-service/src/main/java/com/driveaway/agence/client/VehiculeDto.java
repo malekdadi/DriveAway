@@ -18,7 +18,9 @@ public record VehiculeDto(
         Integer kilometrage,
         String statut,
         List<String> images,
-        CategorieSummary categorie
+        CategorieSummary categorie,
+        @JsonProperty("idAgence") Long idAgence,
+        @JsonProperty("idPointRetrait") Long idPointRetrait
 ) {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record CategorieSummary(

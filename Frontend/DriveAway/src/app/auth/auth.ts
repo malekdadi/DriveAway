@@ -90,11 +90,35 @@ export class Auth {
 
   readonly user = this.account.asReadonly();
   readonly admin = computed(() => this.user()?.role === 'ADMIN');
+  readonly sessionExpiresAt = signal<number | null>(null);
+  readonly nowTick = signal<number>(Date.now());
+  readonly sessionCountdown = computed(() => {
+    const exp = this.sessionExpiresAt();
+    if (!exp || !this.user()) return '';
+    const secs = Math.max(0, Math.floor((exp - this.nowTick()) / 1000));
+    const hrs = Math.floor(secs / 3600);
+    const mins = Math.floor((secs % 3600) / 60);
+    const rem = secs % 60;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(rem)}` : `${pad(mins)}:${pad(rem)}`;
+  });
   readonly error = signal('');
   readonly modalOpen = signal(false);
   readonly authMode = signal<'signin' | 'signup'>('signin');
   readonly busy = signal(false);
   readonly loginError = signal('');
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      const id = window.setInterval(() => {
+        if (this.sessionExpiresAt()) this.nowTick.set(Date.now());
+      }, 1000);
+      // Avoid keeping Node/Vitest timers alive in unit test environment
+      if (typeof (id as unknown as { unref?: () => void }).unref === 'function') {
+        (id as unknown as { unref: () => void }).unref();
+      }
+    }
+  }
 
   async init() {
     const saved = this.readSession();
@@ -414,6 +438,8 @@ export class Auth {
 
   private storeSession(next: StoredSession) {
     this.session = next;
+    this.sessionExpiresAt.set(next.expiresAt);
+    this.nowTick.set(Date.now());
     try {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
     } catch {}
@@ -430,6 +456,7 @@ export class Auth {
 
   private clear() {
     this.session = null;
+    this.sessionExpiresAt.set(null);
     this.account.set(null);
     try {
       sessionStorage.removeItem(SESSION_KEY);

@@ -280,6 +280,11 @@
   font-size: 0.9rem;
 }
 
+.cm-notice.error {
+  color: #ff98ad;
+  font-weight: 700;
+}
+
 .cm-count {
   display: grid;
   min-width: 32px;

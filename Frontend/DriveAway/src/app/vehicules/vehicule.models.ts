@@ -17,6 +17,8 @@ export interface Car {
   statut: string;
   images: string[];
   categorie: Category;
+  idAgence?: number | null;
+  idPointRetrait?: number | null;
 }
 
 const CATALOGUE_RATES: Record<string, number> = {

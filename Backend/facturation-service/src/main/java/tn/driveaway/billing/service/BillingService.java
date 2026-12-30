@@ -7,6 +7,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ import com.stripe.model.checkout.Session;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.annotation.Isolation;
+import tn.driveaway.billing.client.ReservationClient;
 import tn.driveaway.billing.messaging.PaiementProducer;
 import tn.driveaway.billing.model.Advance;
 import tn.driveaway.billing.model.CashPayment;
@@ -37,16 +39,25 @@ public class BillingService {
     private final StripePaymentService stripe;
     private final PaiementProducer paiementProducer;
     private final InvoiceMailSettings mail;
+    private final ReservationClient reservationClient;
     @Value("${app.security.enabled:true}")
     private boolean securityEnabled;
 
     BillingService(BillingRepository repository, VehicleCatalogue catalogue, StripePaymentService stripe,
                    PaiementProducer paiementProducer, InvoiceMailSettings mail) {
+        this(repository, catalogue, stripe, paiementProducer, mail, null);
+    }
+
+    @Autowired
+    BillingService(BillingRepository repository, VehicleCatalogue catalogue, StripePaymentService stripe,
+                   PaiementProducer paiementProducer, InvoiceMailSettings mail,
+                   ReservationClient reservationClient) {
         this.repository = repository;
         this.catalogue = catalogue;
         this.stripe = stripe;
         this.paiementProducer = paiementProducer;
         this.mail = mail;
+        this.reservationClient = reservationClient;
     }
 
     // Only backoffice invoices and legacy rows use the recipient address for ownership.
@@ -117,11 +128,11 @@ public class BillingService {
     public Invoice create(Input input, Authentication user, boolean mine) {
         Vehicle vehicle = catalogue.vehicleWithRate(input.vehicule());
         int days = rentalDays(input);
-        BigDecimal total = BigDecimal.valueOf((long) vehicle.prix() * days);
+        BigDecimal total = resolveTotal(input, vehicle, days);
         String numero = "DA-" + UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
         Account owner = account(user, mine);
         long id = repository.insertInvoice(numero, input.email(), owner.subject(), owner.email(),
-            vehicle.modele(), now(), days, vehicle.prix(), total);
+            vehicle.modele(), now(), days, vehicle.prix(), total, input.reservationId());
         repository.saveDates(id, input.depart(), input.retour());
         applyAdvance(id, input.cautionId(), vehicle, total);
         return get(id);
@@ -133,11 +144,24 @@ public class BillingService {
         editable(current);
         Vehicle vehicle = catalogue.vehicleWithRate(input.vehicule());
         int days = rentalDays(input);
-        BigDecimal total = BigDecimal.valueOf((long) vehicle.prix() * days);
-        repository.updateInvoice(id, input.email(), vehicle.modele(), days, vehicle.prix(), total);
+        BigDecimal total = resolveTotal(input, vehicle, days);
+        repository.updateInvoice(id, input.email(), vehicle.modele(), days, vehicle.prix(), total, input.reservationId());
         repository.saveDates(id, input.depart(), input.retour());
         applyAdvance(id, input.cautionId(), vehicle, total);
         return get(id);
+    }
+
+    private BigDecimal resolveTotal(Input input, Vehicle vehicle, int days) {
+        if (input.reservationId() != null && reservationClient != null) {
+            BigDecimal estimated = reservationClient.findById(input.reservationId())
+                .map(ReservationClient.ReservationSummary::montantEstime)
+                .filter(amount -> amount != null && amount.signum() > 0)
+                .orElse(null);
+            if (estimated != null) {
+                return estimated;
+            }
+        }
+        return BigDecimal.valueOf((long) vehicle.prix() * days);
     }
 
     private static int rentalDays(Input input) {

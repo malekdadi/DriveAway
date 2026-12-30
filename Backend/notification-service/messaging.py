@@ -97,18 +97,25 @@ class RabbitMQNotificationWorker:
             raw = body.decode("utf-8", errors="replace").strip()
             log.info("RabbitMQ event received [%s]: %s", queue_name, raw)
             payload = self._normalize_event(queue_name, raw)
+            if payload is None:
+                log.info("RabbitMQ event ignored (non-user-significant): %s", raw)
+                return
             self.store.create(payload)
 
         return _on_message
 
     @staticmethod
-    def _normalize_event(queue_name: str, raw: str) -> dict[str, Any]:
+    def _normalize_event(queue_name: str, raw: str) -> dict[str, Any] | None:
+        if raw.lstrip().upper().startswith("USER_CREATED"):
+            return None
         try:
             data = json.loads(raw)
             if isinstance(data, dict):
+                if str(data.get("evenement", "")).upper() == "USER_CREATED" or str(data.get("type", "")).upper() == "USER_CREATED":
+                    return None
                 if data.get("message"):
                     normalized: dict[str, Any] = {
-                        "destinataire": str(data.get("destinataire", "client@driveaway.tn")),
+                        "destinataire": str(data.get("destinataire") or "ALL_ADMINS"),
                         "titre": str(data.get("titre", f"Event {queue_name}")),
                         "message": str(data["message"]),
                         "type": str(data.get("type", "EVENT")),
@@ -239,7 +246,7 @@ class RabbitMQNotificationWorker:
     @staticmethod
     def _normalize_plain_event(queue_name: str, raw: str) -> dict[str, Any]:
         text = raw or "(message vide)"
-        destinataire = "client@driveaway.tn"
+        destinataire = "ALL_ADMINS"
         source = queue_name
         notif_type = "EVENT"
         titre = f"Notification RabbitMQ [{queue_name}]"
@@ -258,7 +265,7 @@ class RabbitMQNotificationWorker:
                         break
 
         upper = text.upper()
-        if any(tag in upper for tag in ("USER_CREATED", "USER_BLOCKED", "USER_ACTIVATED", "KYC_", "ELIGIBILITE_", "PERMIS_")):
+        if any(tag in upper for tag in ("USER_BLOCKED", "USER_ACTIVATED", "KYC_", "ELIGIBILITE_", "PERMIS_")):
             source = "utilisateur-service"
             notif_type = "UTILISATEUR"
             titre = text.split("|", 1)[0].strip().replace("_", " ").title()
