@@ -47,6 +47,7 @@ export class ReservationsModule extends Workspace {
   from = '';
   until = '';
   code = '';
+  demoCode = signal('');
   pdf = signal<SafeResourceUrl | null>(null);
   url = '';
   get car() {
@@ -193,6 +194,7 @@ export class ReservationsModule extends Workspace {
       () => {
         this.clearPdf();
         this.contract.set(null);
+        this.demoCode.set('');
         this.load();
       },
       'Réservation annulée.',
@@ -201,6 +203,7 @@ export class ReservationsModule extends Workspace {
   view(r: Reservation) {
     this.clearPdf();
     this.code = '';
+    this.demoCode.set('');
     this.contract.set(null);
     this.run(this.http.get<Contract>(base + '/' + r.idReservation + '/contrat'), (c) => {
       this.contract.set(c);
@@ -227,13 +230,16 @@ export class ReservationsModule extends Workspace {
     this.pdf.set(null);
   }
   otp(c: Contract) {
+    this.demoCode.set('');
     this.run(
       this.http.post<{ message: string; codeDemo?: string }>(
         base + '/contrats/' + c.idContrat + '/signature/code',
         {},
       ),
-      (r) =>
-        this.success.set(r.message + (r.codeDemo ? ' · Code de démonstration ' + r.codeDemo : '')),
+      (r) => {
+        this.demoCode.set(r.codeDemo || '');
+        this.success.set(r.message);
+      },
     );
   }
   sign(c: Contract) {
@@ -243,6 +249,7 @@ export class ReservationsModule extends Workspace {
       }),
       (signed) => {
         this.code = '';
+        this.demoCode.set('');
         this.contract.set(signed);
         this.preview(signed);
       },

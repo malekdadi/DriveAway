@@ -13,24 +13,24 @@
     <button class="outline" [disabled]="busy()">Actualiser</button>
   </form>
   <app-feedback [state]="this" />
-  @if (report(); as report) {
-    <div class="metrics">
-      <div>
-        Parc total<strong>{{ fleet().length }}</strong>
-      </div>
-      <div>
-        Demandes en attente<strong>{{ pending()?.totalElements }}</strong>
-      </div>
-      <div>
-        Contrats terminés · {{ report.annee }}<strong>{{ report.nombreContrats }}</strong>
-      </div>
-      <div>
-        Chiffre d’affaires · {{ report.annee }}<strong>{{ report.chiffreAffairesTotal }} DT</strong>
-      </div>
+  <div class="metrics">
+    <div>
+      Parc total<strong>{{ fleetError() ? '—' : fleet().length }}</strong>
     </div>
-    <div class="tiles">
-      <section class="surface stack">
-        <h2>Recettes mensuelles · {{ report.annee }}</h2>
+    <div>
+      Demandes en attente<strong>{{ pendingError() ? '—' : pending()?.totalElements ?? 0 }}</strong>
+    </div>
+    <div>
+      Contrats terminés · {{ report()?.annee ?? year }}<strong>{{ report()?.nombreContrats ?? '—' }}</strong>
+    </div>
+    <div>
+      Chiffre d’affaires · {{ report()?.annee ?? year }}<strong>{{ report()?.chiffreAffairesTotal ?? '—' }}{{ report() ? ' DT' : '' }}</strong>
+    </div>
+  </div>
+  <div class="tiles">
+    <section class="surface stack">
+      <h2>Recettes mensuelles · {{ report()?.annee ?? year }}</h2>
+      @if (report(); as report) {
         @if (report.nombreContrats) {
           <div class="annual-bars">
             @for (m of report.mois; track m.mois) {
@@ -51,9 +51,15 @@
         } @else {
           <p>Aucun contrat terminé pour cette année.</p>
         }
-      </section>
-      <section class="surface stack">
-        <h2>État du parc</h2>
+      } @else if (reportError()) {
+        <p role="alert" class="feedback">Recettes annuelles indisponibles : {{ reportError() }}</p>
+      }
+    </section>
+    <section class="surface stack">
+      <h2>État du parc</h2>
+      @if (fleetError()) {
+        <p role="alert" class="feedback">Parc indisponible : {{ fleetError() }}</p>
+      } @else {
         @for (item of breakdown; track item.label) {
           <div class="chart-row">
             <span>{{ item.label }}</span><i
@@ -63,17 +69,21 @@
         } @empty {
           <p>Aucun véhicule.</p>
         }
-        <a class="outline" routerLink="/backoffice" [queryParams]="{ tab: 'vehicules' }"
-          >Gérer le parc ↗</a
-        >
-      </section>
-    </div>
-    <div class="line">
-      <h2>Réservations en attente</h2>
-      <a class="button" routerLink="/backoffice" [queryParams]="{ tab: 'reservations' }"
-        >Traiter les demandes ↗</a
+      }
+      <a class="outline" routerLink="/backoffice" [queryParams]="{ tab: 'vehicules' }"
+        >Gérer le parc ↗</a
       >
-    </div>
+    </section>
+  </div>
+  <div class="line">
+    <h2>Réservations en attente</h2>
+    <a class="button" routerLink="/backoffice" [queryParams]="{ tab: 'reservations' }"
+      >Traiter les demandes ↗</a
+    >
+  </div>
+  @if (pendingError()) {
+    <p role="alert" class="feedback">Réservations indisponibles : {{ pendingError() }}</p>
+  } @else {
     @for (r of pending()?.content?.slice(0, 5); track r.idReservation) {
       <div class="line surface">
         <code>#{{ r.idReservation }}</code

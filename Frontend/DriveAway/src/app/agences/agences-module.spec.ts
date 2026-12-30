@@ -87,12 +87,6 @@ describe('AgencesModule', () => {
     expect(el.textContent).toContain('Terminal 1');
     expect(el.textContent).toContain('40 places');
 
-    const imgs = Array.from(el.querySelectorAll<HTMLImageElement>('img')).map((i) =>
-      i.getAttribute('src'),
-    );
-    expect(imgs).toContain('media/agences/tunis-carthage.jpg');
-    expect(imgs).toContain('media/points/terminal-1-hall-arrivees.jpg');
-
     expect(el.textContent).not.toContain('Supprimer');
     fixture.componentRef.setInput('admin', true);
     const confirm = vi.spyOn(window,'confirm').mockReturnValue(true);

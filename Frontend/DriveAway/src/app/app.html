@@ -40,16 +40,18 @@
           >Accueil</a
         >
         @for (service of services; track service.path) {
-          <a
-            class="module-link"
-            [routerLink]="['/', service.path]"
-            routerLinkActive="active"
-            ariaCurrentWhenActive="page"
-            (click)="menuOpen = false"
-          >
-            <span class="nav-icon icon" aria-hidden="true">{{ service.icon }}</span>
-            <span class="nav-label">{{ service.title }}</span>
-          </a>
+          @if (!service.adminOnly || auth.admin()) {
+            <a
+              class="module-link"
+              [routerLink]="['/', service.path]"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+              (click)="menuOpen = false"
+            >
+              <span class="nav-icon icon" aria-hidden="true">{{ service.icon }}</span>
+              <span class="nav-label">{{ service.title }}</span>
+            </a>
+          }
         }
         <a
           class="module-link primary-link guide-link"
@@ -310,7 +312,7 @@
       </nav>
       <nav aria-label="Assistance">
         <strong>Assistance</strong>
-        <a routerLink="/maintenance">Service entretien</a>
+        <a routerLink="/entretiens">Nos Maintenances</a>
         <a routerLink="/" fragment="faq-title">Questions fréquentes</a>
       </nav>
     </div>

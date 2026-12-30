@@ -54,3 +54,40 @@ it('compares date windows for a profiled customer without posting a reservation'
   expect(booking.offers).toEqual([]);
   http.verify();
 });
+
+it('keeps the demo signature code visible in the contract panel', () => {
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      { provide: UtilisateurApi, useValue: { current: () => of({ idUser: 17 }) } },
+    ],
+  });
+  const http = TestBed.inject(HttpTestingController);
+  const fixture = TestBed.createComponent(ReservationsModule);
+  fixture.detectChanges();
+  http.expectOne('/api/reservations/client/17/en-cours').flush([]);
+  http.expectOne('/api/vehicules/disponibles').flush([]);
+  http.expectOne('/api/factures/vehicules').flush([]);
+  http.expectOne('/api/agences').flush([]);
+
+  const component = fixture.componentInstance;
+  const contract = {
+    idContrat: 31,
+    numeroContrat: 'C-31',
+    reservationId: 17,
+    signe: false,
+    statut: 'EN_ATTENTE',
+  };
+  component.contract.set(contract);
+  component.otp(contract);
+  http.expectOne('/api/reservations/contrats/31/signature/code').flush({
+    message: 'Code généré.',
+    codeDemo: '123456',
+  });
+  fixture.detectChanges();
+
+  expect(fixture.nativeElement.querySelector('.demo-code')?.textContent).toContain('123456');
+  http.verify();
+});

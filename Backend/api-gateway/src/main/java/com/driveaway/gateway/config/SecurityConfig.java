@@ -103,6 +103,10 @@ public class SecurityConfig {
                                 "/api/profils/**",
                                 "/api/notifications/**"
                         ).hasRole("ADMIN")
+                        .pathMatchers(HttpMethod.GET, "/api/maintenance/client-requests")
+                        .hasRole("CLIENT")
+                        .pathMatchers(HttpMethod.POST, "/api/maintenance/client-requests")
+                        .hasRole("CLIENT")
                         .pathMatchers("/api/maintenance/**").hasRole("ADMIN")
                         .pathMatchers(HttpMethod.PUT, "/api/users/*/bloquer", "/api/users/*/activer").hasRole("ADMIN")
                         .pathMatchers(HttpMethod.GET,

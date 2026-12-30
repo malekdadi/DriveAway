@@ -66,6 +66,7 @@ export class Auth {
   private readonly router = inject(Router);
   private readonly account = signal<ReturnType<typeof identity>>(null);
   private session: StoredSession | null = null;
+  private refreshInFlight: Promise<void> | null = null;
   private pendingQuery?: Record<string, string>;
   private pendingAdminTab?: string;
 
@@ -274,7 +275,7 @@ export class Auth {
         throw new Error('Session expirée');
       }
       try {
-        await this.refreshSession(this.session.refreshToken);
+        await this.refreshSessionOnce(this.session.refreshToken);
       } catch (e) {
         this.clear();
         this.error.set('Session expirée. Reconnectez-vous.');
@@ -282,6 +283,15 @@ export class Auth {
       }
     }
     return this.session.accessToken;
+  }
+
+  private refreshSessionOnce(refreshToken: string): Promise<void> {
+    if (!this.refreshInFlight) {
+      this.refreshInFlight = this.refreshSession(refreshToken).finally(() => {
+        this.refreshInFlight = null;
+      });
+    }
+    return this.refreshInFlight;
   }
 
   private async refreshSession(refreshToken: string) {

@@ -7,7 +7,7 @@ import { Auth } from '../auth/auth';
 import { GatewayLive } from './gateway-live';
 import { FacturationAdmin } from '../facturation/facturation-admin';
 import { AgencesAdmin } from '../agences/agences-admin';
-import { MaintenanceAdmin } from '../maintenance/maintenance-admin';
+import { MaintenanceComponent } from '../maintenance/maintenance.component';
 import { VehiculesAdmin } from '../vehicules/vehicules-admin';
 import { UtilisateursAdmin } from '../utilisateurs/utilisateurs-admin';
 import { ReservationsAdmin } from '../reservations/reservations-admin';
@@ -20,7 +20,7 @@ import { ReservationsAdmin } from '../reservations/reservations-admin';
     GatewayLive,
     FacturationAdmin,
     AgencesAdmin,
-    MaintenanceAdmin,
+    MaintenanceComponent,
     VehiculesAdmin,
     UtilisateursAdmin,
     ReservationsAdmin,

@@ -120,10 +120,9 @@ public class ImmobilisationService {
         immo.setStatut(StatutImmobilisation.LEVEE);
         Immobilisation saved = immobilisationRepository.save(immo);
 
-        String releaseMessage = "REMISE EN SERVICE | Véhicule=" + immo.getVehiculeId()
-                + " | Immobilisation=" + id;
-        maintenanceProducer.notifierImmobilisation(releaseMessage);
-        maintenanceProducer.notifierUtilisateur(releaseMessage);
+        maintenanceProducer.notifierUtilisateur(
+                "REMISE EN SERVICE | Véhicule=" + immo.getVehiculeId()
+                        + " | Immobilisation=" + id);
 
         return saved;
     }

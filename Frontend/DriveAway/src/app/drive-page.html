@@ -7,7 +7,14 @@
           <button
             type="button"
             class="reset-filters"
-            (click)="resetCatalogueFilters()"
+            (click)="
+              query = '';
+              transmission = '';
+              maxPrice = null;
+              category = 'Toutes';
+              availableOnly = false;
+              sort = 'selection'
+            "
           >
             Réinitialiser
           </button>
@@ -18,22 +25,9 @@
             [optional]="true"
             class="form-control"
             type="search"
-            placeholder="Marque, modèle, plaque..."
+            placeholder="Marque ou modèle"
             [(ngModel)]="query"
         /></label>
-        <label
-          >Marque<select
-            daField="choice"
-            [optional]="true"
-            class="form-select"
-            [(ngModel)]="brandFilter"
-          >
-            <option value="">Toutes</option>
-            @for (b of brands; track b) {
-              <option [value]="b">{{ b }}</option>
-            }
-          </select></label
-        >
         <label
           >Boîte<select
             daField="choice"
@@ -44,50 +38,8 @@
             <option value="">Toutes</option>
             <option>Automatique</option>
             <option>Manuelle</option>
-            <option>Standard</option>
           </select></label
         >
-        <label
-          >Statut<select
-            daField="choice"
-            [optional]="true"
-            class="form-select"
-            [(ngModel)]="statusFilter"
-          >
-            <option value="">Tous</option>
-            <option value="DISPONIBLE">Disponible</option>
-            <option value="LOUE">Loué</option>
-            <option value="EN_MAINTENANCE">En maintenance</option>
-            <option value="HORS_SERVICE">Hors service</option>
-          </select></label
-        >
-        <label
-          >Année min.<input
-            daField="integer"
-            [optional]="true"
-            class="form-control"
-            type="number"
-            [minValue]="1990"
-            [(ngModel)]="minYear"
-        /></label>
-        <label
-          >Année max.<input
-            daField="integer"
-            [optional]="true"
-            class="form-control"
-            type="number"
-            [minValue]="1990"
-            [(ngModel)]="maxYear"
-        /></label>
-        <label
-          >Kilométrage max.<input
-            daField="integer"
-            [optional]="true"
-            class="form-control"
-            type="number"
-            [minValue]="0"
-            [(ngModel)]="maxKm"
-        /></label>
         <label
           >DT / jour max.<input
             daField="integer"
@@ -143,18 +95,6 @@
               <option value="selection">Notre sélection</option>
               <option value="price-asc">Prix croissant</option>
               <option value="price-desc">Prix décroissant</option>
-              <option value="marque-asc">Marque (A → Z)</option>
-              <option value="marque-desc">Marque (Z → A)</option>
-              <option value="modele-asc">Modèle (A → Z)</option>
-              <option value="modele-desc">Modèle (Z → A)</option>
-              <option value="categorie-asc">Catégorie (A → Z)</option>
-              <option value="categorie-desc">Catégorie (Z → A)</option>
-              <option value="annee-desc">Année (récente → ancienne)</option>
-              <option value="annee-asc">Année (ancienne → récente)</option>
-              <option value="km-asc">Kilométrage croissant</option>
-              <option value="km-desc">Kilométrage décroissant</option>
-              <option value="statut-asc">Statut (A → Z)</option>
-              <option value="plate-asc">Immatriculation (A → Z)</option>
             </select>
           </label>
         </div>
@@ -166,21 +106,15 @@
         </p>
       }
       <div class="fleet-grid">
-        @for (car of cars; track car.idVehicule ?? car.image) {
+        @for (car of cars; track car.image) {
           <article class="car">
             <button
               type="button"
               class="car-photo"
               [attr.aria-label]="'Voir les photos de ' + car.name"
-              (click)="openGallery(car, gallery)"
+              (click)="detail = car; alternate = false; gallery.showModal()"
             >
-              @if (vehiclePhoto(car); as src) {
-                <img [src]="src" [alt]="car.name" loading="lazy" />
-              } @else {
-                <div class="d-grid place-items-center h-100 text-muted">
-                  <i class="icon" aria-hidden="true">directions_car</i>
-                </div>
-              }
+              <img [src]="vehiclePhoto(car)" [alt]="car.name" loading="lazy" />
               @if (car.premium) {
                 <span class="prestige-tag">{{
                   page === 'accueil' ? car.category : 'Prestige'
@@ -190,13 +124,8 @@
             <div class="car-body">
               <div class="line">
                 <span class="car-category">{{ car.category }}</span>
-                @let liveCar = car.live ?? match(car.image);
-                @if (liveCar) {
-                  @if ((liveCar.statut || 'DISPONIBLE') === 'DISPONIBLE') {
-                    <small class="badge good">Disponible · {{ liveCar.annee || car.annee || '' }}</small>
-                  } @else {
-                    <small class="badge danger">{{ liveCar.statut }}</small>
-                  }
+                @if (match(car.image); as live) {
+                  <small class="badge good">Disponible · {{ live.annee }}</small>
                 } @else if (inventory()) {
                   <small>Indisponible</small>
                 }
@@ -205,27 +134,17 @@
               <p class="car-specs">
                 <span><i class="icon" aria-hidden="true">groups</i> {{ car.seats }} places</span>
                 <span><i class="icon" aria-hidden="true">settings</i> {{ car.transmission }}</span>
-                @if (car.kilometrage != null) {
-                  <span><i class="icon" aria-hidden="true">speed</i> {{ car.kilometrage }} km</span>
-                }
-                @if (car.immatriculation) {
-                  <span><i class="icon" aria-hidden="true">badge</i> {{ car.immatriculation }}</span>
-                }
               </p>
               <div class="car-bottom">
                 <div>
-                  @if (car.price !== null) {
-                    <strong>{{ car.price }} DT</strong><small> / jour</small>
-                  } @else {
-                    <strong>Sur devis</strong>
-                  }
+                  <strong>{{ car.price }} DT</strong><small> / jour</small>
                 </div>
                 <a
                   class="outline"
                   routerLink="/reservations"
-                  [queryParams]="bookingParams(car)"
+                  [queryParams]="bookingParams(car.image)"
                   [attr.aria-label]="'Réserver ' + car.name"
-                  >{{ inventory() && (!liveCar || (liveCar.statut && liveCar.statut !== 'DISPONIBLE')) ? 'Estimer' : 'Réserver' }}
+                  >{{ inventory() && !match(car.image) ? 'Estimer' : 'Réserver' }}
                   <span aria-hidden="true">↗</span></a
                 >
               </div>
@@ -242,35 +161,32 @@
       <h2 id="gallery-title">{{ detail.name }}</h2>
       <button class="mini" aria-label="Fermer" (click)="gallery.close()">×</button>
     </div>
-    @if (detail.gallery[galleryIndex] || vehiclePhoto(detail); as photoSrc) {
-      <img [src]="photoSrc" [alt]="detail.name" />
-    } @else {
-      <p class="feedback">Aucune photo enregistrée pour ce véhicule.</p>
-    }
-    @if (detail.gallery.length > 1) {
-      <div class="actions">
-        @for (img of detail.gallery; track img; let idx = $index) {
-          <button
-            class="mini"
-            [attr.aria-pressed]="galleryIndex === idx"
-            (click)="galleryIndex = idx"
-          >
-            {{ idx === 0 ? 'Vue principale' : 'Vue ' + (idx + 1) }}
-          </button>
-        }
-      </div>
-    }
+    <img
+      [src]="'media/fleet/' + detail.image + (alternate ? '-detail' : '') + '.jpg'"
+      [alt]="detail.name"
+    />
+    <div class="actions">
+      @for (second of [false, true]; track second) {
+        <button
+          class="mini"
+          [attr.aria-pressed]="alternate === second"
+          (click)="alternate = second"
+        >
+          {{ second ? 'Autre vue' : 'Vue principale' }}
+        </button>
+      }
+    </div>
     <p>
       {{ detail.category }} · {{ detail.transmission }} · {{ detail.seats }} places ·
-      {{ detail.price !== null ? detail.price + ' DT / jour' : 'Tarif sur devis' }}
+      {{ detail.price }} DT / jour
     </p>
-    @if (detail.live ?? match(detail.image); as car) {
-      <p>{{ car.annee }} · {{ car.kilometrage }} km · {{ car.immatriculation }} · {{ car.statut }}</p>
+    @if (match(detail.image); as car) {
+      <p>{{ car.annee }} · {{ car.kilometrage }} km · {{ car.immatriculation }}</p>
     }
     <a
       class="button"
       routerLink="/reservations"
-      [queryParams]="bookingParams(detail)"
+      [queryParams]="bookingParams(detail.image)"
       (click)="gallery.close()"
       >Préparer ma réservation ↗</a
     >
@@ -559,19 +475,21 @@
   <section
     class="shell section module"
     [class.customer-layout]="
-      auth.user() && ['utilisateurs', 'reservations', 'facturation'].includes(page)
+      auth.user() && ['utilisateurs', 'reservations', 'facturation', 'entretiens'].includes(page)
     "
   >
-    @if (auth.user() && ['utilisateurs', 'reservations', 'facturation'].includes(page)) {
+    @if (auth.user() && ['utilisateurs', 'reservations', 'facturation', 'entretiens'].includes(page)) {
       <nav [daActiveNavigation]="page" class="customer-links surface" aria-label="Espace client">
         <p class="eyebrow">Espace client</p>
         @for (entry of services; track entry.path) {
-          <a
-            [routerLink]="['/', entry.path]"
-            [attr.aria-current]="page === entry.path ? 'page' : null"
-            ><span class="icon">{{ entry.icon }}</span
-            >{{ entry.title }}</a
-          >
+          @if (!entry.adminOnly || auth.admin()) {
+            <a
+              [routerLink]="['/', entry.path]"
+              [attr.aria-current]="page === entry.path ? 'page' : null"
+              ><span class="icon">{{ entry.icon }}</span
+              >{{ entry.title }}</a
+            >
+          }
         }
       </nav>
     }
@@ -579,6 +497,15 @@
       @switch (page) {
         @case ('vehicules') {
           <ng-container [ngTemplateOutlet]="catalogue" />
+          @if (inventory(); as rows) {
+            <app-vehicules-module
+              [cars]="rows"
+              [agency]="agency"
+              [returnAgency]="returnAgency"
+              [start]="start"
+              [end]="end"
+            />
+          }
         }
         @case ('agences') {
           @defer (on immediate) {
@@ -588,6 +515,9 @@
           } @error {
             <p class="feedback">Écran indisponible. Rechargez la page.</p>
           }
+        }
+        @case ('entretiens') {
+          <app-maintenance-client />
         }
         @case ('utilisateurs') {
           @if (auth.user()) {
@@ -766,17 +696,7 @@
           }
         }
         @case ('maintenance') {
-          <article class="surface stack">
-            <p class="eyebrow"><span></span> ATELIER DRIVEAWAY</p>
-            <h2>Assistance et entretien</h2>
-            <p>
-              Un voyant allumé ou un problème pendant votre location ? Contactez votre agence en
-              indiquant votre immatriculation et votre numéro de réservation.
-            </p>
-            <div class="actions">
-              <a class="outline" routerLink="/agences">Contacter une agence</a>
-            </div>
-          </article>
+          <app-maintenance />
         }
       }
     </div>

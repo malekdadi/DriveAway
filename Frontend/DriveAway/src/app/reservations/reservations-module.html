@@ -146,6 +146,12 @@
             /><button class="button" [disabled]="busy()">Signer le contrat</button>
           </form>
         }
+        @if (demoCode()) {
+          <p role="status" class="feedback demo-code">
+            Code de démonstration pour ce contrat :
+            <strong>{{ demoCode() }}</strong>
+          </p>
+        }
       </article>
     }
   }

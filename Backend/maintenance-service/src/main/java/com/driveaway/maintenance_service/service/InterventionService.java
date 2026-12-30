@@ -164,11 +164,10 @@ public class InterventionService {
                     .ifPresent(immo -> {
                         immo.setStatut(StatutImmobilisation.LEVEE);
                         immobilisationRepository.save(immo);
-                        String releaseMessage = "REMISE EN SERVICE | Véhicule=" + saved.getVehiculeId()
-                                + " | Intervention=" + saved.getId()
-                                + " | Statut=" + nouveauStatut;
-                        maintenanceProducer.notifierImmobilisation(releaseMessage);
-                        maintenanceProducer.notifierUtilisateur(releaseMessage);
+                        maintenanceProducer.notifierUtilisateur(
+                                "REMISE EN SERVICE | Véhicule=" + saved.getVehiculeId()
+                                        + " | Intervention=" + saved.getId()
+                                        + " | Statut=" + nouveauStatut);
                     });
         }
 

@@ -1,0 +1,1073 @@
+<div class="m-shell">
+  <!-- Barre latérale dédiée au module Maintenance (identité DriveAway) -->
+  <aside class="m-sidebar" aria-label="Navigation du module Maintenance">
+    <div class="m-side-brand">
+      <span class="m-side-dot" aria-hidden="true"></span>
+      <span>CENTRE MAINTENANCE</span>
+    </div>
+    <nav class="m-side-nav">
+      @for (nav of navItems; track nav.id) {
+        <button
+          type="button"
+          class="m-side-btn"
+          [class.active]="activeSection === nav.id"
+          [attr.aria-current]="activeSection === nav.id ? 'page' : null"
+          (click)="switchSection(nav.id)"
+        >
+          <i class="icon" aria-hidden="true">{{ nav.icon }}</i>
+          <span>{{ nav.label }}</span>
+          @if (nav.id === 'plans' && computedAlerts.length > 0) {
+            <span class="m-count" [class.m-count-crit]="criticalAlertsCount > 0">{{ computedAlerts.length }}</span>
+          }
+          @if (nav.id === 'stock' && lowStockCount > 0) {
+            <span class="m-count m-count-crit">{{ lowStockCount }}</span>
+          }
+          @if (nav.id === 'planning' && dashboard.vehiculesImmobilises > 0) {
+            <span class="m-count">{{ dashboard.vehiculesImmobilises }}</span>
+          }
+        </button>
+      }
+    </nav>
+
+    <div class="m-side-footer">
+      <button type="button" class="button m-side-cta" (click)="openNewIntervention()">
+        <i class="icon" aria-hidden="true">add</i> Nouvelle intervention
+      </button>
+      <button type="button" class="outline m-side-cta" (click)="chargerTout()" [disabled]="loading">
+        <i class="icon" aria-hidden="true">refresh</i> {{ loading ? 'Synchronisation...' : 'Actualiser l’API' }}
+      </button>
+    </div>
+  </aside>
+
+  <!-- Zone principale -->
+  <div class="m-main">
+    <!-- Bandeau supérieur avec recherche globale -->
+    <div class="m-topbar">
+      <div class="m-search">
+        <i class="icon" aria-hidden="true">search</i>
+        <input
+          type="search"
+          [(ngModel)]="globalSearch"
+          placeholder="Rechercher un véhicule, un garage, une intervention..."
+          aria-label="Recherche globale maintenance"
+          (keydown.enter)="searchGlobal()"
+        />
+        <button type="button" class="m-search-submit" (click)="searchGlobal()">Rechercher</button>
+      </div>
+      <div class="m-status-pills">
+        <span class="m-pill" [class.m-pill-off]="apiOffline">
+          <span class="m-dot" aria-hidden="true"></span>
+          {{ apiOffline ? 'API maintenance hors ligne' : 'API maintenance connectée' }}
+        </span>
+        @if (weather; as w) {
+          <span class="m-pill m-pill-weather" [title]="w.recommandation">
+            <i class="icon" aria-hidden="true">{{ w.precipitation >= 1 ? 'rainy' : 'wb_sunny' }}</i>
+            Tunis · {{ w.temperature | number: '1.0-0' }}°C
+          </span>
+        }
+      </div>
+    </div>
+
+    <!-- Bandeau KPI permanent (style .fleet-totals) -->
+    <div class="fleet-stats-layout m-kpi-wrap">
+      <dl class="fleet-totals m-kpis">
+        <div><dt>Entretiens à venir</dt><dd>{{ dashboard.interventionsPlanifiees }}</dd></div>
+        <div><dt>En cours</dt><dd>{{ dashboard.interventionsEnCours }}</dd></div>
+        <div><dt>Terminées</dt><dd>{{ dashboard.interventionsTerminees }}</dd></div>
+        <div><dt>Immobilisés</dt><dd>{{ dashboard.vehiculesImmobilises }}</dd></div>
+        <div><dt>Alertes actives</dt><dd>{{ computedAlerts.length }}</dd></div>
+        <div><dt>Coût global (DT)</dt><dd>{{ dashboard.coutTotalGlobal | number: '1.0-0' }}</dd></div>
+      </dl>
+    </div>
+
+    @if (notice) {
+      <p class="feedback m-notice" [class.m-notice-ok]="noticeKind === 'ok'" role="status" aria-live="polite">
+        <i class="icon" aria-hidden="true">{{ noticeKind === 'ok' ? 'check_circle' : 'error' }}</i>
+        <span>{{ notice }}</span>
+      </p>
+    }
+
+    @if (apiOffline) {
+      <article class="panel m-wide m-offline-card">
+        <p class="demo-label">API Maintenance indisponible</p>
+        <p>
+          Le service ne répond pas. Les compteurs affichent les données de démonstration
+          préchargées; réessayez avec « Actualiser l’API » pour synchroniser les données réelles.
+        </p>
+      </article>
+    }
+
+    <!-- ══════════════════ 1. VUE D'ENSEMBLE ══════════════════ -->
+    @if (activeSection === 'overview') {
+      <section class="m-grid-2">
+        <article class="panel m-wide">
+          <div class="m-card-head">
+            <div>
+              <p class="demo-label">Système intelligent</p>
+              <h2>Alertes prioritaires</h2>
+            </div>
+            <button type="button" class="outline m-btn-sm" (click)="switchSection('plans')">Tout voir ↗</button>
+          </div>
+          @if (computedAlerts.length === 0) {
+            <p class="m-empty">Aucune alerte active — toute la flotte est à jour.</p>
+          } @else {
+            <ul class="m-alert-list">
+              @for (alert of computedAlerts.slice(0, 5); track alert.id) {
+                <li class="m-alert-item">
+                  <span class="maint-badge" [class]="alertBadgeClass(alert.priorite)">{{ alert.priorite }}</span>
+                  <div class="m-alert-body">
+                    <strong>{{ alert.vehiculeId > 0 ? vehicleName(alert.vehiculeId) : alert.operation }}</strong>
+                    <small>{{ alert.message }}</small>
+                  </div>
+                  <button type="button" class="outline m-btn-sm" (click)="planInterventionFromAlert(alert)">
+                    {{ alert.typeAlerte === 'STOCK_FAIBLE' ? 'Voir stock' : 'Planifier' }}
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        </article>
+
+        <div class="m-stack">
+          <!-- Recommandation météo Open-Meteo -->
+          <article class="panel m-wide m-weather-card" [class.m-weather-warn]="weather?.niveau === 'warn'">
+            <div class="m-card-head">
+              <div>
+                <p class="demo-label">API Externe · Open-Meteo</p>
+                <h3>Météo & conseil flotte</h3>
+              </div>
+              <i class="service-icon icon" aria-hidden="true">{{ (weather?.precipitation ?? 0) >= 1 ? 'rainy' : 'partly_cloudy_day' }}</i>
+            </div>
+            @if (weather; as w) {
+              <div class="m-weather-metrics">
+                <span><strong>{{ w.temperature | number: '1.1-1' }} °C</strong><small>Température</small></span>
+                <span><strong>{{ w.precipitation }} mm</strong><small>Précipitations</small></span>
+                <span><strong>{{ w.windSpeed | number: '1.0-0' }} km/h</strong><small>Vent</small></span>
+                <span><strong>{{ w.humidity }}%</strong><small>Humidité</small></span>
+              </div>
+              <p class="m-weather-tip">{{ w.recommandation }}</p>
+              <small class="m-attribution">Données : Open-Meteo (CC BY 4.0) · Tunis</small>
+            } @else if (weatherError) {
+              <p class="m-empty">Prévisions Open-Meteo indisponibles hors ligne.</p>
+            } @else {
+              <p class="m-empty">Chargement de la météo en direct...</p>
+            }
+          </article>
+
+          <!-- Actions rapides -->
+          <article class="panel m-wide">
+            <p class="demo-label">Actions rapides</p>
+            <h3>Accès direct aux modules</h3>
+            <div class="m-quick-actions">
+              <button type="button" class="m-quick-btn" (click)="openNewIntervention()">
+                <i class="icon" aria-hidden="true">add_circle</i> Nouvelle intervention
+              </button>
+              <button type="button" class="m-quick-btn" (click)="switchSection('planning')">
+                <i class="icon" aria-hidden="true">calendar_month</i> Planning & Immo.
+              </button>
+              <button type="button" class="m-quick-btn" (click)="switchSection('sante')">
+                <i class="icon" aria-hidden="true">qr_code_2</i> Scanner / QR Code
+              </button>
+              <button type="button" class="m-quick-btn" (click)="switchSection('garages')">
+                <i class="icon" aria-hidden="true">map</i> Carte & Devis
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- État de santé rapide + Prochaines interventions -->
+      <section class="m-grid-2">
+        <article class="panel m-wide">
+          <div class="m-card-head">
+            <div>
+              <p class="demo-label">Prochaines opérations</p>
+              <h3>Interventions récentes</h3>
+            </div>
+            <button type="button" class="outline m-btn-sm" (click)="switchSection('interventions')">Gérer ↗</button>
+          </div>
+          <div class="m-table-wrap">
+            <table class="m-table">
+              <thead><tr><th>Véhicule</th><th>Type</th><th>Garage</th><th>Statut</th></tr></thead>
+              <tbody>
+                @for (item of displayedInterventions.slice(0, 5); track item.id) {
+                  <tr>
+                    <td><strong>{{ vehicleName(item.vehiculeId) }}</strong></td>
+                    <td>{{ labelType(item.type) }}</td>
+                    <td>{{ item.garageNom || '—' }}</td>
+                    <td><span class="maint-badge" [class]="badgeClass(item.statut)">{{ labelStatut(item.statut) }}</span></td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="4" class="m-empty">
+                      @if (loading) {
+                        Chargement des interventions…
+                      } @else if (unavailableLists.includes('interventions')) {
+                        Liste des interventions indisponible : vérifiez l’API Maintenance.
+                      } @else {
+                        Aucune intervention enregistrée.
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="panel m-wide">
+          <div class="m-card-head">
+            <div>
+              <p class="demo-label">Aide à la décision</p>
+              <h3>Santé de la flotte</h3>
+            </div>
+            <button type="button" class="outline m-btn-sm" (click)="switchSection('sante')">Détails ↗</button>
+          </div>
+          <div class="m-health-mini-list">
+            @for (h of fleetHealth.slice(0, 4); track h.vehiculeId) {
+              <button type="button" class="m-health-mini" (click)="selectedVehicleId = h.vehiculeId; switchSection('sante')">
+                <div>
+                  <strong>{{ h.nom }}</strong>
+                  <small>{{ h.kmActuel | number }} km · Vidange à {{ h.prochaineVidangeKm | number }} km</small>
+                </div>
+                <span class="m-score-pill" [class]="'score-' + h.niveau">{{ h.score }}/100</span>
+              </button>
+            }
+          </div>
+        </article>
+      </section>
+    }
+
+    <!-- ══════════════════ 2. INTERVENTIONS ══════════════════ -->
+    @if (activeSection === 'interventions') {
+      <div class="maint-section-head">
+        <form class="maint-filter-bar" (ngSubmit)="appliquerFiltres()">
+          <label><span>Véhicule ID</span><input type="number" min="1" name="fVeh" [(ngModel)]="filterVehiculeId" placeholder="Tous" /></label>
+          <label><span>Statut</span>
+            <select name="fStat" [(ngModel)]="filterStatut">
+              <option value="">Tous</option>
+              @for (s of statuts; track s.value) {<option [value]="s.value">{{ s.label }}</option>}
+            </select>
+          </label>
+          <label><span>Type</span>
+            <select name="fType" [(ngModel)]="filterType">
+              <option value="">Tous</option>
+              @for (t of types; track t.value) {<option [value]="t.value">{{ t.label }}</option>}
+            </select>
+          </label>
+          <label><span>Garage</span>
+            <select name="fGar" [(ngModel)]="filterGarage">
+              <option value="">Tous</option>
+              @for (g of uniqueGarages; track g) {<option [value]="g">{{ g }}</option>}
+            </select>
+          </label>
+          <button type="submit" class="outline m-btn-sm"><i class="icon" aria-hidden="true">filter_list</i> Filtrer</button>
+          <button type="button" class="outline m-btn-sm" (click)="reinitialiserFiltres()">Réinitialiser</button>
+        </form>
+        <button type="button" class="button" (click)="showInterventionForm ? showInterventionForm = false : openNewIntervention()">
+          <i class="icon" aria-hidden="true">{{ showInterventionForm ? 'close' : 'add' }}</i>
+          {{ showInterventionForm ? 'Fermer' : 'Nouvelle intervention' }}
+        </button>
+      </div>
+
+      @if (showInterventionForm) {
+        <form class="panel m-wide m-form" ngNativeValidate (ngSubmit)="enregistrerIntervention()">
+          <p class="demo-label">{{ editingInterventionId ? 'Modification #' + editingInterventionId : 'Création d’intervention' }}</p>
+          <h2>{{ editingInterventionId ? 'Modifier l’intervention' : 'Planifier ou enregistrer un entretien' }}</h2>
+          <div class="maint-form-grid">
+            <label>ID Véhicule *<input type="number" min="1" name="vId" [(ngModel)]="newIntervention.vehiculeId" [readonly]="!!editingInterventionId" required placeholder="Ex : 5" /></label>
+            <label>Type *
+              <select name="type" [(ngModel)]="newIntervention.type" required>
+                @for (t of types; track t.value) {<option [value]="t.value">{{ t.label }}</option>}
+              </select>
+            </label>
+            <label>Statut
+              <select name="statut" [(ngModel)]="newIntervention.statut">
+                @for (s of statuts; track s.value) {<option [value]="s.value">{{ s.label }}</option>}
+              </select>
+            </label>
+            <label>Date prévue<input type="date" name="date" [(ngModel)]="newIntervention.dateIntervention" /></label>
+            <label>Kilométrage<input type="number" min="0" name="km" [(ngModel)]="newIntervention.kilometrage" placeholder="45000" /></label>
+            <label>Garage partenaire
+              <input list="garages-datalist" name="garage" [(ngModel)]="newIntervention.garageNom" placeholder="Choisir ou saisir" />
+              <datalist id="garages-datalist">
+                @for (g of garages; track g.nomGarage) {<option [value]="g.nomGarage"></option>}
+              </datalist>
+            </label>
+            <label>Coût total manuel (DT)
+              <input type="number" min="0" step="0.01" name="cout" [(ngModel)]="newIntervention.coutTotal" [placeholder]="draftPieces.length ? 'Calculé : ' + totalPieces + ' DT' : 'Optionnel'" />
+            </label>
+          </div>
+
+          @if (!editingInterventionId) {
+            <div class="maint-pieces-box">
+              <div class="m-card-head">
+                <h3>Pièces de rechange utilisées</h3>
+                <select class="m-stock-pick" (change)="selectStockPartForDraft($any($event.target).value)">
+                  <option value="">Importer depuis le stock...</option>
+                  @for (sp of stockParts; track sp.id) {
+                    <option [value]="sp.id">{{ sp.reference }} — {{ sp.designation }} ({{ sp.quantite }} dispo)</option>
+                  }
+                </select>
+              </div>
+              <div class="maint-piece-inputs">
+                <input type="text" name="pRef" [(ngModel)]="draftPiece.reference" placeholder="Réf." />
+                <input type="text" name="pDes" [(ngModel)]="draftPiece.designation" placeholder="Désignation" />
+                <input type="number" min="1" name="pQty" [(ngModel)]="draftPiece.quantite" placeholder="Qté" />
+                <input type="number" min="0" step="0.01" name="pPx" [(ngModel)]="draftPiece.prixUnitaire" placeholder="PU (DT)" />
+                <button type="button" class="outline m-btn-sm" (click)="ajouterPiece()"><i class="icon" aria-hidden="true">add</i> Ajouter</button>
+              </div>
+              @if (draftPieces.length > 0) {
+                <ul class="maint-piece-list">
+                  @for (p of draftPieces; track $index) {
+                    <li>
+                      <span><strong>{{ p.designation }}</strong> <small>({{ p.reference }})</small></span>
+                      <span>{{ p.quantite }} × {{ p.prixUnitaire | number: '1.2-2' }} DT = <strong>{{ p.quantite * p.prixUnitaire | number: '1.2-2' }} DT</strong></span>
+                      <button type="button" class="maint-icon-btn" (click)="retirerPiece($index)" aria-label="Retirer"><i class="icon" aria-hidden="true">close</i></button>
+                    </li>
+                  }
+                </ul>
+                <p class="maint-pieces-total">Total pièces : <strong>{{ totalPieces | number: '1.2-2' }} DT</strong></p>
+              }
+            </div>
+          }
+
+          <div class="maint-form-actions">
+            <button type="submit" class="button">{{ editingInterventionId ? 'Enregistrer les modifications' : 'Créer l’intervention ↗' }}</button>
+            <button type="button" class="outline" (click)="showInterventionForm = false">Annuler</button>
+          </div>
+        </form>
+      }
+
+      @if (loading && interventions.length === 0) {
+        <p class="fleet-count" role="status">Chargement des interventions…</p>
+      } @else {
+        <p class="fleet-count" role="status">{{ displayedInterventions.length }} intervention(s)</p>
+      }
+
+      <div class="m-interventions-layout" [class.has-drawer]="selectedIntervention">
+        <article class="panel m-wide m-table-card">
+          <div class="m-table-wrap">
+            <table class="m-table">
+              <thead>
+                <tr>
+                  <th>Véhicule</th>
+                  <th>Intervention</th>
+                  <th>Garage</th>
+                  <th>Date</th>
+                  <th>Coût</th>
+                  <th>Statut</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of displayedInterventions; track item.id) {
+                  <tr [class.m-row-selected]="selectedIntervention?.id === item.id">
+                    <td>
+                      <strong>{{ vehicleName(item.vehiculeId) }}</strong>
+                      <small class="m-sub">#{{ item.id }} · {{ item.kilometrage ? (item.kilometrage | number) + ' km' : 'km n/a' }}</small>
+                    </td>
+                    <td>
+                      <span class="m-type-cell"><i class="icon" aria-hidden="true">{{ iconType(item.type) }}</i> {{ labelType(item.type) }}</span>
+                    </td>
+                    <td>{{ item.garageNom || '—' }}</td>
+                    <td>{{ item.dateIntervention | date: 'dd/MM/yyyy' }}</td>
+                    <td class="m-num">
+                      <strong>{{ item.coutTotal | number: '1.2-2' }} DT</strong>
+                      @if (isCostAnomaly(item)) {
+                        <span class="maint-badge badge-active" title="Coût > 1.5x la moyenne">Anomalie</span>
+                      }
+                    </td>
+                    <td><span class="maint-badge" [class]="badgeClass(item.statut)">{{ labelStatut(item.statut) }}</span></td>
+                    <td>
+                      <div class="m-actions">
+                        <button type="button" class="outline m-icon-act" title="Détails" (click)="selectedIntervention = item"><i class="icon" aria-hidden="true">visibility</i></button>
+                        <button type="button" class="outline m-icon-act" title="Ordre de réparation PDF" (click)="imprimerOrdreReparation(item)"><i class="icon" aria-hidden="true">picture_as_pdf</i></button>
+                        <button type="button" class="outline m-icon-act" title="Modifier" (click)="editIntervention(item)"><i class="icon" aria-hidden="true">edit</i></button>
+                        <button type="button" class="outline m-icon-act m-danger" title="Supprimer" (click)="supprimerIntervention(item)"><i class="icon" aria-hidden="true">delete</i></button>
+                      </div>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="7" class="m-empty">
+                      @if (loading) {
+                        Chargement des interventions…
+                      } @else if (unavailableLists.includes('interventions')) {
+                        Liste des interventions indisponible : vérifiez l’API Maintenance.
+                      } @else {
+                        Aucune intervention trouvée.
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- Fiche latérale d'une intervention -->
+        @if (selectedIntervention; as sel) {
+          <aside class="panel m-drawer" aria-label="Détails de l’intervention">
+            <div class="m-card-head">
+              <div>
+                <p class="demo-label">Intervention #{{ sel.id }}</p>
+                <h3>{{ labelType(sel.type) }}</h3>
+              </div>
+              <button type="button" class="maint-icon-btn" (click)="selectedIntervention = null" aria-label="Fermer"><i class="icon" aria-hidden="true">close</i></button>
+            </div>
+            <p class="m-drawer-sub">{{ vehicleName(sel.vehiculeId) }}</p>
+            <span class="maint-badge" [class]="badgeClass(sel.statut)">{{ labelStatut(sel.statut) }}</span>
+
+            <dl class="m-dl">
+              <div><dt>Date</dt><dd>{{ sel.dateIntervention | date: 'dd/MM/yyyy HH:mm' }}</dd></div>
+              <div><dt>Kilométrage</dt><dd>{{ sel.kilometrage ? (sel.kilometrage | number) + ' km' : '—' }}</dd></div>
+              <div><dt>Garage</dt><dd>{{ sel.garageNom || 'Non assigné' }}</dd></div>
+              <div><dt>Coût total</dt><dd>{{ sel.coutTotal | number: '1.2-2' }} DT</dd></div>
+            </dl>
+
+            @if (sel.pieces && sel.pieces.length > 0) {
+              <h4>Pièces utilisées ({{ sel.pieces.length }})</h4>
+              <ul class="maint-piece-list">
+                @for (p of sel.pieces; track p.id ?? $index) {
+                  <li><span>{{ p.designation }} ({{ p.reference }})</span><strong>{{ p.quantite }} × {{ p.prixUnitaire | number: '1.2-2' }} DT</strong></li>
+                }
+              </ul>
+            }
+
+            <div class="m-drawer-actions">
+              @if (sel.statut === 'PLANIFIEE') {
+                <button type="button" class="outline m-btn-sm" (click)="changerStatut(sel, 'EN_COURS')">Démarrer</button>
+              }
+              @if (sel.statut === 'PLANIFIEE' || sel.statut === 'EN_COURS') {
+                <button type="button" class="button m-btn-sm" (click)="changerStatut(sel, 'TERMINEE')">Terminer & valider ✓</button>
+                <button type="button" class="outline m-btn-sm" (click)="changerStatut(sel, 'ANNULEE')">Annuler</button>
+              }
+              <button type="button" class="outline m-btn-sm" (click)="imprimerOrdreReparation(sel)">
+                <i class="icon" aria-hidden="true">print</i> Ordre de réparation (aperçu)
+              </button>
+              <div class="m-actions">
+                <a class="outline m-btn-sm" [href]="repairOrderUrl(sel.id, 'pdf')" target="_blank" rel="noopener">PDF</a>
+                <a class="outline m-btn-sm" [href]="repairOrderUrl(sel.id, 'doc')" target="_blank" rel="noopener">Word</a>
+                <a class="outline m-btn-sm" [href]="repairOrderUrl(sel.id, 'txt')" target="_blank" rel="noopener">TXT</a>
+                <a class="outline m-btn-sm" [href]="repairOrderUrl(sel.id, 'csv')" target="_blank" rel="noopener">CSV</a>
+              </div>
+            </div>
+          </aside>
+        }
+      </div>
+    }
+
+    <!-- ══════════════════ 3. PLANNING & IMMOBILISATIONS ══════════════════ -->
+    @if (activeSection === 'planning') {
+      <article class="panel m-wide">
+        <div class="m-card-head">
+          <div>
+            <p class="demo-label">Calendrier intelligent</p>
+            <h2 class="m-capitalize">{{ calendarTitle }}</h2>
+          </div>
+          <div class="m-actions">
+            <button type="button" class="outline m-btn-sm" (click)="prevMonth()"><i class="icon" aria-hidden="true">chevron_left</i></button>
+            <button type="button" class="outline m-btn-sm" (click)="nextMonth()"><i class="icon" aria-hidden="true">chevron_right</i></button>
+            <button type="button" class="button m-btn-sm" (click)="openNewIntervention()"><i class="icon" aria-hidden="true">add</i> Planifier</button>
+          </div>
+        </div>
+
+        <div class="m-legend">
+          <span><i class="m-leg-dot cal-ev-plan"></i> Planifiée</span>
+          <span><i class="m-leg-dot cal-ev-progress"></i> En cours</span>
+          <span><i class="m-leg-dot cal-ev-done"></i> Terminée</span>
+          <span><i class="m-leg-dot cal-ev-late"></i> En retard</span>
+        </div>
+        @if (loading && interventions.length === 0) {
+          <p class="m-empty" role="status">Chargement du planning…</p>
+        } @else if (unavailableLists.includes('interventions')) {
+          <p class="m-empty" role="status">
+            Planning indisponible : vérifiez l’API Maintenance puis cliquez sur « Actualiser l’API ».
+          </p>
+        }
+
+        <div class="m-cal-grid m-cal-head">
+          <span>Lun</span><span>Mar</span><span>Mer</span><span>Jeu</span><span>Ven</span><span>Sam</span><span>Dim</span>
+        </div>
+        <div class="m-cal-grid">
+          @for (cell of calendarDays; track cell.dateStr) {
+            <button
+              type="button"
+              class="m-cal-cell"
+              [class.m-cal-out]="!cell.inMonth"
+              [class.m-cal-today]="cell.isToday"
+              [class.m-cal-sel]="selectedCalendarDay?.dateStr === cell.dateStr"
+              (click)="selectedCalendarDay = cell"
+            >
+              <span class="m-cal-num">{{ cell.day }}</span>
+              @for (ev of cell.events.slice(0, 2); track ev.id) {
+                <span class="m-cal-ev" [class]="eventColorClass(ev)">
+                  #{{ ev.vehiculeId }} {{ labelType(ev.type) }}
+                </span>
+              }
+              @if (cell.events.length > 2) {
+                <small class="m-cal-more">+{{ cell.events.length - 2 }} autre(s)</small>
+              }
+            </button>
+          }
+        </div>
+
+        @if (selectedCalendarDay; as day) {
+          <div class="m-cal-detail">
+            <strong>Événements du {{ day.dateStr }}</strong>
+            @if (day.events.length === 0) {
+              <p class="m-empty">Aucune intervention prévue ce jour.</p>
+            } @else {
+              <ul class="m-alert-list">
+                @for (ev of day.events; track ev.id) {
+                  <li class="m-alert-item">
+                    <span class="maint-badge" [class]="badgeClass(ev.statut)">{{ labelStatut(ev.statut) }}</span>
+                    <div class="m-alert-body">
+                      <strong>{{ vehicleName(ev.vehiculeId) }} — {{ labelType(ev.type) }}</strong>
+                      <small>{{ ev.garageNom || 'Garage à définir' }} · {{ ev.coutTotal | number: '1.2-2' }} DT</small>
+                    </div>
+                    <button type="button" class="outline m-btn-sm" (click)="selectedIntervention = ev; switchSection('interventions')">Ouvrir</button>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
+      </article>
+
+      <!-- Immobilisations -->
+      <div class="maint-section-head">
+        <div class="filters maint-inline-filters">
+          <button type="button" [class.selected]="filterImmoStatut === ''" (click)="filterImmoStatut = ''">Toutes</button>
+          <button type="button" [class.selected]="filterImmoStatut === 'ACTIVE'" (click)="filterImmoStatut = 'ACTIVE'">Actives</button>
+          <button type="button" [class.selected]="filterImmoStatut === 'LEVEE'" (click)="filterImmoStatut = 'LEVEE'">Levées</button>
+        </div>
+        <button type="button" class="button" (click)="showImmoForm = !showImmoForm">
+          <i class="icon" aria-hidden="true">{{ showImmoForm ? 'close' : 'lock' }}</i>
+          {{ showImmoForm ? 'Fermer' : 'Immobiliser un véhicule' }}
+        </button>
+      </div>
+
+      @if (showImmoForm) {
+        <form class="panel m-wide m-form" ngNativeValidate (ngSubmit)="creerImmobilisation()">
+          <p class="demo-label">Immobilisation manuelle</p>
+          <div class="maint-form-grid">
+            <label>ID Véhicule *<input type="number" min="1" name="imV" [(ngModel)]="newImmo.vehiculeId" required /></label>
+            <label>Motif *<input type="text" name="imM" [(ngModel)]="newImmo.motif" required placeholder="Ex : Panne moteur" /></label>
+            <label>Date de fin prévue<input type="date" name="imF" [(ngModel)]="newImmo.dateFinPrevue" /></label>
+          </div>
+          <div class="maint-form-actions">
+            <button type="submit" class="button">Enregistrer l’immobilisation</button>
+          </div>
+        </form>
+      }
+
+      <div class="services-grid m-cards-top">
+        @for (immo of filteredImmobilisations; track immo.id) {
+          <article class="panel maint-card">
+            <div class="maint-card-top">
+              <div>
+                <span class="car-category">Immobilisation #{{ immo.id }} · {{ immoDays(immo) }} j</span>
+                <h3>{{ vehicleName(immo.vehiculeId) }}</h3>
+              </div>
+              <span class="maint-badge" [class]="badgeClass(immo.statut)">{{ immo.statut === 'ACTIVE' ? 'Active' : 'Levée' }}</span>
+            </div>
+            <p class="maint-immo-motif">{{ immo.motif }}</p>
+            <div class="maint-card-meta">
+              <span><i class="icon" aria-hidden="true">event</i> {{ immo.dateDebut | date: 'dd/MM/yyyy' }}</span>
+              @if (immo.dateFinPrevue) {<span><i class="icon" aria-hidden="true">event_available</i> Fin : {{ immo.dateFinPrevue | date: 'dd/MM/yyyy' }}</span>}
+            </div>
+            <div class="maint-card-actions">
+              @if (immo.statut === 'ACTIVE') {
+                <button type="button" class="button m-btn-sm" (click)="leverImmobilisation(immo)"><i class="icon" aria-hidden="true">lock_open</i> Lever</button>
+              }
+              <button type="button" class="outline m-btn-sm m-danger" (click)="supprimerImmobilisation(immo)"><i class="icon" aria-hidden="true">delete</i></button>
+            </div>
+          </article>
+        }
+      </div>
+    }
+
+    <!-- ══════════════════ 4. ENTRETIENS PÉRIODIQUES & ALERTES ══════════════════ -->
+    @if (activeSection === 'plans') {
+      <article class="panel m-wide">
+        <div class="m-card-head">
+          <div>
+            <p class="demo-label">Moteur de règles · Source : {{ alertsSource === 'api' ? 'API Back-End' : 'Calcul temps réel' }}</p>
+            <h2>Alertes actives ({{ computedAlerts.length }})</h2>
+          </div>
+          @if (!apiOffline) {
+            <button type="button" class="outline m-btn-sm" (click)="scanBackendAlerts()">
+              <i class="icon" aria-hidden="true">radar</i> Scanner les alertes
+            </button>
+          }
+        </div>
+        @if (computedAlerts.length === 0) {
+          <p class="m-empty">Aucune alerte en attente.</p>
+        } @else {
+          <ul class="m-alert-list">
+            @for (alert of computedAlerts; track alert.id) {
+              <li class="m-alert-item">
+                <span class="maint-badge" [class]="alertBadgeClass(alert.priorite)">{{ alert.priorite }}</span>
+                <div class="m-alert-body">
+                  <strong>{{ alert.vehiculeId > 0 ? vehicleName(alert.vehiculeId) : alert.operation }}</strong>
+                  <small>{{ alert.message }}</small>
+                </div>
+                <div class="m-actions">
+                  <button type="button" class="button m-btn-sm" (click)="planInterventionFromAlert(alert)">
+                    {{ alert.typeAlerte === 'STOCK_FAIBLE' ? 'Réapprovisionner' : 'Créer intervention' }}
+                  </button>
+                  <button type="button" class="outline m-btn-sm" (click)="resolveAlert(alert)">Traiter</button>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </article>
+
+      <div class="maint-section-head">
+        <div>
+          <p class="demo-label">Entretiens périodiques · {{ plansSource === 'api' ? 'API Back-End' : 'Stockage local' }}</p>
+          <h3>Plans d’entretien configurés</h3>
+        </div>
+        <button type="button" class="button" (click)="showPlanForm = !showPlanForm">
+          <i class="icon" aria-hidden="true">{{ showPlanForm ? 'close' : 'add' }}</i> Ajouter un plan
+        </button>
+      </div>
+
+      @if (showPlanForm) {
+        <form class="panel m-wide m-form" ngNativeValidate (ngSubmit)="addPlan()">
+          <div class="maint-form-grid">
+            <label>ID Véhicule *<input type="number" min="1" name="plV" [(ngModel)]="newPlan.vehiculeId" required /></label>
+            <label>Opération *<input type="text" name="plOp" [(ngModel)]="newPlan.operation" required placeholder="Ex : Vidange moteur" /></label>
+            <label>Fréquence (km)<input type="number" min="500" name="plKm" [(ngModel)]="newPlan.frequenceKm" required /></label>
+            <label>Fréquence (mois)<input type="number" min="1" name="plMo" [(ngModel)]="newPlan.frequenceMois" /></label>
+            <label>Dernier km<input type="number" min="0" name="plLast" [(ngModel)]="newPlan.dernierKm" /></label>
+            <label>Dernière date<input type="date" name="plDate" [(ngModel)]="newPlan.derniereDate" /></label>
+            <label>Responsable<input type="text" name="plResp" [(ngModel)]="newPlan.responsable" /></label>
+          </div>
+          <div class="maint-form-actions"><button type="submit" class="button">Enregistrer le plan</button></div>
+        </form>
+      }
+
+      <article class="panel m-wide m-table-card">
+        <div class="m-table-wrap">
+          <table class="m-table">
+            <thead><tr><th>Véhicule</th><th>Opération</th><th>Fréquence</th><th>Prochaine échéance</th><th>Responsable</th><th></th></tr></thead>
+            <tbody>
+              @for (p of plans; track p.id) {
+                <tr>
+                  <td><strong>{{ vehicleName(p.vehiculeId) }}</strong></td>
+                  <td>{{ p.operation }}</td>
+                  <td>{{ p.frequenceKm | number }} km / {{ p.frequenceMois }} mois</td>
+                  <td><strong>{{ p.nextKm | number }} km</strong> <small class="m-sub">{{ p.nextDate }}</small></td>
+                  <td>{{ p.responsable }}</td>
+                  <td><button type="button" class="outline m-icon-act m-danger" (click)="deletePlan(p.id)"><i class="icon" aria-hidden="true">delete</i></button></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </article>
+    }
+
+    <!-- ══════════════════ 5. SANTÉ, PRÉDICTION & QR CODE ══════════════════ -->
+    @if (activeSection === 'sante') {
+      <div class="m-vehicle-pills">
+        @for (h of fleetHealth; track h.vehiculeId) {
+          <button
+            type="button"
+            class="m-veh-pill"
+            [class.active]="selectedVehicleId === h.vehiculeId"
+            (click)="selectQrVehicle(h.vehiculeId)"
+          >
+            <span>{{ h.nom }}</span>
+            <strong class="m-score-pill" [class]="'score-' + h.niveau">{{ h.score }}</strong>
+          </button>
+        }
+      </div>
+
+      @let sh = selectedVehicleHealth;
+      <div class="m-grid-2">
+        <article class="panel m-wide">
+          <div class="m-health-hero">
+            <div class="m-score-ring" [class]="'ring-' + sh.niveau">
+              <strong>{{ sh.score }}</strong>
+              <small>/100</small>
+            </div>
+            <div>
+              <p class="demo-label">Score estimé (règles pondérées)</p>
+              <h2>{{ sh.nom }}</h2>
+              <span class="maint-badge" [class]="sh.niveau === 'ok' ? 'badge-ok' : sh.niveau === 'warn' ? 'badge-plan' : 'badge-active'">
+                {{ sh.label }} {{ sh.immobilise ? '· Immobilisé' : '· Disponible' }}
+              </span>
+            </div>
+          </div>
+
+          <div class="m-health-stats">
+            <div><small>Kilométrage</small><strong>{{ sh.kmActuel | number }} km</strong></div>
+            <div><small>Prochaine vidange</small><strong>{{ sh.prochaineVidangeKm | number }} km</strong></div>
+            <div><small>Prédiction</small><strong>~{{ sh.moisEstimes }} mois</strong></div>
+            <div><small>Coût cumulé</small><strong>{{ sh.coutTotal | number: '1.0-0' }} DT</strong></div>
+          </div>
+
+          <label class="m-slider-label">
+            <span>Hypothèse d’utilisation moyenne : <strong>{{ monthlyKmEstimate }} km/mois</strong></span>
+            <input type="range" min="300" max="4000" step="100" [(ngModel)]="monthlyKmEstimate" />
+          </label>
+          <p class="m-hint-small">
+            Estimation indicative basée sur l’historique et la fréquence d’entretien (ce n’est pas un diagnostic mécanique).
+          </p>
+        </article>
+
+        <!-- Carte QR Code scannable -->
+        <article class="panel m-wide m-qr-card">
+          <p class="demo-label">Innovation Jury · QR Code</p>
+          <h3>Carnet de santé numérique</h3>
+          @if (vehicleIdsLoading) {
+            <p class="m-hint-small">Chargement de la liste complète des véhicules…</p>
+          } @else if (vehicleIdsUnavailable) {
+            <p class="m-hint-small">
+              Catalogue indisponible : saisissez directement l’ID du véhicule pour générer son QR.
+            </p>
+          }
+          <form class="m-qr-id-form" (ngSubmit)="useQrVehicleId()">
+            <label>
+              ID véhicule
+              <input
+                type="number"
+                name="qrVehicleId"
+                min="1"
+                step="1"
+                required
+                [(ngModel)]="qrVehicleIdInput"
+              />
+            </label>
+            <button type="submit" class="outline m-btn-sm">Afficher ce QR</button>
+          </form>
+          <img
+            class="m-qr-img"
+            [src]="qrImageUrl(sh.vehiculeId)"
+            (error)="onQrError()"
+            [alt]="'QR Code maintenance ' + sh.nom"
+            width="190"
+            height="190"
+          />
+          <p class="m-qr-url"><code>{{ qrTargetUrl(sh.vehiculeId) }}</code></p>
+          <div class="m-actions m-center">
+            <button type="button" class="button m-btn-sm" (click)="copyQrLink(sh.vehiculeId)">
+              <i class="icon" aria-hidden="true">content_copy</i> Copier le lien
+            </button>
+            <button type="button" class="outline m-btn-sm" (click)="openNewIntervention({ vehiculeId: sh.vehiculeId })">
+              + Intervention
+            </button>
+          </div>
+        </article>
+      </div>
+
+      <!-- Chronologie du carnet de santé numérique -->
+      <article class="panel m-wide">
+        <p class="demo-label">Chronologie technique</p>
+        <h3>Historique de {{ sh.nom }}</h3>
+        @if (selectedVehicleHistory.length === 0) {
+          <p class="m-empty">Aucune intervention enregistrée pour ce véhicule.</p>
+        } @else {
+          <ol class="m-timeline">
+            @for (item of selectedVehicleHistory; track item.id) {
+              <li>
+                <span class="m-tl-dot" aria-hidden="true"></span>
+                <div class="m-tl-card">
+                  <div class="m-card-head">
+                    <strong>{{ item.dateIntervention | date: 'MMM yyyy' }} — {{ labelType(item.type) }}</strong>
+                    <span class="maint-badge" [class]="badgeClass(item.statut)">{{ labelStatut(item.statut) }}</span>
+                  </div>
+                  <small>{{ item.garageNom || 'Garage non précisé' }} · {{ item.kilometrage ? (item.kilometrage | number) + ' km' : '—' }} · <strong>{{ item.coutTotal | number: '1.2-2' }} DT</strong></small>
+                </div>
+              </li>
+            }
+          </ol>
+        }
+      </article>
+    }
+
+    <!-- ══════════════════ 6. STOCK PIÈCES DE RECHANGE ══════════════════ -->
+    @if (activeSection === 'stock') {
+      <div class="maint-section-head">
+        <label class="m-search m-search-sm">
+          <i class="icon" aria-hidden="true">search</i>
+          <input type="search" [(ngModel)]="stockSearch" placeholder="Filtrer référence, pièce, fournisseur..." />
+        </label>
+        <button type="button" class="button" (click)="showStockForm = !showStockForm">
+          <i class="icon" aria-hidden="true">{{ showStockForm ? 'close' : 'add' }}</i> Nouvelle pièce
+        </button>
+      </div>
+
+      @if (showStockForm) {
+        <form class="panel m-wide m-form" ngNativeValidate (ngSubmit)="addStockPart()">
+          <div class="maint-form-grid">
+            <label>Référence *<input type="text" name="stRef" [(ngModel)]="newStockPart.reference" required placeholder="FLT-AIR-02" /></label>
+            <label>Désignation *<input type="text" name="stDes" [(ngModel)]="newStockPart.designation" required /></label>
+            <label>Catégorie
+              <select name="stCat" [(ngModel)]="newStockPart.categorie">
+                <option>Filtration</option><option>Freinage</option><option>Pneumatique</option><option>Lubrifiant</option><option>Électrique</option><option>Moteur</option>
+              </select>
+            </label>
+            <label>Stock initial<input type="number" min="0" name="stQ" [(ngModel)]="newStockPart.quantite" /></label>
+            <label>Seuil minimal<input type="number" min="1" name="stS" [(ngModel)]="newStockPart.seuilMinimal" /></label>
+            <label>Prix unitaire (DT)<input type="number" min="0" step="0.01" name="stP" [(ngModel)]="newStockPart.prixUnitaire" /></label>
+            <label>Fournisseur<input type="text" name="stF" [(ngModel)]="newStockPart.fournisseur" /></label>
+          </div>
+          <div class="maint-form-actions"><button type="submit" class="button">Ajouter au stock</button></div>
+        </form>
+      }
+
+      <article class="panel m-wide m-table-card">
+        <div class="m-table-wrap">
+          <table class="m-table">
+            <thead><tr><th>Réf.</th><th>Désignation</th><th>Catégorie</th><th>Stock</th><th>Seuil</th><th>PU (DT)</th><th>État</th><th>Mouvement</th></tr></thead>
+            <tbody>
+              @for (p of filteredStockParts; track p.id) {
+                @let st = stockStatus(p);
+                <tr>
+                  <td><code>{{ p.reference }}</code></td>
+                  <td><strong>{{ p.designation }}</strong><small class="m-sub">{{ p.fournisseur }}</small></td>
+                  <td>{{ p.categorie }}</td>
+                  <td class="m-num"><strong>{{ p.quantite }}</strong></td>
+                  <td class="m-num">{{ p.seuilMinimal }}</td>
+                  <td class="m-num">{{ p.prixUnitaire | number: '1.2-2' }}</td>
+                  <td><span class="maint-badge" [class]="st.cls">{{ st.label }}</span></td>
+                  <td>
+                    <button type="button" class="outline m-btn-sm" (click)="stockActionPartId = p.id; stockActionType = 'ENTREE'">Entrée / Sortie</button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      @if (stockActionPartId) {
+        <form class="panel m-wide m-form" (ngSubmit)="applyStockMovement()">
+          <h3>Enregistrer un mouvement de stock</h3>
+          <div class="maint-form-grid">
+            <label>Type
+              <select name="mvType" [(ngModel)]="stockActionType">
+                <option value="ENTREE">Entrée (réapprovisionnement)</option>
+                <option value="SORTIE">Sortie (atelier)</option>
+              </select>
+            </label>
+            <label>Quantité<input type="number" min="1" name="mvQty" [(ngModel)]="stockActionQty" required /></label>
+            <label>Motif<input type="text" name="mvMot" [(ngModel)]="stockActionMotif" placeholder="Bon de livraison / Intervention" /></label>
+          </div>
+          <div class="maint-form-actions">
+            <button type="submit" class="button">Valider le mouvement</button>
+            <button type="button" class="outline" (click)="stockActionPartId = null">Annuler</button>
+          </div>
+        </form>
+      }
+
+      @if (stockMoves.length > 0) {
+        <article class="panel m-wide">
+          <h3>Historique des mouvements</h3>
+          <ul class="maint-piece-list">
+            @for (m of stockMoves; track m.id) {
+              <li>
+                <span><span class="maint-badge" [class]="m.type === 'ENTREE' ? 'badge-ok' : 'badge-active'">{{ m.type }}</span> <strong>{{ m.designation }}</strong> ({{ m.reference }}) — {{ m.motif }}</span>
+                <span><strong>{{ m.type === 'ENTREE' ? '+' : '-' }}{{ m.quantite }}</strong> · {{ m.date | date: 'dd/MM HH:mm' }}</span>
+              </li>
+            }
+          </ul>
+        </article>
+      }
+    }
+
+    <!-- ══════════════════ 7. GARAGES, CARTE OSM/OSRM & DEVIS ══════════════════ -->
+    @if (activeSection === 'garages') {
+      <div class="m-grid-2">
+        <article class="panel m-wide">
+          <div class="m-card-head">
+            <div>
+              <p class="demo-label">Recommandation & OSRM</p>
+              <h3>Garages partenaires</h3>
+            </div>
+            <input type="search" class="m-inline-input" [(ngModel)]="garageSpecialityFilter" placeholder="Filtrer spécialité..." />
+          </div>
+          <div class="maint-garages">
+            @for (g of rankedGarages; track g.nomGarage; let idx = $index) {
+              <div class="m-garage-card" [class.m-garage-best]="idx === 0">
+                <span class="service-icon icon" aria-hidden="true">garage_home</span>
+                <div class="m-garage-info">
+                  <div class="m-garage-name">
+                    <strong>{{ g.nomGarage }}</strong>
+                    @if (idx === 0) {<span class="maint-badge badge-ok">Recommandé</span>}
+                  </div>
+                  <small>{{ g.specialite }} · ★ {{ g.note }}/5 · {{ g.tarifHoraire }} DT/h</small>
+                  <small>{{ g.adresse }} · {{ g.telephone }}</small>
+                  <div class="m-actions m-mt">
+                    <button type="button" class="outline m-btn-sm" (click)="calculerItineraire(g)">
+                      <i class="icon" aria-hidden="true">route</i>
+                      {{ osrmResult[g.nomGarage] === 'loading' ? 'Calcul OSRM...' : 'Calculer OSRM' }}
+                    </button>
+                    <a class="outline m-btn-sm" [href]="osmRouteUrl(g)" target="_blank" rel="noopener">Itinéraire ↗</a>
+                    <button type="button" class="button m-btn-sm" (click)="openNewIntervention({ garageNom: g.nomGarage })">Choisir</button>
+                  </div>
+                </div>
+                <div class="maint-garage-dist">
+                  <strong>{{ g.distanceKm }} km</strong>
+                  <small>{{ g.dureeMinutes }} min</small>
+                  <span class="m-score-mini">Score {{ g.score }}</span>
+                </div>
+              </div>
+            }
+          </div>
+        </article>
+
+        <article class="panel m-wide">
+          <p class="demo-label">API Externe · OpenStreetMap</p>
+          <h3>Garages proches — Grand Tunis</h3>
+          <p role="status" aria-live="polite">{{ garageMapStatus }}</p>
+          <div
+            id="maintenance-garage-map"
+            class="m-map-frame"
+            role="application"
+            aria-label="Carte interactive des garages proches et de l’agence DriveAway"
+          ></div>
+          <small class="m-attribution">Origine : {{ agency.name }} · © OpenStreetMap contributors</small>
+        </article>
+      </div>
+
+      <!-- Comparateur intelligent de devis -->
+      <article class="panel m-wide">
+        <div class="m-card-head">
+          <div>
+            <p class="demo-label">Aide à la décision · Pondération configurable</p>
+            <h2>Comparateur intelligent de devis</h2>
+          </div>
+          <button type="button" class="button m-btn-sm" (click)="showQuoteForm = !showQuoteForm">
+            <i class="icon" aria-hidden="true">{{ showQuoteForm ? 'close' : 'add' }}</i> Ajouter un devis
+          </button>
+        </div>
+
+        <div class="m-weights">
+          <label>Prix ({{ weightPrix }}%)<input type="range" min="0" max="100" [(ngModel)]="weightPrix" /></label>
+          <label>Délai ({{ weightDelai }}%)<input type="range" min="0" max="100" [(ngModel)]="weightDelai" /></label>
+          <label>Qualité ({{ weightQualite }}%)<input type="range" min="0" max="100" [(ngModel)]="weightQualite" /></label>
+          <label>Garantie ({{ weightGarantie }}%)<input type="range" min="0" max="100" [(ngModel)]="weightGarantie" /></label>
+        </div>
+
+        @if (showQuoteForm) {
+          <form class="m-subform" ngNativeValidate (ngSubmit)="addQuote()">
+            <div class="maint-form-grid">
+              <label>ID Véhicule<input type="number" min="1" name="qV" [(ngModel)]="newQuote.vehiculeId" /></label>
+              <label>Intervention *<input type="text" name="qLab" [(ngModel)]="newQuote.interventionLabel" required /></label>
+              <label>Garage *<input type="text" name="qGar" [(ngModel)]="newQuote.garageNom" required /></label>
+              <label>Prix pièces (DT)<input type="number" min="0" name="qPi" [(ngModel)]="newQuote.prixPieces" /></label>
+              <label>Main d’œuvre (DT)<input type="number" min="0" name="qMo" [(ngModel)]="newQuote.mainOeuvre" /></label>
+              <label>Délai (jours)<input type="number" min="1" name="qDel" [(ngModel)]="newQuote.delaiJours" /></label>
+              <label>Garantie (mois)<input type="number" min="0" name="qG" [(ngModel)]="newQuote.garantieMois" /></label>
+              <label>Note garage (/5)<input type="number" min="1" max="5" step="0.1" name="qN" [(ngModel)]="newQuote.qualiteGarage" /></label>
+            </div>
+            <div class="maint-form-actions"><button type="submit" class="button m-btn-sm">Ajouter au comparateur</button></div>
+          </form>
+        }
+
+        <div class="m-table-wrap">
+          <table class="m-table">
+            <thead><tr><th>Garage</th><th>Pièces</th><th>Main d’œuvre</th><th>Total</th><th>Délai</th><th>Garantie</th><th>Score</th><th></th></tr></thead>
+            <tbody>
+              @for (q of scoredQuotes; track q.id) {
+                <tr [class.m-row-best]="q.id === bestQuoteId">
+                  <td>
+                    <strong>{{ q.garageNom }}</strong>
+                    @if (q.id === bestQuoteId) {<span class="maint-badge badge-ok">Meilleur choix</span>}
+                    @if (q.selected) {<span class="maint-badge badge-plan">Retenu</span>}
+                    <small class="m-sub">{{ q.interventionLabel }} · ★ {{ q.qualiteGarage }}/5</small>
+                  </td>
+                  <td class="m-num">{{ q.prixPieces | number: '1.0-0' }} DT</td>
+                  <td class="m-num">{{ q.mainOeuvre | number: '1.0-0' }} DT</td>
+                  <td class="m-num"><strong>{{ q.prixTotal | number: '1.0-0' }} DT</strong></td>
+                  <td>{{ q.delaiJours }} j</td>
+                  <td>{{ q.garantieMois }} mois</td>
+                  <td><strong class="m-score-pill score-ok">{{ q.score }}/100</strong></td>
+                  <td>
+                    <div class="m-actions">
+                      <button type="button" class="outline m-btn-sm" (click)="selectQuote(q.id)">Retenir</button>
+                      <button type="button" class="outline m-icon-act m-danger" (click)="deleteQuote(q.id)"><i class="icon" aria-hidden="true">delete</i></button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </article>
+    }
+
+    <!-- ══════════════════ 8. TCO & RÉFORME ══════════════════ -->
+    @if (activeSection === 'tco') {
+      <article class="panel m-wide">
+        <p class="demo-label">Total Cost of Ownership · API Back-End</p>
+        <h2>Analyser le TCO d’un véhicule</h2>
+        <form class="maint-tco-form" (ngSubmit)="calculerTco()">
+          <label>
+            ID Véhicule (ex : 3 dépasse le seuil)
+            <input type="number" min="1" name="tcoId" [(ngModel)]="tcoVehiculeId" required />
+          </label>
+          <button type="submit" class="button" [disabled]="tcoLoading">{{ tcoLoading ? 'Calcul...' : 'Calculer ↗' }}</button>
+        </form>
+
+        @if (tcoResult; as tco) {
+          <div class="maint-tco-result" [class.maint-tco-alert]="tco.seuilReformeAtteint">
+            <div class="maint-tco-head">
+              <span>{{ vehicleName(tco.vehiculeId) }} · {{ tco.nombreInterventions }} intervention(s)</span>
+              <strong>{{ tco.totalCoutEntretien | number: '1.2-2' }} DT</strong>
+            </div>
+            <div class="maint-progress"><span [style.width.%]="tcoPercent"></span></div>
+            <small>Seuil de réforme : {{ tco.seuilReforme | number: '1.0-0' }} DT ({{ tcoPercent }}%)</small>
+            <p>{{ tco.recommandation }}</p>
+          </div>
+        }
+      </article>
+    }
+
+    @if (activeSection === 'reports') {
+      <article class="panel m-wide">
+        <p class="demo-label">Documents du service maintenance</p>
+        <h2>Générer un rapport d’intervention</h2>
+        <p>Choisissez une intervention puis téléchargez son ordre de réparation.</p>
+        <label class="stack">
+          Intervention
+          <select
+            class="form-select"
+            name="reportIntervention"
+            [(ngModel)]="reportInterventionId"
+          >
+            <option [ngValue]="null">Choisir une intervention</option>
+            @for (item of interventions; track item.id) {
+              <option [ngValue]="item.id">
+                #{{ item.id }} · {{ vehicleName(item.vehiculeId) }} · {{ labelType(item.type) }} ·
+                {{ labelStatut(item.statut) }}
+              </option>
+            }
+          </select>
+        </label>
+        @if (reportInterventionId; as id) {
+          <div class="m-actions">
+            @for (format of reportFormats; track format) {
+              <a
+                class="button m-btn-sm"
+                [href]="repairOrderUrl(id, format)"
+                [attr.download]="'ordre-reparation-' + id + '.' + format"
+              >
+                Télécharger {{ format === 'doc' ? 'Word' : format.toUpperCase() }}
+              </a>
+            }
+          </div>
+        } @else {
+          <p>Aucune intervention disponible. Actualisez l’API ou créez une intervention.</p>
+        }
+      </article>
+    }
+  </div>
+</div>

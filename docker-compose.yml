@@ -263,6 +263,8 @@ services:
     container_name: driveaway-maintenance
     environment:
       EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8089/realms/driveaway/protocol/openid-connect/certs
+      SECURITY_ENABLED: "true"
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USER: guest
