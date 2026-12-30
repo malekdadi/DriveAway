@@ -4,6 +4,7 @@ import com.driveaway.agence.dto.PointRetraitParametresPatchRequest;
 import com.driveaway.agence.dto.PointRetraitRequest;
 import com.driveaway.agence.dto.PointRetraitResponse;
 import com.driveaway.agence.model.TypePointRetrait;
+import com.driveaway.agence.service.PassRetraitPdfService;
 import com.driveaway.agence.service.PointRetraitService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -13,6 +14,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -27,9 +31,12 @@ import java.util.List;
 public class PointRetraitController {
 
     private final PointRetraitService pointRetraitService;
+    private final PassRetraitPdfService passRetraitPdfService;
 
-    public PointRetraitController(PointRetraitService pointRetraitService) {
+    public PointRetraitController(PointRetraitService pointRetraitService,
+                                  PassRetraitPdfService passRetraitPdfService) {
         this.pointRetraitService = pointRetraitService;
+        this.passRetraitPdfService = passRetraitPdfService;
     }
 
     @GetMapping("/points")
@@ -84,6 +91,31 @@ public class PointRetraitController {
             @Parameter(description = "Identifiant du point de retrait", example = "1")
             @PathVariable Long pointId) {
         return pointRetraitService.findById(agenceId, pointId);
+    }
+
+    @GetMapping(value = "/{agenceId}/points/{pointId}/pass-pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @Operation(
+            summary = "Télécharger le Pass de Retrait officiel PDF avec QR Code GPS",
+            description = "Génère un document PDF contenant les informations du point de retrait, les horaires, les instructions d'accès et un QR Code pointant vers la position OpenStreetMap du guichet."
+    )
+    @ApiResponse(responseCode = "200", description = "Pass Retrait PDF généré",
+            content = @Content(mediaType = MediaType.APPLICATION_PDF_VALUE))
+    @ApiResponse(responseCode = "404", description = "Agence ou point de retrait introuvable",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+    public ResponseEntity<byte[]> downloadPassPdf(
+            @Parameter(description = "Identifiant de l'agence", example = "1")
+            @PathVariable Long agenceId,
+            @Parameter(description = "Identifiant du point de retrait", example = "1")
+            @PathVariable Long pointId) {
+        byte[] pdf = passRetraitPdfService.genererPassPdf(agenceId, pointId);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDisposition(
+                ContentDisposition.inline()
+                        .filename("driveaway-pass-agence-" + agenceId + "-point-" + pointId + ".pdf")
+                        .build()
+        );
+        return ResponseEntity.ok().headers(headers).body(pdf);
     }
 
     @PostMapping("/{agenceId}/points")

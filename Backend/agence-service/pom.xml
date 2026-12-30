@@ -88,6 +88,18 @@
             <version>2.5.0</version>
         </dependency>
 
+        <!-- Generation PDF Pass Retrait Agence (OpenPDF) + QR Code GPS (ZXing) -->
+        <dependency>
+            <groupId>com.github.librepdf</groupId>
+            <artifactId>openpdf</artifactId>
+            <version>1.3.43</version>
+        </dependency>
+        <dependency>
+            <groupId>com.google.zxing</groupId>
+            <artifactId>core</artifactId>
+            <version>3.5.2</version>
+        </dependency>
+
         <!-- Keycloak OAuth2 / OIDC JWT Resource Server & Method Security (Chapitre 8) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

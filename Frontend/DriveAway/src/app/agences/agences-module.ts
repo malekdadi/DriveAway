@@ -12,6 +12,7 @@ import {
 import { AgencyMap, AvailableFleet } from './agency-map';
 import {
   AgenceFilterParams,
+  AgenceRecommandationResponse,
   AgenceRequest,
   AgenceResponse,
   OuvertureResponse,
@@ -21,6 +22,7 @@ import {
   ReseauStatistiquesResponse,
   RetourAutoriseResponse,
   StatutAgence,
+  TrajetAllerSimpleResponse,
   TypePointRetrait,
 } from './agence.models';
 
@@ -192,6 +194,19 @@ export class AgencesModule implements OnInit {
   protected readonly ouvertureResults = signal<Record<number, OuvertureResponse>>({});
   protected readonly retourResults = signal<Record<number, RetourAutoriseResponse>>({});
 
+  // Métiers avancés : Recommandation (/100) + Simulateur Aller-Simple OSRM + Pass PDF/QR
+  protected readonly smartTab = signal<'recommandation' | 'trajet'>('recommandation');
+  protected recoTypePoint: TypePointRetrait | '' = '';
+  protected recoAutreVille = false;
+  protected recoUseLocation = true;
+  protected readonly recoLoading = signal(false);
+  protected readonly recommandations = signal<AgenceRecommandationResponse[]>([]);
+
+  protected trajetDepartId: number | null = 1;
+  protected trajetRetourId: number | null = 3;
+  protected readonly trajetLoading = signal(false);
+  protected readonly trajetResult = signal<TrajetAllerSimpleResponse | null>(null);
+
   // Formulaire CRUD Agence
   protected editingAgenceId: number | null = null;
   protected agenceForm: AgenceRequest = this.emptyAgenceForm();
@@ -323,6 +338,12 @@ export class AgencesModule implements OnInit {
         if (this.pointAgenceId === null && list.length > 0) {
           this.pointAgenceId = list[0].id;
         }
+        if (list.length > 0 && !list.some((a) => a.id === this.trajetDepartId)) {
+          this.trajetDepartId = list[0].id;
+        }
+        if (list.length > 1 && !list.some((a) => a.id === this.trajetRetourId)) {
+          this.trajetRetourId = list[Math.min(2, list.length - 1)].id;
+        }
       },
       error: (err) => {
         this.loading.set(false);
@@ -440,6 +461,71 @@ export class AgencesModule implements OnInit {
       next: (res) => this.retourResults.update((prev) => ({ ...prev, [agenceId]: res })),
       error: (err) => this.problem.set(this.api.extractProblem(err)),
     });
+  }
+
+  protected runRecommandation(): void {
+    if (!this.api.isHttpAvailable) return;
+    this.clearMessages();
+    this.recoLoading.set(true);
+    const iso = this.checkDateHeure ? `${this.checkDateHeure}:00` : undefined;
+    this.api
+      .recommanderAgences({
+        latitude: this.recoUseLocation ? this.proxLat : null,
+        longitude: this.recoUseLocation ? this.proxLng : null,
+        dateHeure: iso,
+        autreVille: this.recoAutreVille,
+        typePoint: this.recoTypePoint,
+        limit: 3,
+      })
+      .subscribe({
+        next: (rows) => {
+          this.recommandations.set(rows);
+          this.recoLoading.set(false);
+        },
+        error: (err) => {
+          this.recoLoading.set(false);
+          this.problem.set(this.api.extractProblem(err));
+        },
+      });
+  }
+
+  protected runTrajetAllerSimple(): void {
+    if (!this.api.isHttpAvailable || this.trajetDepartId === null || this.trajetRetourId === null) {
+      return;
+    }
+    this.clearMessages();
+    this.trajetLoading.set(true);
+    this.api.calculerTrajet(this.trajetDepartId, this.trajetRetourId).subscribe({
+      next: (res) => {
+        this.trajetResult.set(res);
+        this.trajetLoading.set(false);
+      },
+      error: (err) => {
+        this.trajetLoading.set(false);
+        this.problem.set(this.api.extractProblem(err));
+      },
+    });
+  }
+
+  protected clearTrajet(): void {
+    this.trajetResult.set(null);
+  }
+
+  protected passPdfUrl(agenceId: number, pointId: number): string {
+    return this.api.passPdfUrl(agenceId, pointId);
+  }
+
+  protected formatDuration(minutes: number): string {
+    if (minutes <= 0) return '0 min';
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return h > 0 ? `${h} h ${String(m).padStart(2, '0')} min` : `${m} min`;
+  }
+
+  protected simulatedRouteLabel(): string {
+    const tr = this.trajetResult();
+    if (!tr) return '';
+    return `${tr.agenceDepartNom} → ${tr.agenceRetourNom} · ${tr.distanceRouteKm} km · ${this.formatDuration(tr.dureeMinutes)} · ${tr.fraisAllerSimpleDt} DT`;
   }
 
   // ==================== CRUD Agences ====================

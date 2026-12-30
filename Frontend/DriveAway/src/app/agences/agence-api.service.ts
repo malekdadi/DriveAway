@@ -6,6 +6,7 @@ import {
   AgenceFilterParams,
   AgenceHorairesPatch,
   AgenceProximiteResponse,
+  AgenceRecommandationResponse,
   AgenceRequest,
   AgenceResponse,
   OuvertureResponse,
@@ -16,6 +17,8 @@ import {
   ReseauStatistiquesResponse,
   RetourAutoriseResponse,
   StatutAgence,
+  TrajetAllerSimpleResponse,
+  TypePointRetrait,
 } from './agence.models';
 
 @Injectable({ providedIn: 'root' })
@@ -93,6 +96,39 @@ export class AgenceApiService {
 
   getStatistiques(): Observable<ReseauStatistiquesResponse> {
     return this.client().get<ReseauStatistiquesResponse>(`${this.baseUrl}/statistiques`);
+  }
+
+  calculerTrajet(departId: number, retourId: number): Observable<TrajetAllerSimpleResponse> {
+    const params = new HttpParams()
+      .set('departId', String(departId))
+      .set('retourId', String(retourId));
+    return this.client().get<TrajetAllerSimpleResponse>(`${this.baseUrl}/trajet`, { params });
+  }
+
+  recommanderAgences(options: {
+    latitude?: number | null;
+    longitude?: number | null;
+    dateHeure?: string;
+    autreVille?: boolean;
+    typePoint?: TypePointRetrait | '';
+    limit?: number;
+  }): Observable<AgenceRecommandationResponse[]> {
+    let params = new HttpParams().set('limit', String(options.limit ?? 3));
+    if (options.latitude != null && options.longitude != null) {
+      params = params
+        .set('latitude', String(options.latitude))
+        .set('longitude', String(options.longitude));
+    }
+    if (options.dateHeure) params = params.set('dateHeure', options.dateHeure);
+    if (options.autreVille !== undefined) params = params.set('autreVille', String(options.autreVille));
+    if (options.typePoint) params = params.set('typePoint', options.typePoint);
+    return this.client().get<AgenceRecommandationResponse[]>(`${this.baseUrl}/recommandation`, {
+      params,
+    });
+  }
+
+  passPdfUrl(agenceId: number, pointId: number): string {
+    return `${this.baseUrl}/${agenceId}/points/${pointId}/pass-pdf`;
   }
 
   createPoint(agenceId: number, request: PointRetraitRequest): Observable<PointRetraitResponse> {

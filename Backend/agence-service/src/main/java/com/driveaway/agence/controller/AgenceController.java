@@ -3,8 +3,10 @@ package com.driveaway.agence.controller;
 import com.driveaway.agence.dto.*;
 import com.driveaway.agence.model.StatutAgence;
 import com.driveaway.agence.model.TypePointRetrait;
+import com.driveaway.agence.service.AgenceRecommandationService;
 import com.driveaway.agence.service.AgenceService;
 import com.driveaway.agence.service.FleetTrackingService;
+import com.driveaway.agence.service.TrajetAllerSimpleService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -31,10 +33,17 @@ public class AgenceController {
 
     private final AgenceService agenceService;
     private final FleetTrackingService fleetTrackingService;
+    private final TrajetAllerSimpleService trajetAllerSimpleService;
+    private final AgenceRecommandationService recommandationService;
 
-    public AgenceController(AgenceService agenceService, FleetTrackingService fleetTrackingService) {
+    public AgenceController(AgenceService agenceService,
+                            FleetTrackingService fleetTrackingService,
+                            TrajetAllerSimpleService trajetAllerSimpleService,
+                            AgenceRecommandationService recommandationService) {
         this.agenceService = agenceService;
         this.fleetTrackingService = fleetTrackingService;
+        this.trajetAllerSimpleService = trajetAllerSimpleService;
+        this.recommandationService = recommandationService;
     }
 
     // ==================== CRUD & Recherche / Tri / Pagination ====================
@@ -327,5 +336,47 @@ public class AgenceController {
             @Parameter(description = "Identifiant de l'agence", example = "1")
             @PathVariable Long id) {
         return agenceService.getFlotteDisponible(id);
+    }
+
+    // ==================== Métiers avancés (Aller-Simple OSRM & Recommandation /100) ====================
+
+    @GetMapping("/trajet")
+    @Operation(
+            summary = "Calculer un trajet aller-simple (route réelle OSRM + frais en DT)",
+            description = "Évalue l'éligibilité aller-simple entre deux agences, sélectionne les points optimaux, calcule la distance routière réelle (OSRM avec fallback Haversine), la durée et les frais de rapatriement en DT."
+    )
+    @ApiResponse(responseCode = "200", description = "Trajet aller-simple calculé avec tracé GPS")
+    @ApiResponse(responseCode = "404", description = "Agence de départ ou de retour introuvable",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+    public TrajetAllerSimpleResponse calculerTrajetAllerSimple(
+            @Parameter(description = "Identifiant de l'agence de départ", example = "1", required = true)
+            @RequestParam Long departId,
+            @Parameter(description = "Identifiant de l'agence de retour", example = "3", required = true)
+            @RequestParam Long retourId) {
+        return trajetAllerSimpleService.calculerTrajet(departId, retourId);
+    }
+
+    @GetMapping("/recommandation")
+    @Operation(
+            summary = "Recommander les meilleures agences avec score détaillé sur 100",
+            description = "Classe les agences actives selon 5 critères transparents (proximité GPS 30 pts, ouverture au créneau 25 pts, flotte disponible via OpenFeign 20 pts, capacité & type de point 15 pts, retour inter-villes 10 pts)."
+    )
+    @ApiResponse(responseCode = "200", description = "Top des agences recommandées classées par score décroissant")
+    @ApiResponse(responseCode = "400", description = "Paramètres GPS ou limite invalides",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+    public List<AgenceRecommandationResponse> recommanderAgences(
+            @Parameter(description = "Latitude GPS du client (optionnelle)", example = "36.7679")
+            @RequestParam(required = false) Double latitude,
+            @Parameter(description = "Longitude GPS du client (optionnelle)", example = "10.2725")
+            @RequestParam(required = false) Double longitude,
+            @Parameter(description = "Date/heure de prise en charge ISO 8601 (par défaut : maintenant en Africa/Tunis)", example = "2026-12-30T10:00:00")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime dateHeure,
+            @Parameter(description = "Souhaite un retour dans une autre ville", example = "true")
+            @RequestParam(defaultValue = "false") boolean autreVille,
+            @Parameter(description = "Type de lieu de retrait préféré (optionnel)")
+            @RequestParam(required = false) TypePointRetrait typePoint,
+            @Parameter(description = "Nombre maximal de recommandations (1 à 12, défaut : 3)", example = "3")
+            @RequestParam(defaultValue = "3") int limit) {
+        return recommandationService.recommander(latitude, longitude, dateHeure, autreVille, typePoint, limit);
     }
 }

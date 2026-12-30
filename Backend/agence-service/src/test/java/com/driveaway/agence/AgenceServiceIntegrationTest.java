@@ -367,4 +367,73 @@ class AgenceServiceIntegrationTest {
                 .andExpect(jsonPath("$.speedMultiplier").value(2))
                 .andExpect(jsonPath("$.demoWhenOffline").value(false));
     }
+
+    @Test
+    void shouldCalculateOneWayRouteGeneratePassPdfAndRecommendBestAgencies() throws Exception {
+        // 1. Trajet aller-simple Tunis-Carthage (1) -> Sousse (3)
+        mockMvc.perform(get("/api/agences/trajet")
+                        .param("departId", "1")
+                        .param("retourId", "3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.memeAgence").value(false))
+                .andExpect(jsonPath("$.allerSimpleAutorise").value(true))
+                .andExpect(jsonPath("$.distanceRouteKm", greaterThan(100.0)))
+                .andExpect(jsonPath("$.dureeMinutes", greaterThan(60)))
+                .andExpect(jsonPath("$.fraisAllerSimpleDt", greaterThan(30.0)))
+                .andExpect(jsonPath("$.pointDepartOptimal.nom").exists())
+                .andExpect(jsonPath("$.pointRetourOptimal.nom").exists())
+                .andExpect(jsonPath("$.trace", hasSize(greaterThanOrEqualTo(2))));
+
+        // Meme agence -> 0 DT
+        mockMvc.perform(get("/api/agences/trajet")
+                        .param("departId", "1")
+                        .param("retourId", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.memeAgence").value(true))
+                .andExpect(jsonPath("$.allerSimpleAutorise").value(true))
+                .andExpect(jsonPath("$.fraisAllerSimpleDt").value(0.0));
+
+        // Retour vers agence fermee temporairement (5 = Hammamet) -> refuse
+        mockMvc.perform(get("/api/agences/trajet")
+                        .param("departId", "1")
+                        .param("retourId", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.allerSimpleAutorise").value(false));
+
+        // 2. Pass Retrait PDF avec QR Code GPS
+        MvcResult pdfRes = mockMvc.perform(get("/api/agences/1/points/1/pass-pdf"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_PDF))
+                .andExpect(header().string("Content-Disposition", containsString("driveaway-pass-agence-1-point-1.pdf")))
+                .andReturn();
+        byte[] pdfBytes = pdfRes.getResponse().getContentAsByteArray();
+        org.junit.jupiter.api.Assertions.assertTrue(pdfBytes.length > 1500, "PDF should contain document and QR code");
+        org.junit.jupiter.api.Assertions.assertEquals("%PDF-", new String(pdfBytes, 0, 5));
+
+        mockMvc.perform(get("/api/agences/1/points/999/pass-pdf"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+
+        // 3. Moteur de recommandation intelligente (Score /100)
+        mockMvc.perform(get("/api/agences/recommandation")
+                        .param("latitude", "36.8510")
+                        .param("longitude", "10.2272")
+                        .param("dateHeure", "2026-12-30T10:00:00")
+                        .param("autreVille", "true")
+                        .param("typePoint", "AEROPORT")
+                        .param("limit", "3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[0].rang").value(1))
+                .andExpect(jsonPath("$[0].agence.nom").value("Tunis-Carthage"))
+                .andExpect(jsonPath("$[0].scoreTotal", greaterThanOrEqualTo(80)))
+                .andExpect(jsonPath("$[0].badge").value("Meilleur choix"))
+                .andExpect(jsonPath("$[0].criteres", hasSize(5)))
+                .andExpect(jsonPath("$[0].pointOptimal.typePoint").value("AEROPORT"));
+
+        // Parametre GPS incomplet -> 400 ProblemDetail
+        mockMvc.perform(get("/api/agences/recommandation").param("latitude", "36.8510"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
 }

@@ -238,6 +238,8 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
   @ViewChild('mapContainer') mapContainer?: ElementRef<HTMLDivElement>;
 
   agencies = input.required<AgenceResponse[]>();
+  routeTrace = input<number[][] | null>(null);
+  routeLabel = input<string>('');
   userLocated = output<Position>();
   live = signal(false);
   degraded = signal(false);
@@ -287,6 +289,7 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
   private agencyLayer: any = null;
   private vehicleLayer: any = null;
   private userLayer: any = null;
+  private routeLayer: any = null;
   private initialBoundsFitted = false;
   private destroyed = false;
   private readonly storageKey = 'driveaway.userPos';
@@ -314,6 +317,14 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
       this.userPosition();
       if (this.mapReady()) {
         this.renderUserPosition();
+      }
+    });
+
+    effect(() => {
+      this.routeTrace();
+      this.routeLabel();
+      if (this.mapReady()) {
+        this.renderSimulatedRoute();
       }
     });
 
@@ -360,6 +371,7 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
     }).addTo(this.map);
 
     this.agencyLayer = L.layerGroup().addTo(this.map);
+    this.routeLayer = L.layerGroup().addTo(this.map);
     this.vehicleLayer = L.layerGroup().addTo(this.map);
     this.userLayer = L.layerGroup().addTo(this.map);
 
@@ -380,6 +392,7 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
       this.map.invalidateSize();
       this.initialBoundsFitted = false;
       this.renderAgencies();
+      this.renderSimulatedRoute();
       this.renderVehicles();
       this.renderUserPosition();
       void this.autoLocateOnLoad();
@@ -808,6 +821,38 @@ export class AgencyMap implements AfterViewInit, OnDestroy {
     });
     if (pos.openPopup) {
       marker.openPopup();
+    }
+  }
+
+  private renderSimulatedRoute(): void {
+    if (!this.L || !this.routeLayer) {
+      return;
+    }
+    this.routeLayer.clearLayers();
+    const trace = this.routeTrace();
+    if (!trace || trace.length < 2) {
+      return;
+    }
+    this.L.polyline(trace, {
+      color: '#7c3aed',
+      weight: 6,
+      opacity: 0.3,
+    }).addTo(this.routeLayer);
+
+    const line = this.L.polyline(trace, {
+      color: '#7c3aed',
+      weight: 3.5,
+      opacity: 0.95,
+    }).addTo(this.routeLayer);
+
+    const label = this.routeLabel();
+    if (label) {
+      line.bindPopup(`<strong>Trajet aller-simple</strong><br/>${this.escape(label)}`);
+    }
+
+    if (this.map) {
+      const bounds = trace.map((p): [number, number] => [p[0], p[1]]);
+      this.map.fitBounds(this.L.latLngBounds(bounds), { padding: [50, 50], maxZoom: 12 });
     }
   }
 
