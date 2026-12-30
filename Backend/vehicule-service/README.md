@@ -1,69 +1,68 @@
-# 🚗 DriveAway — Vehicule & Categorie Service
+# 🚗 DriveAway — Vehicule & Categorie Service (`gestion_vehicule_categorie`)
 
-**Author**: Achref Reguiai  
-**Branch**: `gestion_vehicule_categorie` & `api-gateway`  
-**Port**: `8087`  
-**Stack**: Java 21 · Spring Boot `3.2.5` · Spring Cloud `2023.0.1` · Spring Data JPA (H2) · Thymeleaf · RabbitMQ (Spring AMQP) · Actuator · SpringDoc OpenAPI `2.5.0`
-
----
-
-## 📌 Overview
-
-The **Vehicule Service** is a core microservice of the **DriveAway** car rental platform. It manages the vehicle catalog and categories, exposes clean DTO REST APIs for the frontend and other microservices (`reservation-service`, `maintenance-service`), serves a **Dark-Themed Thymeleaf Backoffice** (`/backoffice`), integrates **Eureka Discovery + Spring Boot Actuator** observability, and participates in **asynchronous RabbitMQ messaging**.
+**Auteur :** Achref Reguiai  
+**Branche :** `gestion_vehicule_categorie`  
+**Port :** `8087` · **ID Eureka :** `VEHICULE-SERVICE`  
+**Stack :** Java 21 · Spring Boot `3.2.5` · Spring Cloud `2023.0.1` · Spring Data JPA (H2 `vehiculedb`) · Keycloak OAuth2 Resource Server (JWT) · Spring AMQP (RabbitMQ) · Actuator · SpringDoc OpenAPI `2.5.0` · Thymeleaf
 
 ---
 
-## 🛠️ Tech Stack & Architecture
+## 📌 Vue d'ensemble de la branche
 
-* **Language & Framework**: Java 21 · Spring Boot `3.2.5` · Spring Cloud `2023.0.1`
-* **Data Persistence**: Spring Data JPA · H2 In-Memory Database (`jdbc:h2:mem:vehiculedb`)
-* **Service Discovery**: Netflix Eureka Client (`@EnableDiscoveryClient`, `${EUREKA_SERVER_URL:http://localhost:8761/eureka/}`, `eureka.client.healthcheck.enabled=true`)
-* **Observability (Actuator)**: `/actuator/health` (with custom **`VehiculeFleetHealthIndicator`**), `/actuator/info`, `/actuator/metrics`, `/actuator/loggers`
-* **Asynchronous Messaging (RabbitMQ / Spring AMQP)**:
-  * `RabbitMQConfig` declares durable queues: `vehicule.queue`, `vehicule.immobilise`, `location.terminee`
-  * `VehiculeProducer` publishes notifications on vehicle creation (safe non-blocking fallback if RabbitMQ is offline)
-  * `VehiculeConsumer` (`@RabbitListener`) consumes messages from all 3 queues
-* **API Documentation**: SpringDoc OpenAPI 3 / Swagger UI (`/swagger-ui.html`)
-* **Admin UI (Backoffice)**: Thymeleaf · Bootstrap 5.3 · Forward-header aware (`server.forward-headers-strategy: framework` so redirects stay on the API Gateway `:8080`)
-* **Design Patterns**: Layered Architecture, immutable Java `record` DTOs, RFC 7807 `ProblemDetail` error handling (`GlobalExceptionHandler`)
+Cette branche contient l'implémentation complète du microservice **Véhicules & Catégories** (`Backend/vehicule-service`) :
+
+- CRUD complet REST (`/api/vehicules`, `/api/categories`) avec DTOs immuables (`record`) et gestion des erreurs RFC 7807 `ProblemDetail`.
+- Sécurité **Keycloak OAuth2 Resource Server (`SecurityConfig.java`)** : lecture publique du catalogue (`GET /api/vehicules/**`, `GET /api/categories/**`, `/uploads/**`, `/actuator/**`, `/swagger-ui.html`), écritures (`POST`/`PUT`/`PATCH`/`DELETE`) et Backoffice réservés au rôle `ADMIN`.
+- Découverte dynamique **Netflix Eureka** (`VEHICULE-SERVICE`) + remontée de santé via **Spring Boot Actuator** (`/actuator/health`, `/actuator/info`, `/actuator/metrics`, `/actuator/loggers`) et **`VehiculeFleetHealthIndicator`**.
+- Communication asynchrone **RabbitMQ (`RabbitMQConfig`, `VehiculeProducer`, `VehiculeConsumer`)** sur les files `vehicule.queue`, `vehicule.immobilise` et `location.terminee`.
+- **Backoffice Thymeleaf Dark UI** (`/backoffice`) avec upload d'images (`FileStorageService`), carrousel et pagination.
+
+*(L'intégration finale Java 17, Docker multi-conteneurs, API Gateway, tarifs journaliers, Frontend Angular et Recommandation IA Top 3 est consolidée sur `main`.)*
 
 ---
 
-## 🎯 Core Business Features
+## 🎯 Fonctionnalités Métier Implémentées
 
-| # | Business Feature | Method / Endpoint | Description |
+| # | Fonctionnalité | Endpoint / Composant | Description |
 |---|---|---|---|
-| **1** | **Duplicate Plate Prevention** | `VehiculeService.create/update` | Rejects duplicate license plates (HTTP `409 Conflict`). |
-| **2** | **Duplicate Category Prevention** | `CategorieService.create/update` | Rejects duplicate category names (case-insensitive, HTTP `409`). |
-| **3** | **Delete Protection for Categories** | `CategorieService.delete` | Blocks deleting categories that still contain vehicles. |
-| **4** | **Available Cars Discovery** | `GET /api/vehicules/disponibles` | Returns only vehicles with status `DISPONIBLE`. |
-| **5** | **Search & Filters** | `/search`, `/statut/{statut}`, `/categorie/{id}` | Brand search, status filter, category filter. |
-| **6** | **Lookup by Exact Plate** | `GET /api/vehicules/immatriculation/{plate}` | Exact lookup by license plate. |
-| **7** | **Inter-Service Status & Odometer** | `PATCH /api/vehicules/{id}/statut`, `/kilometrage` | Transitions vehicle state and updates mileage for other microservices. |
-| **8** | **Fleet Status Statistics** | `GET /api/vehicules/stats/count-by-statut` | Counts vehicles grouped by status. |
-| **9** | **Image Upload & Carousel** | `FileStorageService.saveFile` | Stores uploaded car/category images under `/uploads/`. |
-| **10** | **Pagination & Sorting** | `GET /api/vehicules/page?page=0&size=6` | Server-side `Pageable` API + Backoffice pagination. |
-| **11** | **RabbitMQ Event Notification** | `VehiculeProducer` / `VehiculeConsumer` | Publishes new vehicle events to `vehicule.queue` and listens to `vehicule.immobilise` / `location.terminee`. |
-| **12** | **Custom HealthIndicator** | `GET /actuator/health` (`vehiculeFleet`) | Exposes live fleet metrics and upload storage readiness to Eureka. |
+| **1** | **Unicité Immatriculation** | `POST / PUT /api/vehicules` | Rejet des plaques en doublon (**HTTP `409 Conflict`**). |
+| **2** | **Unicité Catégorie** | `POST / PUT /api/categories` | Rejet des noms de catégories existants insensibles à la casse (**HTTP `409`**). |
+| **3** | **Protection suppression Catégorie** | `DELETE /api/categories/{id}` | Bloque la suppression si la catégorie contient encore des véhicules. |
+| **4** | **Découverte disponibles** | `GET /api/vehicules/disponibles` | Retourne uniquement les véhicules au statut `DISPONIBLE`. |
+| **5** | **Filtres & Recherche** | `/search`, `/statut/{statut}`, `/categorie/{id}` | Recherche par marque, statut ou catégorie. |
+| **6** | **Recherche par Immatriculation** | `GET /api/vehicules/immatriculation/{plate}` | Consultation directe par numéro de plaque. |
+| **7** | **Transitions Inter-Services** | `PATCH /api/vehicules/{id}/statut`, `/kilometrage` | Mise à jour de l'état (`DISPONIBLE`, `LOUE`, `EN_MAINTENANCE`) et du kilométrage. |
+| **8** | **Statistiques Flotte** | `/stats/count-by-statut`, `/stats/count-by-categorie/{id}` | Comptage agrégé par statut et catégorie. |
+| **9** | **Upload & Stockage Images** | `FileStorageService` + Backoffice UI | Stockage multipart dans `/uploads/` et affichage carrousel. |
+| **10** | **Pagination & Tri** | `GET /api/vehicules/page`, `/api/categories/page` | Pagination Spring Data `Pageable` côté serveur. |
+| **11** | **Messaging RabbitMQ** | `VehiculeProducer` / `VehiculeConsumer` | Émission sur `vehicule.queue` + écoute `vehicule.immobilise` & `location.terminee`. |
+| **12** | **HealthIndicator Custom** | `VehiculeFleetHealthIndicator` | Métriques flotte + état du répertoire `/uploads/` exposés sur `/actuator/health`. |
 
 ---
 
-## 🚀 How to Run & Test
+## 🚀 Lancement & Tests
 
-### 1. Standard Start
+### Démarrer le microservice
 ```powershell
-cd Backend/vehicule-service
+cd Backend\vehicule-service
 .\mvnw.cmd spring-boot:run
 ```
 
-### 2. Multi-Instance Load Balancing Test (Second Instance on `:8097`)
+### Tester une 2e instance (Load Balancing)
 ```powershell
-cd Backend/vehicule-service
-.\mvnw.cmd spring-boot:run -Dspring-boot.run.arguments="--server.port=8097"
+cd Backend\vehicule-service
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--server.port=8097"
 ```
 
-### 3. Access Endpoints
-* **Backoffice UI (Direct / via Gateway)**: `http://localhost:8087/backoffice` · `http://localhost:8080/backoffice`
-* **Swagger UI**: `http://localhost:8087/swagger-ui.html`
-* **Actuator Health / Info / Loggers**: `http://localhost:8087/actuator/health` · `/actuator/info` · `/actuator/loggers`
-* **H2 Console**: `http://localhost:8087/h2-console` (`jdbc:h2:mem:vehiculedb`, user `sa`, empty password)
+### Exécuter les tests unitaires & d'intégration
+```powershell
+cd Backend\vehicule-service
+.\mvnw.cmd test
+```
+
+### URLs de vérification
+- **Backoffice Thymeleaf (ADMIN JWT / Keycloak activable) :** `http://localhost:8087/backoffice`
+- **Swagger UI :** `http://localhost:8087/swagger-ui.html`
+- **OpenAPI JSON :** `http://localhost:8087/v3/api-docs`
+- **Actuator Health / Info / Loggers :** `http://localhost:8087/actuator/health` · `/actuator/info` · `/actuator/loggers`
+- **H2 Console :** `http://localhost:8087/h2-console` (`jdbc:h2:mem:vehiculedb`, user `sa`)

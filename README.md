@@ -1,47 +1,19 @@
-# DriveAway
+# DriveAway — Branche `gestion_vehicule_categorie`
 
-**Plateforme distribuée de gestion et de réservation de location de voitures**  
-*Module Applications Web Distribuées (AWD · MT-41) — Année 2026–2027 — ESPRIT*
+**Auteur :** Achref Reguiai  
+**Objet de cette branche :** Développement du microservice **`vehicule-service` (Véhicules & Catégories)** sur la plateforme DriveAway (AWD · ESPRIT).
 
----
-
-## 📌 Présentation du Projet
-
-DriveAway est une application Web complète conçue selon une architecture **microservices**. Elle modernise et sécurise l'ensemble de la chaîne de location de véhicules :
-* Consultation en temps réel du catalogue de véhicules disponibles par agence et catégorie.
-* Gestion des réservations sans double réservation (moteur anti-surbooking).
-* Automatisation des paiements, cautions et factures dématérialisées.
-* Gestion du réseau d'agences physiques, des points de retrait et de restitution.
-* Suivi des interventions techniques, révisions et immobilisation des véhicules en cas de panne.
+- Documentation détaillée et guide complet d'exécution du microservice : [Backend/vehicule-service/README.md](Backend/vehicule-service/README.md)
+- Pour le guide global multi-conteneurs (14 services Docker, API Gateway, Keycloak, Angular Front-Office + Backoffice, OpenFeign & RabbitMQ), se référer à la branche **`main`**.
 
 ---
 
-## 👥 Équipe du Projet
+## Contenu de la branche
 
-* **Wissal Hamraoui** — `utilisateur-service`
-* **Achref Reguiai** — `vehicule-service`
-* **Malek Abdnbei Dadi** — `reservation-service`
-* **Nouha Bel Hadj Maouia** — `paiement-service`
-* **Farah Jemmali** — `agence-service`
-* **Mahmoud Arfaoui** — `maintenance-service`
-
----
-
-## 🏛️ Architecture Technique Globale
-
-* **Backend** : Java 17/21 · Spring Boot 3 · Spring Data · OpenFeign · RabbitMQ
-* **Infrastructure** : Spring Cloud Gateway · Netflix Eureka · Config Server · Keycloak (OAuth2/JWT) · Docker Compose
-* **Frontend** : Angular (Single Page Application)
-* **Bases de données** : Persistance polyglotte dédiée par microservice (MySQL, H2, MongoDB)
-
----
-
-## 📂 Structure du Dépôt
-
-```text
-DriveAway/
-├── Backend/          # Microservices Spring Boot et composants d'infrastructure
-├── Frontend/         # Application Web cliente (Angular)
-├── Documentation/    # Présentation (PPTX/PDF), diagrammes et dossiers techniques
-└── README.md         # Présentation générale du projet
-```
+- **`Backend/vehicule-service/`** :
+  - Entités JPA `Vehicule` & `Categorie` (base H2 `vehiculedb`)
+  - Contrôleurs REST `/api/vehicules` & `/api/categories` + `BackofficeController` (Thymeleaf)
+  - Sécurité Keycloak JWT (`SecurityConfig.java`) : `GET` public, écritures & Backoffice `ADMIN`
+  - RabbitMQ (`RabbitMQConfig`, `VehiculeProducer`, `VehiculeConsumer`)
+  - Observabilité Actuator + `VehiculeFleetHealthIndicator` + Swagger OpenAPI (`/swagger-ui.html`)
+  - Tests automatisés (`VehiculeServiceApplicationTests`)
