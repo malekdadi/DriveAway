@@ -1,8 +1,11 @@
 package com.driveaway.maintenance_service.config;
 
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import io.swagger.v3.oas.models.tags.Tag;
 import org.springframework.context.annotation.Bean;
@@ -13,9 +16,11 @@ import java.util.List;
 @Configuration
 public class OpenApiConfig {
 
-        @Bean
-        public OpenAPI maintenanceOpenAPI() {
-                return new OpenAPI()
+    private static final String BEARER_AUTH_SCHEME = "bearerAuth";
+
+    @Bean
+    public OpenAPI maintenanceOpenAPI() {
+        return new OpenAPI()
                                 .info(new Info()
                                                 .title("🔧 Maintenance Service — API Documentation")
                                                 .version("1.0.0")
@@ -77,6 +82,14 @@ public class OpenApiConfig {
                                 .servers(List.of(
                                                 new Server().url("/").description(
                                                                 "Serveur courant (Direct ou API Gateway)")))
+                                .components(new Components()
+                                                .addSecuritySchemes(BEARER_AUTH_SCHEME, new SecurityScheme()
+                                                                .name(BEARER_AUTH_SCHEME)
+                                                                .type(SecurityScheme.Type.HTTP)
+                                                                .scheme("bearer")
+                                                                .bearerFormat("JWT")
+                                                                .description("Jeton JWT Keycloak (ADMIN pour backoffice/interventions, CLIENT pour /api/maintenance/client-requests)")))
+                                .addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH_SCHEME))
                                 .tags(List.of(
                                                 new Tag().name("Maintenance & Interventions").description(
                                                                 "CRUD interventions + recherche + pagination"),

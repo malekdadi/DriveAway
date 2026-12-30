@@ -18,6 +18,17 @@ def build_openapi_spec(port: int) -> dict[str, Any]:
             {"url": "/", "description": "Current Server (Gateway or Direct)"},
             {"url": f"http://localhost:{port}", "description": "Direct Flask Instance"},
         ],
+        "components": {
+            "securitySchemes": {
+                "bearerAuth": {
+                    "type": "http",
+                    "scheme": "bearer",
+                    "bearerFormat": "JWT",
+                    "description": "Jeton JWT Keycloak (validé sur l'API Gateway pour /api/notifications/**)",
+                }
+            }
+        },
+        "security": [{"bearerAuth": []}],
         "paths": {
             "/api/notifications/hello": {
                 "get": {
