@@ -50,7 +50,7 @@ public class SecurityConfig {
         return http
                 .authorizeExchange(exchange -> exchange
                         // CORS preflight & static/infra/Swagger/health endpoints
-                        .pathMatchers(HttpMethod.POST, "/api/stripe/webhook").permitAll()
+                        .pathMatchers(HttpMethod.POST, "/api/stripe/webhook", "/api/users/captcha/verify").permitAll()
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers(
                                 "/",
@@ -67,14 +67,16 @@ public class SecurityConfig {
                                 "/*/swagger-ui.html",
                                 "/uploads/**",
                                 "/api/notifications/hello",
-                                "/api/auth/register"
+                                "/api/auth/register",
+                                "/api/auth/google"
                         ).permitAll()
 
-                        // Public Front-Office catalog browsing
+                        // Public Front-Office catalog browsing & anonymous CAPTCHA challenge
                         .pathMatchers(HttpMethod.GET,
                                 "/api/vehicules/**",
                                 "/api/categories/**",
-                                "/api/agences/**"
+                                "/api/agences/**",
+                                "/api/users/captcha/generate"
                         ).permitAll()
 
                         // Global Backoffice & Gateway Admin Dashboard (ADMIN only)
@@ -110,6 +112,8 @@ public class SecurityConfig {
                                 "/api/profils/**",
                                 "/api/notifications/**"
                         ).hasRole("ADMIN")
+                        .pathMatchers(HttpMethod.GET, "/api/maintenance/client-requests").hasRole("CLIENT")
+                        .pathMatchers(HttpMethod.POST, "/api/maintenance/client-requests").hasRole("CLIENT")
                         .pathMatchers("/api/maintenance/**").hasRole("ADMIN")
                         .pathMatchers(HttpMethod.PUT, "/api/users/*/bloquer", "/api/users/*/activer").hasRole("ADMIN")
                         .pathMatchers(HttpMethod.GET,

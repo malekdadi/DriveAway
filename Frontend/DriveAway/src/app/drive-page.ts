@@ -18,6 +18,8 @@ import { AgenceResponse } from './agences/agence.models';
 import { AgencesModule } from './agences/agences-module';
 
 import { services } from './services';
+import { MaintenanceComponent } from './maintenance/maintenance.component';
+import { MaintenanceClientComponent } from './maintenance/maintenance-client';
 
 export interface CatalogueCard {
   idVehicule?: number;
@@ -145,6 +147,8 @@ function parseRentalDate(value: string): number {
     ReservationsModule,
     UtilisateursModule,
     AiRecommendations,
+    MaintenanceComponent,
+    MaintenanceClientComponent,
   ],
   templateUrl: './drive-page.html',
 })

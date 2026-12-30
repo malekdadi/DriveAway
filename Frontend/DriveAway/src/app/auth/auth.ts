@@ -1,8 +1,8 @@
 import { userMessage } from '../user-message';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { HttpInterceptorFn } from '@angular/common/http';
+import { HttpClient, HttpInterceptorFn } from '@angular/common/http';
 import { CanActivateFn, Router } from '@angular/router';
-import { from, switchMap } from 'rxjs';
+import { firstValueFrom, from, switchMap } from 'rxjs';
 
 export interface ParsedToken {
   sub?: string;
@@ -19,10 +19,27 @@ interface StoredSession {
   expiresAt: number;
 }
 
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        oauth2?: {
+          initTokenClient: (config: {
+            client_id: string;
+            scope: string;
+            callback: (resp: { access_token?: string; error?: string }) => void;
+          }) => { requestAccessToken: (opts?: { prompt?: string }) => void };
+        };
+      };
+    };
+  }
+}
+
 const SESSION_KEY = 'driveaway-token-session';
 const TOKEN_URL = '/realms/driveaway/protocol/openid-connect/token';
 const LOGOUT_URL = '/realms/driveaway/protocol/openid-connect/logout';
 const CLIENT_ID = 'driveaway-frontend';
+const GOOGLE_CLIENT_ID = '768073284119-hsi4fnfh17lgs1atgs49ml2sp6giftho.apps.googleusercontent.com';
 
 function decodeJwt(token: string): ParsedToken | null {
   try {
@@ -64,8 +81,10 @@ export function identity(token: ParsedToken) {
 @Injectable({ providedIn: 'root' })
 export class Auth {
   private readonly router = inject(Router);
+  private readonly http = inject(HttpClient, { optional: true });
   private readonly account = signal<ReturnType<typeof identity>>(null);
   private session: StoredSession | null = null;
+  private refreshInFlight: Promise<void> | null = null;
   private pendingQuery?: Record<string, string>;
   private pendingAdminTab?: string;
 
@@ -216,29 +235,91 @@ export class Auth {
         refresh_token?: string;
         expires_in?: number;
       };
-      if (!data.access_token || !this.applyToken(data.access_token)) {
-        this.loginError.set('Votre compte ne possède aucun rôle DriveAway.');
-        return;
-      }
-      this.storeSession({
-        accessToken: data.access_token,
-        refreshToken: data.refresh_token,
-        expiresAt: Date.now() + (data.expires_in ?? 300) * 1000,
-      });
-      const query = this.pendingQuery;
-      const tab = this.pendingAdminTab;
-      this.pendingAdminTab = undefined;
-      this.pendingQuery = undefined;
-      this.modalOpen.set(false);
-      if (this.admin()) {
-        void this.router.navigate(['/backoffice'], { queryParams: tab ? { tab } : {} });
-      } else if (query) {
-        void this.router.navigate([], { queryParams: query, queryParamsHandling: 'merge' });
-      }
+      this.completeSignIn(data);
     } catch {
       this.loginError.set('Connexion indisponible. Réessayez dans un instant.');
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  async signInWithGoogle() {
+    this.busy.set(true);
+    this.loginError.set('');
+    this.error.set('');
+    try {
+      if (!this.http) {
+        throw new Error('Client HTTP indisponible.');
+      }
+      const accessToken = await this.requestGoogleAccessToken();
+      const res = await firstValueFrom(
+        this.http.post<{
+          access_token?: string;
+          refresh_token?: string;
+          expires_in?: number;
+          message?: string;
+        }>('/api/auth/google', { accessToken }),
+      );
+      this.completeSignIn(res);
+    } catch (err: unknown) {
+      const e = err as { error?: { message?: string }; message?: string };
+      this.loginError.set(
+        userMessage(e?.error?.message ?? e?.message, 'Échec de la connexion avec Google.'),
+      );
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private requestGoogleAccessToken(): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const oauth2 = window.google?.accounts?.oauth2;
+      if (!oauth2) {
+        reject(new Error('Google Identity Services non chargé.'));
+        return;
+      }
+      if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.startsWith('YOUR_GOOGLE_CLIENT_ID')) {
+        reject(new Error('Configurez GOOGLE_CLIENT_ID dans auth.ts.'));
+        return;
+      }
+      const client = oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: 'openid email profile',
+        callback: (resp) => {
+          if (resp.error || !resp.access_token) {
+            reject(new Error(resp.error ?? 'Connexion Google annulée.'));
+            return;
+          }
+          resolve(resp.access_token);
+        },
+      });
+      client.requestAccessToken({ prompt: 'select_account' });
+    });
+  }
+
+  private completeSignIn(data: {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+  }) {
+    if (!data.access_token || !this.applyToken(data.access_token)) {
+      this.loginError.set('Votre compte ne possède aucun rôle DriveAway.');
+      return;
+    }
+    this.storeSession({
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token,
+      expiresAt: Date.now() + (data.expires_in ?? 300) * 1000,
+    });
+    const query = this.pendingQuery;
+    const tab = this.pendingAdminTab;
+    this.pendingAdminTab = undefined;
+    this.pendingQuery = undefined;
+    this.modalOpen.set(false);
+    if (this.admin()) {
+      void this.router.navigate(['/backoffice'], { queryParams: tab ? { tab } : {} });
+    } else if (query) {
+      void this.router.navigate([], { queryParams: query, queryParamsHandling: 'merge' });
     }
   }
 
@@ -274,7 +355,7 @@ export class Auth {
         throw new Error('Session expirée');
       }
       try {
-        await this.refreshSession(this.session.refreshToken);
+        await this.refreshSessionOnce(this.session.refreshToken);
       } catch (e) {
         this.clear();
         this.error.set('Session expirée. Reconnectez-vous.');
@@ -282,6 +363,15 @@ export class Auth {
       }
     }
     return this.session.accessToken;
+  }
+
+  private refreshSessionOnce(refreshToken: string): Promise<void> {
+    if (!this.refreshInFlight) {
+      this.refreshInFlight = this.refreshSession(refreshToken).finally(() => {
+        this.refreshInFlight = null;
+      });
+    }
+    return this.refreshInFlight;
   }
 
   private async refreshSession(refreshToken: string) {

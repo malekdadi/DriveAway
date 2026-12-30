@@ -191,6 +191,24 @@ class ApiGatewayApplicationTests {
         client.post().uri("/api/reservations/recommandations")
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
                 .exchange().expectStatus().value(code -> assertTrue(code != 401 && code != 403));
+
+        // Google OAuth & CAPTCHA : accessibles sans jeton pour permettre la connexion/inscription
+        webTestClient.get().uri("/api/users/captcha/generate")
+                .exchange().expectStatus().value(code -> assertTrue(code != 401 && code != 403));
+        webTestClient.post().uri("/api/users/captcha/verify")
+                .contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
+                .exchange().expectStatus().value(code -> assertTrue(code != 401 && code != 403));
+        webTestClient.post().uri("/api/auth/google")
+                .contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
+                .exchange().expectStatus().isBadRequest();
+
+        // Maintenance client vs admin
+        webTestClient.get().uri("/api/maintenance/client-requests")
+                .exchange().expectStatus().isUnauthorized();
+        client.get().uri("/api/maintenance/client-requests")
+                .exchange().expectStatus().value(code -> assertTrue(code != 401 && code != 403));
+        client.get().uri("/api/maintenance/interventions")
+                .exchange().expectStatus().isForbidden();
     }
 
     @Test

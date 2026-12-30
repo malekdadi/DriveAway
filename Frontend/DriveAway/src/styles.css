@@ -477,6 +477,19 @@ dialog> *+*{margin-top:18px}
 .workspace nav button:not([aria-pressed=true]):hover{background:#ffffff14}
 .workspace nav [aria-pressed=true]{background:#fff;color:#071e3a}
 .workspace nav [aria-pressed=true] .icon{color:var(--action-red)}
+.admin-workspace{--paper:#09090b;--surface:#141417;--ink:#f4f4f5;--muted:#b4b4bb;--line:#2d2d32;--blue-tint:#202024;--red-tint:#33191f;--red-dark:#ff536a;--brand-red:#ff3049;--action-red:#ed203e;color:var(--ink)}
+.admin-workspace>aside{background:#101013;color:#f7f6f2;padding:26px 12px;border:1px solid #252529;border-radius:9px;min-width:0}
+.admin-workspace>aside p{margin:0 12px 18px;font-size:.67rem}
+.back-to-front-link{display:flex;align-items:center;gap:10px;margin:0 8px 18px;padding:10px 12px;border-radius:8px;font-size:.8rem;font-weight:750;text-decoration:none}
+.admin-workspace>aside nav{display:grid;gap:7px}
+.admin-workspace>aside nav button{display:flex;align-items:center;text-align:left;gap:12px;border:0;border-left:3px solid transparent;border-radius:4px;padding:15px 12px;background:transparent;color:#c5c5cc;font-size:.81rem;font-weight:750}
+.admin-workspace>aside nav button:not([aria-pressed=true]):hover{background:#ffffff0d}
+.admin-workspace>aside nav [aria-pressed=true]{background:#33191f;border-left-color:#ff3049;color:#fff}
+.admin-workspace>aside nav [aria-pressed=true] .icon{color:#ff3049}
+.admin-workspace>.stack{min-width:0}
+.admin-workspace app-maintenance{display:block;min-width:0}
+.admin-workspace .outline,.admin-workspace .mini{background:var(--surface);color:var(--ink);border-color:var(--line)}
+.admin-workspace .outline:hover,.admin-workspace .mini:hover{background:#25252b;border-color:#494950;color:#fff}
 .telemetry>div{background:linear-gradient(128deg,#123456,#071e3a);color:#c6dbf4;border:1px solid #264562}
 .telemetry strong{color:white}
 .telemetry>div:first-child strong{color:#79ecc2;font-size:1.05rem}
@@ -497,6 +510,10 @@ dialog> *+*{margin-top:18px}
   .workspace aside p{display:none}
   .workspace nav{display:flex;overflow:auto}
   .workspace nav button{flex:none}
+  .admin-workspace>aside{padding:8px}
+  .admin-workspace>aside p{display:none}
+  .admin-workspace>aside nav{display:flex;overflow:auto}
+  .admin-workspace>aside nav button{flex:none}
 }
 @media(max-width:780px){
   .header-inner{flex-wrap:wrap;gap:6px 10px;padding-block:8px;width:calc(100% - 26px)}

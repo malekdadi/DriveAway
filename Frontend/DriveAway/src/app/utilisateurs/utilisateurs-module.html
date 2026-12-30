@@ -56,17 +56,7 @@
             name="adresse"
             [(ngModel)]="contact.adresse"
         /></label>
-        @if (!user()) {
-          @if (challenge(); as c) {
-            <label
-              >{{ c.question }}<input daField="captcha" name="answer" [(ngModel)]="answer"
-            /></label>
-          }
-          <button type="button" class="mini" (click)="captcha()">Nouveau défi</button>
-        }
-        <button class="button" [disabled]="busy() || !account.email || (!user() && !challenge())">
-          Enregistrer
-        </button>
+        <button class="button" [disabled]="busy() || !account.email">Enregistrer</button>
       </form>
       @if (user()) {
         <form daForm class="surface stack" (validSubmit)="saveProfile()">
@@ -81,6 +71,9 @@
               name="permis"
               [(ngModel)]="profile.numeroPermis"
           /></label>
+          @if (erreurPermis()) {
+            <p class="feedback" role="alert">{{ erreurPermis() }}</p>
+          }
           <label
             >Pays de délivrance<input
               daField="place"
@@ -114,13 +107,41 @@
           }
         </form>
         <form daForm class="surface stack" (validSubmit)="ask()">
-          <h2>Assistant DriveAway</h2>
-          <label
-            >Votre question<input daField="text" name="question" [(ngModel)]="question" /></label
-          ><button class="outline" [disabled]="busy()">Envoyer</button>
-          @if (reply()) {
-            <p class="success" role="status">{{ reply() }}</p>
-          }
+          <div class="line">
+            <h2>Assistant DriveAway</h2>
+            <span class="badge">En ligne</span>
+          </div>
+          <div class="chat-messages" role="log" aria-live="polite">
+            @for (msg of messages(); track $index) {
+              <div
+                class="chat-bubble"
+                [class.user]="msg.sender === 'user'"
+                [class.bot]="msg.sender === 'bot'"
+              >
+                {{ msg.text }}
+              </div>
+            }
+            @if (sending()) {
+              <div class="chat-bubble bot">En train d'écrire…</div>
+            }
+          </div>
+          <div class="chat-suggestions">
+            @for (s of suggestions; track s) {
+              <button type="button" class="mini" [disabled]="sending()" (click)="quickAsk(s)">
+                {{ s }}
+              </button>
+            }
+          </div>
+          <div class="chat-input-row">
+            <input
+              daField="text"
+              name="question"
+              placeholder="Écrivez votre question…"
+              [(ngModel)]="question"
+              [disabled]="sending()"
+            />
+            <button class="button" [disabled]="sending() || busy()">Envoyer</button>
+          </div>
         </form>
       }
     </div>

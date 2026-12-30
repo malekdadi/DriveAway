@@ -571,19 +571,21 @@
   <section
     class="shell section module"
     [class.customer-layout]="
-      auth.user() && ['utilisateurs', 'reservations', 'facturation'].includes(page)
+      auth.user() && ['utilisateurs', 'reservations', 'facturation', 'entretiens'].includes(page)
     "
   >
-    @if (auth.user() && ['utilisateurs', 'reservations', 'facturation'].includes(page)) {
+    @if (auth.user() && ['utilisateurs', 'reservations', 'facturation', 'entretiens'].includes(page)) {
       <nav [daActiveNavigation]="page" class="customer-links surface" aria-label="Espace client">
         <p class="eyebrow">Espace client</p>
         @for (entry of services; track entry.path) {
-          <a
-            [routerLink]="['/', entry.path]"
-            [attr.aria-current]="page === entry.path ? 'page' : null"
-            ><span class="icon">{{ entry.icon }}</span
-            >{{ entry.title }}</a
-          >
+          @if (!entry.adminOnly || auth.admin()) {
+            <a
+              [routerLink]="['/', entry.path]"
+              [attr.aria-current]="page === entry.path ? 'page' : null"
+              ><span class="icon">{{ entry.icon }}</span
+              >{{ entry.title }}</a
+            >
+          }
         }
       </nav>
     }
@@ -600,6 +602,9 @@
           } @error {
             <p class="feedback">Écran indisponible. Rechargez la page.</p>
           }
+        }
+        @case ('entretiens') {
+          <app-maintenance-client />
         }
         @case ('utilisateurs') {
           @if (auth.user()) {
@@ -778,17 +783,7 @@
           }
         }
         @case ('maintenance') {
-          <article class="surface stack">
-            <p class="eyebrow"><span></span> ATELIER DRIVEAWAY</p>
-            <h2>Assistance et entretien</h2>
-            <p>
-              Un voyant allumé ou un problème pendant votre location ? Contactez votre agence en
-              indiquant votre immatriculation et votre numéro de réservation.
-            </p>
-            <div class="actions">
-              <a class="outline" routerLink="/agences">Contacter une agence</a>
-            </div>
-          </article>
+          <app-maintenance />
         }
       }
     </div>

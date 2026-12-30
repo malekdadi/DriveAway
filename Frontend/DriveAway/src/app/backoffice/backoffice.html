@@ -1,7 +1,10 @@
 @if (auth.admin()) {
-  <div class="workspace">
+  <div class="workspace admin-workspace">
     <aside>
       <p class="eyebrow"><span></span> ADMINISTRATION</p>
+      <a class="outline back-to-front-link" routerLink="/">
+        <span class="icon" aria-hidden="true">storefront</span> Retour au Front-office
+      </a>
       <nav [daActiveNavigation]="active()" aria-label="Backoffice">
         @for (tab of tabs; track paths[$index]) {
           <button
@@ -17,30 +20,31 @@
     <section class="stack">
       <p class="eyebrow"><span></span> DRIVEAWAY / BACKOFFICE</p>
       <h1>{{ tabs[active()][1] }}</h1>
-      @switch (active()) {
-        @case (0) {
-          <app-overview />
-        }
-        @case (1) {
-          <app-gateway-live />
-        }
-        @case (2) {
-          <app-vehicules-admin />
-        }
-        @case (3) {
-          <app-agences-admin />
-        }
-        @case (4) {
-          <app-utilisateurs-admin />
-        }
-        @case (5) {
-          <app-reservations-admin />
-        }
-        @case (6) {
-          <app-facturation-admin />
-        }
-        @case (7) {
-          <app-maintenance-admin />
+      @if (active() === 7) {
+        <app-maintenance />
+      } @else {
+        @switch (active()) {
+          @case (0) {
+            <app-overview />
+          }
+          @case (1) {
+            <app-gateway-live />
+          }
+          @case (2) {
+            <app-vehicules-admin />
+          }
+          @case (3) {
+            <app-agences-admin />
+          }
+          @case (4) {
+            <app-utilisateurs-admin />
+          }
+          @case (5) {
+            <app-reservations-admin />
+          }
+          @case (6) {
+            <app-facturation-admin />
+          }
         }
       }
     </section>

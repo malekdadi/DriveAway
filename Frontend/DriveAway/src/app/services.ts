@@ -30,9 +30,16 @@ export const services = [
     description: 'Choisissez votre point de retrait en Tunisie.',
   },
   {
+    path: 'entretiens',
+    icon: 'build',
+    title: 'Nos Maintenances',
+    description: 'Demandez un entretien et suivez vos demandes de prise en charge.',
+  },
+  {
     path: 'maintenance',
     icon: 'build',
     title: 'Service entretien',
-    description: 'Trouvez une agence pour vous accompagner pendant votre location.',
+    description: 'Gestion des interventions, immobilisations et alertes de la flotte.',
+    adminOnly: true,
   },
 ];

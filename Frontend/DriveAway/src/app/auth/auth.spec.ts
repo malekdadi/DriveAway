@@ -27,6 +27,58 @@ describe('Keycloak and the backoffice', () => {
       ],
     });
   });
+  describe('Concurrent Keycloak token refresh', () => {
+    it('shares one refresh request between simultaneous API calls', async () => {
+      const oldToken = `header.${btoa(
+        JSON.stringify({
+          sub: 'admin-1',
+          preferred_username: 'admin',
+          realm_access: { roles: ['ADMIN'] },
+        }),
+      )}.signature`;
+      const newToken = `header.${btoa(
+        JSON.stringify({
+          sub: 'admin-1',
+          preferred_username: 'admin-refresh',
+          realm_access: { roles: ['ADMIN'] },
+        }),
+      )}.signature`;
+      const fetchMock = vi.fn(
+        async () =>
+          ({
+            ok: true,
+            json: async () => ({
+              access_token: newToken,
+              refresh_token: 'rotated-refresh-token',
+              expires_in: 3600,
+            }),
+          }) as Response,
+      );
+      sessionStorage.setItem(
+        'driveaway-token-session',
+        JSON.stringify({
+          accessToken: oldToken,
+          refreshToken: 'refresh-token',
+          expiresAt: Date.now() + 20_000,
+        }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
+
+      try {
+        const auth = TestBed.inject(Auth);
+        await auth.init();
+        const tokens = await Promise.all([auth.token(), auth.token(), auth.token()]);
+        expect(tokens).toEqual([newToken, newToken, newToken]);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(auth.user()?.name).toBe('admin-refresh');
+      } finally {
+        sessionStorage.removeItem('driveaway-token-session');
+        vi.unstubAllGlobals();
+      }
+    });
+  });
   it('recognises the same realm and resource roles as the Gateway', () => {
     expect(identity({ sub: '1', realm_access: { roles: ['CLIENT'] } })?.role).toBe('CLIENT');
     expect(
@@ -34,7 +86,7 @@ describe('Keycloak and the backoffice', () => {
     ).toBe('ADMIN');
     expect(identity({ sub: '3', realm_access: { roles: ['viewer'] } })).toBeNull();
   });
-  it('redirects a client and allows ADMIN to mount the dashboard and seven operational tabs', async () => {
+  it('redirects a client and allows ADMIN to mount the dashboard, switch Front/Back, and mount tabs', async () => {
     const harness = await RouterTestingHarness.create('/backoffice');
     expect(TestBed.inject(Router).url).toBe('/');
     expect(harness.routeNativeElement?.querySelector('.workspace')).toBeNull();
@@ -42,11 +94,15 @@ describe('Keycloak and the backoffice', () => {
     await harness.navigateByUrl('/backoffice');
     expect(harness.routeNativeElement?.querySelectorAll('.workspace nav button')).toHaveLength(8);
     expect(harness.routeNativeElement?.querySelector('app-overview')).not.toBeNull();
-    await harness.navigateByUrl('/facturation');
+    expect(harness.routeNativeElement?.querySelector('.back-to-front-link')?.getAttribute('href')).toBe('/');
+    await harness.navigateByUrl('/backoffice?tab=facturation');
     expect(TestBed.inject(Router).url).toBe('/backoffice?tab=facturation');
     expect(harness.routeNativeElement?.querySelector('app-facturation-admin')).not.toBeNull();
+    await harness.navigateByUrl('/');
+    expect(TestBed.inject(Router).url).toBe('/');
     admin.set(false);
-    harness.detectChanges();
+    await harness.navigateByUrl('/backoffice');
+    expect(TestBed.inject(Router).url).toBe('/');
     expect(harness.routeNativeElement?.querySelector('.workspace')).toBeNull();
   });
   it('keeps existing status bookmarks and uses a plain label in new links', async () => {
@@ -64,10 +120,16 @@ describe('Keycloak and the backoffice', () => {
   it.each([
     ['/test-facturation.html?stripe=cancel', '/facturation?stripe=cancel'],
     ['/facturation-service/test-facturation.html', '/facturation'],
-    ['/maintenance-service/test-metiers/index.html', '/maintenance'],
   ])('opens %s in the customer interface', async (link, target) => {
     await RouterTestingHarness.create(link);
     expect(TestBed.inject(Router).url).toBe(target);
+  });
+  it('keeps old maintenance bookmarks behind the admin guard', async () => {
+    const harness = await RouterTestingHarness.create('/maintenance-service/test-metiers/index.html');
+    expect(TestBed.inject(Router).url).toBe('/');
+    admin.set(true);
+    await harness.navigateByUrl('/maintenance-service/test-metiers/index.html');
+    expect(TestBed.inject(Router).url).toBe('/maintenance');
   });
   it.each([
     ['/agence-backoffice/points', 'agences'],

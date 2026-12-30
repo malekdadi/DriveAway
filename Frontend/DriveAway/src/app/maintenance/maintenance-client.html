@@ -1,0 +1,148 @@
+<section class="client-maintenance" aria-labelledby="client-maintenance-title">
+  <div class="cm-intro">
+    <div>
+      <p class="cm-eyebrow"><span></span> DRIVEAWAY · SERVICE CLIENT</p>
+      <h2 id="client-maintenance-title">Nos Maintenances<span>.</span></h2>
+      <p class="cm-lead">
+        Gardez l’esprit tranquille : demandez un entretien, signalez un problème et retrouvez ici
+        le suivi de vos demandes.
+      </p>
+      <button
+        class="cm-button"
+        type="button"
+        aria-controls="cm-request"
+        [attr.aria-expanded]="requestFormOpen"
+        (click)="toggleRequestForm()"
+      >
+        {{ requestFormOpen ? 'Fermer le formulaire' : 'Demander un entretien' }}
+        <span aria-hidden="true">{{ requestFormOpen ? '×' : '→' }}</span>
+      </button>
+    </div>
+    <div class="cm-hero-icon" aria-hidden="true"><span class="icon">car_repair</span></div>
+  </div>
+
+  <div class="cm-services" aria-label="Prestations d’entretien">
+    @for (service of services; track service.title) {
+      <button
+        type="button"
+        class="cm-card"
+        [class.selected]="request.service === service.title"
+        [attr.aria-pressed]="request.service === service.title"
+        (click)="selectService(service.title)"
+      >
+        <span class="icon cm-service-icon" aria-hidden="true">{{ service.icon }}</span>
+        <h3>{{ service.title }}</h3>
+        <p>{{ service.text }}</p>
+        <span class="cm-card-action">{{ request.service === service.title ? 'Sélectionné' : 'Choisir cette prestation' }}</span>
+      </button>
+    }
+  </div>
+
+  <div class="cm-content">
+    <section class="cm-panel cm-request" id="cm-request" aria-labelledby="cm-request-title">
+      <div class="cm-section-heading">
+        <div>
+          <p class="cm-eyebrow">PRISE EN CHARGE</p>
+          <h3 id="cm-request-title">Votre demande</h3>
+        </div>
+        <span class="icon" aria-hidden="true">event_available</span>
+      </div>
+      @if (requestFormOpen) {
+        <p class="cm-selected-service">
+          <span class="icon" aria-hidden="true">check_circle</span>
+          Prestation choisie : <strong>{{ request.service }}</strong>
+        </p>
+        @if (auth.user()?.role === 'CLIENT') {
+          <form class="cm-form" (ngSubmit)="submitRequest()">
+          <label>
+            Véhicule concerné
+            <input
+              name="vehicle"
+              [(ngModel)]="request.vehicle"
+              placeholder="Ex. Peugeot 3008 · 245 TU 8910"
+              required
+            />
+          </label>
+          <label>
+            Agence souhaitée
+            <select name="agency" [(ngModel)]="request.agency" required>
+              @for (agency of agencies; track agency) {
+                <option [value]="agency">{{ agency }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Date et heure souhaitées
+            <input
+              name="preferredDate"
+              type="datetime-local"
+              [(ngModel)]="request.preferredDate"
+              required
+            />
+          </label>
+          <label class="cm-full">
+            Décrivez votre besoin
+            <textarea
+              name="details"
+              [(ngModel)]="request.details"
+              rows="3"
+              placeholder="Décrivez le contrôle ou le problème constaté."
+            ></textarea>
+          </label>
+          <button class="cm-button" type="submit" [disabled]="submitting">
+            {{ submitting ? 'Enregistrement...' : 'Ajouter ma demande' }}
+            <span aria-hidden="true">→</span>
+          </button>
+          </form>
+          @if (notice) {
+            <p class="cm-notice" role="status">{{ notice }}</p>
+          }
+        } @else {
+          <div class="cm-signin">
+            <p>Connectez-vous à votre compte client pour préparer une demande d’entretien.</p>
+            <button class="cm-button" type="button" (click)="auth.login()">Se connecter</button>
+            <button class="cm-secondary" type="button" (click)="auth.openSignup()">Créer un compte</button>
+          </div>
+        }
+      } @else {
+        <p class="cm-form-prompt">Choisissez une prestation puis cliquez sur « Demander un entretien ».</p>
+      }
+    </section>
+
+    <aside class="cm-panel cm-tracking">
+      <div class="cm-section-heading">
+        <div>
+          <p class="cm-eyebrow">ESPACE CLIENT</p>
+          <h3>Mes demandes</h3>
+        </div>
+        <span class="cm-count">{{ requests.length }}</span>
+      </div>
+      @if (requests.length) {
+        <ul class="cm-request-list">
+          @for (item of requests; track item.id) {
+            <li>
+              <span class="icon" aria-hidden="true">pending_actions</span>
+              <div>
+                <strong>{{ item.service }}</strong>
+                <small>
+                  {{ item.vehicle }} · {{ item.agency }} ·
+                  {{ item.preferredDate | date: 'dd/MM/yyyy à HH:mm' }}
+                </small>
+                @if (item.details) {
+                  <small>{{ item.details }}</small>
+                }
+              </div>
+              <span class="cm-status">À confirmer</span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <div class="cm-empty">
+          <span class="icon" aria-hidden="true">event_note</span>
+          <p>Vos demandes apparaîtront ici après leur ajout.</p>
+        </div>
+      }
+      <a class="cm-agency-link" routerLink="/agences">Trouver une agence <span aria-hidden="true">↗</span></a>
+    </aside>
+  </div>
+</section>

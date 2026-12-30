@@ -58,7 +58,7 @@ describe('DriveAway', () => {
       '/reservations',
       '/facturation',
       '/agences',
-      '/maintenance',
+      '/entretiens',
     ]);
 
     const menu = header.querySelector<HTMLButtonElement>('.menu-toggle')!;
@@ -87,7 +87,7 @@ describe('DriveAway', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: Auth, useValue: { user: () => ({ email }) } },
+        { provide: Auth, useValue: { user: () => ({ email }), admin: () => false } },
       ],
     });
     const http = TestBed.inject(HttpTestingController);
@@ -277,5 +277,45 @@ describe('DriveAway', () => {
     expect(page.querySelector<HTMLSelectElement>('select[name="agence"]')!.value).toBe('Sousse');
     expect(page.querySelector('form')!.noValidate).toBe(true);
     expect(page.querySelector('.estimate-total')!.textContent).toContain('2070 DT');
+  });
+
+  it('shows the Backoffice/Front-office toggle button only for ADMIN accounts', async () => {
+    const auth = TestBed.inject(Auth) as unknown as {
+      user: () => { name: string; initials: string; role: string; email: string } | null;
+      admin: () => boolean;
+      error: () => string;
+      modalOpen: () => boolean;
+      authMode: () => string;
+      busy: () => boolean;
+      loginError: () => string;
+    };
+    let currentRole: 'CLIENT' | 'ADMIN' | null = 'CLIENT';
+    vi.spyOn(auth, 'user').mockImplementation(() =>
+      currentRole
+        ? { name: currentRole.toLowerCase(), initials: 'DA', role: currentRole, email: 'a@b.tn' }
+        : null,
+    );
+    vi.spyOn(auth, 'admin').mockImplementation(() => currentRole === 'ADMIN');
+
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('a.admin-link')).toBeNull();
+
+    currentRole = 'ADMIN';
+    await router.navigateByUrl('/');
+    fixture.detectChanges();
+    const toBack = fixture.nativeElement.querySelector('a.admin-link') as HTMLAnchorElement | null;
+    expect(toBack).not.toBeNull();
+    expect(toBack?.getAttribute('href')).toBe('/backoffice');
+    expect(toBack?.textContent).toContain('Backoffice');
+
+    await router.navigateByUrl('/backoffice');
+    fixture.detectChanges();
+    const toFront = fixture.nativeElement.querySelector('a.admin-link') as HTMLAnchorElement | null;
+    expect(toFront).not.toBeNull();
+    expect(toFront?.getAttribute('href')).toBe('/');
+    expect(toFront?.textContent).toContain('Front-office');
   });
 });

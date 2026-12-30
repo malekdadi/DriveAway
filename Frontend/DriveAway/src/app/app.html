@@ -1,19 +1,19 @@
 <header
   class="site-header"
-  [class.admin-bar]="auth.admin()"
+  [class.admin-bar]="auth.admin() && inBackoffice()"
   (keydown.escape)="menuOpen && closeMenu(menuButton)"
 >
   <a class="skip-link" [routerLink]="[]" queryParamsHandling="preserve" fragment="main">Aller au contenu</a>
   <div class="shell header-inner">
     <a
       class="brand"
-      [routerLink]="auth.admin() ? '/backoffice' : '/'"
+      [routerLink]="auth.admin() && inBackoffice() ? '/backoffice' : '/'"
       (click)="menuOpen = false"
       aria-label="DriveAway, accueil"
       ><img src="media/driveaway.png" alt="DriveAway"
     /></a>
     <button
-      [hidden]="auth.admin()"
+      [hidden]="auth.admin() && inBackoffice()"
       #menuButton
       class="menu-toggle"
       aria-label="Menu principal"
@@ -24,7 +24,7 @@
     >
       <span class="icon" aria-hidden="true">{{ menuOpen ? 'close' : 'menu' }}</span>
     </button>
-    @if (!auth.admin()) {
+    @if (!(auth.admin() && inBackoffice())) {
       <nav
         id="navigation"
         class="module-nav"
@@ -40,16 +40,18 @@
           >Accueil</a
         >
         @for (service of services; track service.path) {
-          <a
-            class="module-link"
-            [routerLink]="['/', service.path]"
-            routerLinkActive="active"
-            ariaCurrentWhenActive="page"
-            (click)="menuOpen = false"
-          >
-            <span class="nav-icon icon" aria-hidden="true">{{ service.icon }}</span>
-            <span class="nav-label">{{ service.title }}</span>
-          </a>
+          @if (!service.adminOnly || auth.admin()) {
+            <a
+              class="module-link"
+              [routerLink]="['/', service.path]"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+              (click)="menuOpen = false"
+            >
+              <span class="nav-icon icon" aria-hidden="true">{{ service.icon }}</span>
+              <span class="nav-label">{{ service.title }}</span>
+            </a>
+          }
         }
         <a
           class="module-link primary-link guide-link"
@@ -100,6 +102,17 @@
     <div class="account actions">
       @if (auth.user(); as user) {
         <app-notifications />
+        @if (auth.admin()) {
+          @if (inBackoffice()) {
+            <a class="admin-link button" routerLink="/">
+              <span class="icon" aria-hidden="true">storefront</span> Front-office
+            </a>
+          } @else {
+            <a class="admin-link button" routerLink="/backoffice">
+              <span class="icon" aria-hidden="true">admin_panel_settings</span> Backoffice
+            </a>
+          }
+        }
         <div class="identity">
           <b>{{ user.initials }}</b><span
             >{{ user.name }}<small [class.danger]="auth.admin()">{{ user.role }}</small></span
@@ -177,18 +190,71 @@
         </label>
         <label
           >Mot de passe
-          <input
-            daField="password"
-            type="password"
-            name="password"
-            autocomplete="current-password"
-            placeholder="••••••••"
-            [(ngModel)]="loginPassword"
-          />
+          <div class="password-field">
+            <input
+              daField="password"
+              [type]="showLoginPassword ? 'text' : 'password'"
+              name="password"
+              autocomplete="current-password"
+              placeholder="••••••••"
+              [(ngModel)]="loginPassword"
+            />
+            <button
+              type="button"
+              class="mini"
+              [attr.aria-label]="showLoginPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'"
+              (click)="showLoginPassword = !showLoginPassword"
+            >
+              <span class="icon" aria-hidden="true">{{
+                showLoginPassword ? 'visibility_off' : 'visibility'
+              }}</span>
+            </button>
+          </div>
         </label>
+        @if (captchaChallenge() || captchaLoading() || captchaError()) {
+          <div class="captcha-box">
+            <div class="captcha-top">
+              <span class="captcha-label">Vérification anti-bot</span>
+              <button
+                type="button"
+                class="captcha-refresh"
+                (click)="loadCaptcha()"
+                [disabled]="auth.busy() || captchaLoading() || captchaChecking()"
+                aria-label="Nouveau défi"
+                title="Nouveau défi"
+              >
+                ↻ Nouveau défi
+              </button>
+            </div>
+            @if (captchaChallenge(); as c) {
+              <div class="captcha-stage">
+                <canvas #captchaCanvas width="240" height="58" class="captcha-canvas"></canvas>
+                <span class="visually-hidden">{{ c.question }}</span>
+              </div>
+              <label class="captcha-input-wrap">
+                <span>Réponse</span>
+                <input
+                  daField="captcha"
+                  name="loginCaptchaAnswer"
+                  autocomplete="off"
+                  placeholder="Entrez le résultat"
+                  [(ngModel)]="captchaAnswer"
+                />
+              </label>
+            } @else if (captchaError()) {
+              <p role="alert" class="captcha-error">{{ captchaError() }}</p>
+            } @else {
+              <div class="captcha-loading">Chargement du défi…</div>
+            }
+          </div>
+        }
         <div class="actions">
-          <button class="button" type="submit" [disabled]="auth.busy()">
-            {{ auth.busy() ? 'Connexion…' : 'Se connecter' }}
+          <button
+            class="button"
+            type="submit"
+            [disabled]="auth.busy() || captchaChecking()"
+          >
+            {{ auth.busy() || captchaChecking() ? 'Connexion…' : 'Se connecter' }}
           </button>
           <button
             class="outline"
@@ -199,6 +265,15 @@
             Annuler
           </button>
         </div>
+        <div class="oauth-divider"><span>ou</span></div>
+        <button
+          class="outline google-btn"
+          type="button"
+          [disabled]="auth.busy()"
+          (click)="loginWithGoogle()"
+        >
+          Continuer avec Google
+        </button>
       </form>
     } @else {
       <p>Votre profil est enregistré dans DriveAway avec accès Client sécurisé.</p>
@@ -270,9 +345,46 @@
             />
           </label>
         </div>
+        @if (captchaChallenge() || captchaLoading() || captchaError()) {
+          <div class="captcha-box">
+            <div class="captcha-top">
+              <span class="captcha-label">Vérification anti-bot</span>
+              <button
+                type="button"
+                class="captcha-refresh"
+                (click)="loadCaptcha()"
+                [disabled]="auth.busy() || captchaLoading() || captchaChecking()"
+                aria-label="Nouveau défi"
+                title="Nouveau défi"
+              >
+                ↻ Nouveau défi
+              </button>
+            </div>
+            @if (captchaChallenge(); as c) {
+              <div class="captcha-stage">
+                <canvas #captchaCanvas width="240" height="58" class="captcha-canvas"></canvas>
+                <span class="visually-hidden">{{ c.question }}</span>
+              </div>
+              <label class="captcha-input-wrap">
+                <span>Réponse</span>
+                <input
+                  daField="captcha"
+                  name="signupCaptchaAnswer"
+                  autocomplete="off"
+                  placeholder="Entrez le résultat"
+                  [(ngModel)]="captchaAnswer"
+                />
+              </label>
+            } @else if (captchaError()) {
+              <p role="alert" class="captcha-error">{{ captchaError() }}</p>
+            } @else {
+              <div class="captcha-loading">Chargement du défi…</div>
+            }
+          </div>
+        }
         <div class="actions">
-          <button class="button" type="submit" [disabled]="auth.busy()">
-            {{ auth.busy() ? 'Création…' : 'Créer mon compte' }}
+          <button class="button" type="submit" [disabled]="auth.busy() || captchaChecking()">
+            {{ auth.busy() || captchaChecking() ? 'Création…' : 'Créer mon compte' }}
           </button>
           <button
             class="outline"
@@ -283,6 +395,15 @@
             Annuler
           </button>
         </div>
+        <div class="oauth-divider"><span>ou</span></div>
+        <button
+          class="outline google-btn"
+          type="button"
+          [disabled]="auth.busy()"
+          (click)="loginWithGoogle()"
+        >
+          Continuer avec Google
+        </button>
       </form>
     }
   </div>
@@ -310,7 +431,7 @@
       </nav>
       <nav aria-label="Assistance">
         <strong>Assistance</strong>
-        <a routerLink="/maintenance">Service entretien</a>
+        <a routerLink="/entretiens">Nos Maintenances</a>
         <a routerLink="/" fragment="faq-title">Questions fréquentes</a>
       </nav>
     </div>
