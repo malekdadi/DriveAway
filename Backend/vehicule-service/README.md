@@ -28,7 +28,7 @@
 | **2** | **Unicité Immatriculation & Catégorie** | `VehiculeService`, `CategorieService` | Rejet des doublons avec `ConflictException` (**HTTP `409 Conflict`**). |
 | **3** | **Protection suppression Catégorie** | `CategorieService.delete` | Bloque la suppression si la catégorie contient encore des véhicules (**HTTP `409`**). |
 | **4** | **Recherche, Filtrage & Pagination** | `/api/vehicules`, `/page`, `/search`, `/disponibles`, `/statut/{s}`, `/categorie/{id}` | Filtrage combiné (`q`, `idCategorie`, `statut`, `marque`, `anneeMin`, `anneeMax`, `kmMax`, `prixMax`, `sortBy`, `direction`) + pagination `Pageable`. |
-| **5** | **Transitions inter-services** | `PATCH /api/vehicules/{id}/statut`, `PATCH /api/vehicules/{id}/kilometrage` | Mise à jour directe d'état (`DISPONIBLE`, `LOUE`, `EN_MAINTENANCE`) et contrôle odomètre strict. |
+| **5** | **Transitions inter-services** | `PATCH /api/vehicules/{id}/statut`, `/kilometrage`, `/localisation` | Mise à jour directe d'état (`DISPONIBLE`, `LOUE`, `EN_MAINTENANCE`), contrôle odomètre strict et rattachement / relocalisation `idAgence` & `idPointRetrait`. |
 | **6** | **Gestion des erreurs RFC 7807** | `GlobalExceptionHandler` | Retourne des `ProblemDetail` normalisés (`400`, `404`, `409`). |
 | **7** | **Upload & Stockage Médias** | `FileStorageService`, `WebMvcConfig` | Upload multipart (`/api/vehicules/{id}/images`, `/api/categories/{id}/image`) servi sous `/uploads/**` (volume persisté en Docker). |
 | **8** | **Actuator & HealthIndicator Custom** | `VehiculeFleetHealthIndicator` | Publie `/actuator/health` (`vehiculeFleet`), `/actuator/info`, `/actuator/metrics`, `/actuator/loggers` et remonte l'état dans Eureka. |
@@ -72,4 +72,4 @@ Couvre la création, les conflits `409` (plaque et catégorie), la protection de
 | **API Catégories (Public GET)** | `http://localhost:8080/api/categories` | `http://localhost:8087/api/categories` |
 | **Swagger UI & OpenAPI** | `http://localhost:8080/swagger-ui.html` | `http://localhost:8087/swagger-ui.html` |
 | **Actuator Health / Info / Loggers** | `http://localhost:8080/vehicule-service/actuator/health` | `http://localhost:8087/actuator/health` |
-| **Console H2** | — | `http://localhost:8087/h2-console` (`jdbc:h2:mem:vehiculedb`, user `sa`) |
+| **Console H2** | — | `http://localhost:8087/h2-console` (`jdbc:h2:mem:vehiculedb`, user `sa`, `web-allow-others=true`) |

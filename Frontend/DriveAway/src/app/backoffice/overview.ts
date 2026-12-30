@@ -24,8 +24,10 @@ interface AgenceStats {
   totalAgences: number;
   agencesActives: number;
   totalPointsRetrait: number;
-  pointsRetraitActifs: number;
-  capaciteTotaleParc: number;
+  pointsActifs?: number;
+  pointsRetraitActifs?: number;
+  capaciteTotaleActive?: number;
+  capaciteTotaleParc?: number;
 }
 
 interface BillingStats {
@@ -154,6 +156,8 @@ export class Overview extends Workspace {
     const cats = results.categories.data?.length ?? 0;
 
     const ag = results.agences.data;
+    const agPointsActifs = ag ? (ag.pointsActifs ?? ag.pointsRetraitActifs ?? 0) : 0;
+    const agCapaciteParc = ag ? (ag.capaciteTotaleActive ?? ag.capaciteTotaleParc ?? 0) : 0;
     const resRows = results.allReservations.data?.content ?? [];
     const confirmedOrDone = resRows.filter(
       (r) => r.statut === 'CONFIRMEE' || r.statut === 'TERMINEE',
@@ -195,8 +199,8 @@ export class Overview extends Workspace {
         online: !!ag,
         fields: [
           { label: 'Actives', value: ag ? `${ag.agencesActives}/${ag.totalAgences}` : '—' },
-          { label: 'Points actifs', value: ag ? `${ag.pointsRetraitActifs}/${ag.totalPointsRetrait}` : '—' },
-          { label: 'Capacité parc', value: ag ? `${ag.capaciteTotaleParc} pl.` : '—' },
+          { label: 'Points actifs', value: ag ? `${agPointsActifs}/${ag.totalPointsRetrait}` : '—' },
+          { label: 'Capacité parc', value: ag ? `${agCapaciteParc} pl.` : '—' },
         ],
       },
       {

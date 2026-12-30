@@ -2,7 +2,9 @@
 
 Plateforme microservices de gestion et de réservation de location de voitures réalisée dans le cadre du module **Applications Web Distribuées (AWD · MT-41)** — ESPRIT (2026–2027).
 
-![Architecture Globale DriveAway](Documentation/Diagrams/DriveAway_Architecture_Globale.png)
+![Architecture Finale DriveAway (14 conteneurs Docker)](Documentation/Diagrams/DriveAway_Architecture_Finale.jpg)
+
+> Schémas complémentaires : [Vue ESPRIT des services réels](Documentation/Diagrams/DriveAway_Architecture_ESPRIT_Slide.jpg) · [Flux synchrones (OpenFeign) & asynchrones (RabbitMQ)](Documentation/Diagrams/DriveAway_Architecture_Communications.jpg) · [Diagrammes de séquence](Documentation/Diagrams/SEQUENCE_DIAGRAMS.md)
 
 ---
 
@@ -14,9 +16,10 @@ Plateforme microservices de gestion et de réservation de location de voitures r
 4. [Prérequis & Configuration (`.env`)](#4-prérequis--configuration-env)
 5. [Déploiement Complet avec Docker Compose (Recommandé)](#5-déploiement-complet-avec-docker-compose-recommandé)
 6. [Exécution Locale sans Docker (Développement)](#6-exécution-locale-sans-docker-développement)
-7. [Guide de Test & Validation de Bout en Bout](#7-guide-de-test--validation-de-bout-en-bout)
-8. [Portails Web, Swagger Unifié & Identifiants](#8-portails-web-swagger-unifié--identifiants)
-9. [Structure du Dépôt & Livrables](#9-structure-du-dépôt--livrables)
+7. [Aperçu de l'Application & Portails Web (Captures Réelles)](#7-aperçu-de-lapplication--portails-web-captures-réelles)
+8. [Guide de Test & Validation de Bout en Bout](#8-guide-de-test--validation-de-bout-en-bout)
+9. [Portails Web, Consoles BDD, Swagger Unifié & Identifiants](#9-portails-web-consoles-bdd-swagger-unifié--identifiants)
+10. [Structure du Dépôt & Livrables (`v2.0`)](#10-structure-du-dépôt--livrables-v20)
 
 ---
 
@@ -125,10 +128,11 @@ DOCKERHUB_USER=driveaway
 
 ## 5. Déploiement Complet avec Docker Compose (Recommandé)
 
-### 1. Démarrer toute la plateforme (14 conteneurs)
+### 1. Cloner le dépôt et démarrer toute la plateforme (14 conteneurs)
 ```powershell
 git clone https://github.com/malekdadi/DriveAway.git
 cd DriveAway
+git checkout main   # ou git checkout v2.0 pour la version figée Validation 2
 docker compose up -d --build
 ```
 
@@ -202,7 +206,20 @@ Respecter impérativement l'ordre de démarrage :
 
 ---
 
-## 7. Guide de Test & Validation de Bout en Bout
+## 7. Aperçu de l'Application & Portails Web (Captures Réelles)
+
+| Interface | Aperçu |
+| :--- | :---: |
+| **Front-Office Angular (`:4200`)** — Accueil public & recherche rapide multi-agences | ![Front-Office Accueil](Documentation/Screenshots/01_front_office_accueil.png) |
+| **Catalogue Véhicules + Top 3 IA Gemini (`:4200/vehicules`, Client connecté)** | ![Catalogue Véhicules & Top 3 IA Gemini](Documentation/Screenshots/02_vehicules_gemini_top3_client.png) |
+| **Backoffice Admin Universel (`:4200/backoffice`)** — 7 cercles temps réel par microservice + bascule Front/Back | ![Backoffice Admin Dashboard](Documentation/Screenshots/03_backoffice_stats_admin.png) |
+| **API Gateway Live Dashboard (`:8080/`)** — Audit trafic, routes dynamiques & LoadBalancer | ![API Gateway Dashboard](Documentation/Screenshots/04_gateway_dashboard.png) |
+| **Swagger UI Unifié (`:8080/swagger-ui.html`)** — 7 définitions OpenAPI + `bearerAuth` JWT | ![Swagger UI Unifié](Documentation/Screenshots/05_swagger_unifie.png) |
+| **Netflix Eureka Registry (`:8761`)** — 8/8 instances enregistrées `UP` | ![Netflix Eureka Registry](Documentation/Screenshots/06_eureka_registry.png) |
+
+---
+
+## 8. Guide de Test & Validation de Bout en Bout
 
 ### A. Suites de tests automatisés (Unitaires & Intégration)
 
@@ -267,23 +284,28 @@ Pop-Location
 
 ---
 
-## 8. Portails Web, Swagger Unifié & Identifiants
+## 9. Portails Web, Consoles BDD, Swagger Unifié & Identifiants
 
 | Interface | URL | Identifiants / Accès |
 | :--- | :--- | :--- |
-| **Application Web Front-Office** | `http://localhost:4200` | Public · Client : `client` / `client123` (ou Google Sign-In / Inscription) |
+| **Application Web Front-Office** | `http://localhost:4200` | Public · Client : `client` / `client123` (ou Google Sign-In / Inscription Captcha) |
 | **Backoffice Admin Universel** | `http://localhost:4200/backoffice` | Admin : `admin` / `admin123` (bouton **Backoffice ↔ Front-office** visible pour `ADMIN`) |
-| **API Gateway Dashboard** | `http://localhost:8080/` | Trafic temps réel, routes dynamiques, LoadBalancer |
+| **API Gateway Dashboard** | `http://localhost:8080/` | Trafic temps réel, routes dynamiques, LoadBalancer (`admin` / `admin123`) |
 | **Swagger UI Unifié** | `http://localhost:8080/swagger-ui.html` | Tous les 7 microservices + Bearer JWT (`Authorize`) |
 | **Netflix Eureka Registry** | `http://localhost:8761` | Registre de découverte (8 services `UP`) |
 | **RabbitMQ Management** | `http://localhost:15672` | `guest` / `guest` |
 | **Keycloak Admin Console** | `http://localhost:8089` | `admin` / `admin` *(realm `driveaway`)* |
-| **Consoles H2 (H2 Services)** | `http://localhost:8087/h2-console` (`vehiculedb`) · `:8085/h2-console` (`agencedb`) · `:8086/h2-console` (`maintenancedb`) · `:8081/h2-console` (`userdb`) | User `sa` · Password vide *(remarque : `agencedb` et `maintenancedb` autorisent aussi les connexions Docker distantes `web-allow-others=true`)* |
+| **Console H2 `vehicule-service`** | `http://localhost:8087/h2-console` | JDBC : `jdbc:h2:mem:vehiculedb` · User `sa` · Password vide (`web-allow-others=true`) |
+| **Console H2 `agence-service`** | `http://localhost:8085/h2-console` | JDBC : `jdbc:h2:mem:agencedb;DB_CLOSE_DELAY=-1` · User `sa` · Password vide (`web-allow-others=true`) |
+| **Console H2 `maintenance-service`** | `http://localhost:8086/h2-console` | JDBC : `jdbc:h2:mem:maintenancedb` · User `sa` · Password vide (`web-allow-others=true`) |
+| **Console H2 `utilisateur-service`** | `http://localhost:8081/h2-console` | JDBC : `jdbc:h2:mem:userdb` · User `sa` · Password vide (`web-allow-others=true`) |
+| **MySQL 8.0 (`reservation_db`, `driveaway`)** | `localhost:3306` (`docker exec -it driveaway-mysql mysql -u root -pdriveaway`) | User `root` · Password `driveaway` |
+| **MongoDB 7 (`driveaway_notifications`)** | `localhost:27017` (`docker exec -it driveaway-mongodb mongosh driveaway_notifications`) | Collection `notifications` (MongoDB Compass : `mongodb://localhost:27017`) |
 | **Prometheus / Grafana** *(optionnel)* | `:9090` / `:3000` | Lancer avec `--profile monitoring` (`admin` / `admin`) |
 
 ---
 
-## 9. Structure du Dépôt & Livrables
+## 10. Structure du Dépôt & Livrables (`v2.0`)
 
 ```text
 DriveAway/
@@ -305,12 +327,15 @@ DriveAway/
 │   └── grafana/                       # Datasource Prometheus pré-configuré
 ├── Documentation/
 │   ├── Diagrams/
-│   │   ├── DriveAway_Architecture_Globale.png
-│   │   └── SEQUENCE_DIAGRAMS.md       # Diagrammes de séquence des scénarios démontrés
+│   │   ├── DriveAway_Architecture_Finale.jpg          # Diagramme d'architecture final (14 conteneurs)
+│   │   ├── DriveAway_Architecture_ESPRIT_Slide.jpg    # Vue architecture conforme modèle ESPRIT
+│   │   ├── DriveAway_Architecture_Communications.jpg  # Communications Sync (OpenFeign) & Async (RabbitMQ)
+│   │   └── SEQUENCE_DIAGRAMS.md                       # Diagrammes de séquence des scénarios démontrés
+│   ├── Screenshots/                                   # Captures réelles Front-Office, Backoffice, Gateway, Swagger, Eureka
 │   ├── keycloak/
-│   │   ├── driveaway-realm.json       # Export officiel du realm Keycloak driveaway
-│   │   └── Run-Keycloak.cmd           # Script de lancement Keycloak local
-│   ├── Presentation/                  # Supports de présentation
+│   │   ├── driveaway-realm.json                       # Export officiel du realm Keycloak driveaway
+│   │   └── Run-Keycloak.cmd                           # Script de lancement Keycloak local
+│   ├── Presentation/                                  # Supports de présentation
 │   ├── DriveAway_API_Gateway.postman_collection.json
 │   └── STRIPE_TEST.md
 ├── .github/workflows/                 # CI GitHub Actions
