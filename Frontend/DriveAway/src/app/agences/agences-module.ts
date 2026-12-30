@@ -409,7 +409,7 @@ export class AgencesModule implements OnInit {
   protected useBrowserLocation(): void {
     const useSavedOrPrompt = () => {
       try {
-        const saved = localStorage.getItem('driveaway.userPos');
+        const saved = localStorage.getItem('driveaway.userPos.v2');
         if (saved) {
           const parsed = JSON.parse(saved) as { latitude?: number; longitude?: number };
           if (Number.isFinite(parsed.latitude) && Number.isFinite(parsed.longitude)) {
