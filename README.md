@@ -2,9 +2,9 @@
 
 Plateforme microservices de gestion et de réservation de location de voitures réalisée dans le cadre du module **Applications Web Distribuées (AWD · MT-41)** — ESPRIT (2026–2027).
 
-![Architecture Finale DriveAway (14 conteneurs Docker)](Documentation/Diagrams/DriveAway_Architecture_Finale.jpg)
+![Architecture Réelle Finale DriveAway (14 conteneurs Docker)](Documentation/Diagrams/DriveAway_Architecture_ESPRIT_Slide.jpg)
 
-> Schémas complémentaires : [Vue ESPRIT des services réels](Documentation/Diagrams/DriveAway_Architecture_ESPRIT_Slide.jpg) · [Flux synchrones (OpenFeign) & asynchrones (RabbitMQ)](Documentation/Diagrams/DriveAway_Architecture_Communications.jpg) · [Diagrammes de séquence](Documentation/Diagrams/SEQUENCE_DIAGRAMS.md)
+> Schémas complémentaires : [Vue détaillée Edge / Sécurité / Discovery](Documentation/Diagrams/DriveAway_Architecture_Finale.jpg) · [Flux synchrones (OpenFeign) & asynchrones (RabbitMQ)](Documentation/Diagrams/DriveAway_Architecture_Communications.jpg) · [Diagrammes de séquence](Documentation/Diagrams/SEQUENCE_DIAGRAMS.md)
 
 ---
 
